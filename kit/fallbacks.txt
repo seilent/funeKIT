@@ -18,3 +18,4 @@ FB-lpreplay pending a down held through a play open fires its long press a hold 
 FB-landscape-tail pending a landscape home subtitle under an item word whose descender crosses it drops by the portrait boards' homeSubtitleTailDrop, where funeOS pb's tail drop equals its plain drop
 FB-t8-depth pending on a landscape canvas the under plane of a back from now playing to a page turns at motion.t8InD times the canvas width over the column's 240 u, 2310 u at 480 u where funeOS pb keeps 1155 u, so it keeps the column's depth in canvas widths
 FB-nppitch 2026-12-12 on a canvas taller than A105's, now playing's artist and FROM lines rise so the artist line keeps at least A105's pitch over the album line
+FB-mvpan pending the static MV's chorus Face and Pan take funeOS v0.5.3.1's motion.mvFacePan 6400 ms, mvFaceCap 0.18, a wide subject's reach of 4 map cells and the 0.01 px whole face edge, absent from the vendored v0.5.0 set, until the set moves past them

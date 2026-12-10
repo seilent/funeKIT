@@ -39,6 +39,10 @@ private const val FIVE = 5
 private const val EPS = 1e-9
 private const val FAR = 1e9
 private const val BELOW = 1e-6
+private const val FACE_PAN = 6400f
+private const val FACE_CAP = 0.18f
+private const val WIDE = 4.0
+private const val EDGE = 1e-2
 
 private val one = ONE.toDouble()
 internal val mvRest = fx(Tok.mvZoom) / one
@@ -61,6 +65,8 @@ private val shotApart = fx(Tok.mvShotApart) / one
 private val shotOverlap = fx(Tok.mvShotOverlap) / one
 private val ramp = fx(Tok.mvPanRamp) / one
 private val rampTau = max(1.0, ms(fx(Tok.motion_mvPanRamp)).toDouble())
+private val facePan = max(1.0, ms(fx(FACE_PAN)).toDouble())
+private val faceCap = fx(FACE_CAP) / one
 private val rollTau = max(1.0, ms(fx(Tok.motion_mvRoll)).toDouble())
 private val settleTau = max(1L, fx(Tok.motion_mvReframe) shr BITS).toDouble()
 private val settleEnd = max(1L, fx(Tok.motion_mvReframeEnd) shr BITS).toDouble()
@@ -103,7 +109,7 @@ class MvPose {
     internal fun same(o: MvPose): Boolean = scale == o.scale && sx == o.sx && sy == o.sy && ax == o.ax && ay == o.ay && roll == o.roll
 }
 
-internal class MvWalk(val subjects: IntArray, val thirds: IntArray, val card: LongArray = LongArray(0), val ends: LongArray = LongArray(TWO)) {
+internal class MvWalk(val subjects: IntArray, val thirds: IntArray, val card: LongArray = LongArray(0), val ends: LongArray = LongArray(TWO), val reach: DoubleArray = DoubleArray(0)) {
     var landed = -1L
 }
 
@@ -137,6 +143,10 @@ internal data class MvTake(
     var tx: Double = 0.0,
     var ty: Double = 0.0,
     var to: Boolean = false,
+    var drift: Boolean = false,
+    var span: Double = 0.0,
+    var sr: Double = 0.0,
+    var tr: Double = 0.0,
 )
 
 private class MvBox {
@@ -159,6 +169,7 @@ internal class MvCamera(private val f: MvFrame) {
     private val above = sh * (1 - smallY / one) / TWO
     private val drift = rate / least * (piece + ramp * rampTau * TWO * (1 - exp(-piece / rampTau)))
     private val roomy = (g - TWO * lo - drift) * least / sw >= shotApart - EPS
+    private val cap = sh * faceCap / MS_PER_S
 
     private fun lineOf(p: MvPlan, a: Long): MvLine? {
         for (l in p.lines) if (!l.blank && l.ms >= a) return l
@@ -166,6 +177,16 @@ internal class MvCamera(private val f: MvFrame) {
     }
 
     private fun within(v: Double, h: Double): Double = if (h * TWO >= g) g / TWO else clamp(v, h, g - h)
+
+    private fun faceKeep(r: Double, z: Double): Double = if (r * z <= min(sw, sh) / TWO) r else g / mvGrid
+
+    private fun faceFrames(gap: Double, dy: Double, rs: Double, rt: Double, d: Double): Boolean {
+        val fin = max(1.0, d - PATH_MS)
+        val q = min(1.0, fin / facePan)
+        val r = max(rs, rt)
+        return gap > 0 && sh / tight >= max(dy + rs + rt, TWO * r) && sw / tight >= max(gap * (1 - q) + rs + rt, TWO * r) &&
+            sw + cap * fin >= (gap + rs + rt) * tight
+    }
 
     fun shots(p: MvPlan, wk: MvWalk, landed: Long): List<MvTake> {
         val shots = ArrayList<MvTake>()
@@ -258,7 +279,8 @@ internal class MvCamera(private val f: MvFrame) {
         val faceQ = ArrayList<Int>()
         for (k in 0 until np) if (k < nt) thirdQ += k else faceQ += k
         var lastFace = -1
-        var lastPan = -1
+        var lastSlot = -1
+        var lastClose = -1
         var lastThird = true
         val verseOf = IntArray(p.sections.size)
         var verses = 0
@@ -274,18 +296,21 @@ internal class MvCamera(private val f: MvFrame) {
             alone[0] = t
             pose(p, alone, at, ps)
         }
-        fun box(at: MvPose, b: MvBox): MvBox {
+        fun poseInto(t: MvTake, at: Long, o: MvPose) {
+            pose(p, listOf(t), at, o)
+        }
+        fun box(at: MvPose, b: MvBox, u: DoubleArray = uv): MvBox {
             b.x0 = FAR
             b.y0 = FAR
             b.x1 = -FAR
             b.y1 = -FAR
             b.z = at.scale / one
             for (qx in 0..1) for (qy in 0..1) {
-                mvUnview(at, qx * sw, qy * sh, uv)
-                b.x0 = min(b.x0, uv[0])
-                b.y0 = min(b.y0, uv[1])
-                b.x1 = max(b.x1, uv[0])
-                b.y1 = max(b.y1, uv[1])
+                mvUnview(at, qx * sw, qy * sh, u)
+                b.x0 = min(b.x0, u[0])
+                b.y0 = min(b.y0, u[1])
+                b.x1 = max(b.x1, u[0])
+                b.y1 = max(b.y1, u[1])
             }
             return b
         }
@@ -301,8 +326,54 @@ internal class MvCamera(private val f: MvFrame) {
             val d = hypot((a.x0 + a.x1 - b.x0 - b.x1) / (TWO * w), (a.y0 + a.y1 - b.y0 - b.y1) / (TWO * h))
             return if (ix * iy > shotOverlap * un + EPS) min(d, shotApart - BELOW) else d
         }
+        fun reachAt(x: Double, y: Double): Double {
+            for (n in 0 until min(ns, wk.reach.size)) if (wk.subjects[TWO * n].toDouble() == x && wk.subjects[TWO * n + 1].toDouble() == y) return wk.reach[n]
+            return TWO * g / mvGrid
+        }
+        val wholePs = MvPose()
+        val wholeUv = DoubleArray(TWO)
+        fun whole(s: MvTake, x: Double, y: Double, r: Double): Boolean {
+            poseInto(s, s.end - 1, wholePs)
+            val c = faceKeep(r, wholePs.scale / one)
+            for (qx in 0..1) for (qy in 0..1) {
+                mvToView(wholePs, if (qx == 0) max(0.0, x - c) else min(g, x + c), if (qy == 0) max(0.0, y - c) else min(g, y + c), wholeUv)
+                if (wholeUv[0] < -EDGE || wholeUv[0] > sw + EDGE || wholeUv[1] < -EDGE || wholeUv[1] > sh + EDGE) return false
+            }
+            return true
+        }
+        val endPs = MvPose()
+        val endUv = DoubleArray(TWO)
+        fun endsOn(s: MvTake): Int {
+            poseInto(s, s.end - 1, endPs)
+            mvUnview(endPs, sw / TWO, sh * (smallY / one) / TWO, endUv)
+            val x = endUv[0]
+            val y = endUv[1]
+            var near = Double.POSITIVE_INFINITY
+            var e = -1
+            for (n in faceQ) {
+                val ux = poolX[n]
+                val uy = poolY[n]
+                val d = if (s.kind == MvScene.Face && ux == s.tx && uy == s.ty) -1.0 else hypot(ux - x, uy - y)
+                if (d < near && whole(s, ux, uy, reachAt(ux, uy))) {
+                    near = d
+                    e = n
+                }
+            }
+            return e
+        }
+        fun pin(b: MvTake, spot: DoubleArray): Boolean {
+            val e = if (b.kind == MvScene.Face) endsOn(b) else -1
+            spot[0] = if (e >= 0) poolX[e] else b.sx
+            spot[1] = if (e >= 0) poolY[e] else b.sy
+            return b.kind != MvScene.Face || e >= 0
+        }
+        val dressPs = MvPose()
+        val dressUv = DoubleArray(TWO)
+        val prior = MvBox()
+        val start = MvBox()
         fun dress(i: Int, k: Int): MvTake {
             val t = shots[i].copy(sx = poolX[k], sy = poolY[k])
+            t.sr = reachAt(t.sx, t.sy)
             if (t.move == TILT) {
                 t.dir = if (tilts % TWO != 0) 1 else -1
             } else if (!t.chorus) {
@@ -322,9 +393,41 @@ internal class MvCamera(private val f: MvFrame) {
                         t.ty = y
                     }
                 }
-                if (lastPan >= 0 && (shots[lastPan].sx != t.sx || shots[lastPan].sy != t.sy)) {
-                    t.tx = shots[lastPan].sx
-                    t.ty = shots[lastPan].sy
+                val a = if (lastClose >= 0) shots[lastClose] else null
+                val again = a != null && a.sx == t.sx && a.sy == t.sy
+                if (a != null && !again) {
+                    t.tx = a.sx
+                    t.ty = a.sy
+                }
+                val len = max(1L, t.end - t.at).toDouble()
+                fun fits(x: Double, y: Double): Boolean = x != t.sx && !(a != null && again && x == a.tx && y == a.ty) &&
+                    faceFrames(abs(x - t.sx), abs(y - t.sy), t.sr, reachAt(x, y), len)
+                if (!fits(t.tx, t.ty)) {
+                    var near = Double.POSITIVE_INFINITY
+                    for (q in 0 until ns) {
+                        val x = wk.subjects[TWO * q].toDouble()
+                        val y = wk.subjects[TWO * q + 1].toDouble()
+                        val d = hypot(x - t.sx, y - t.sy)
+                        if (d < near && fits(x, y)) {
+                            near = d
+                            t.tx = x
+                            t.ty = y
+                        }
+                    }
+                    t.drift = near.isInfinite()
+                }
+                t.tr = reachAt(t.tx, t.ty)
+                if (!t.drift && i > 0) {
+                    val b = shots[i - 1]
+                    poseInto(b, b.end - 1, dressPs)
+                    box(dressPs, prior, dressUv)
+                    if (b.kind == MvScene.Gap || b.kind == MvScene.Outro) prior.z = least
+                    poseInto(t, t.at, dressPs)
+                    t.drift = apartOf(box(dressPs, start, dressUv), prior) < shotApart - EPS
+                }
+                if (t.drift) {
+                    t.dir = if (t.sec >= 0 && verseOf[t.sec] % TWO != 0) -1 else 1
+                    if (a != null && again && (a.tx > t.sx) == (t.dir > 0)) t.dir = -t.dir
                 }
             }
             return t
@@ -339,7 +442,30 @@ internal class MvCamera(private val f: MvFrame) {
         val busy = BooleanArray(mvBands)
         val times = ArrayList<Long>()
         val band = sh / mvBands
-        val bwid = sw / mvBands
+        val ontoPs = MvPose()
+        val ontoUv = DoubleArray(TWO)
+        fun onto(b: MvTake, h0: MvTake, px: Double, py: Double): MvTake {
+            val hx = sw / (TWO * mvRest)
+            val hy = sh / (TWO * mvRest)
+            val cx = within(h0.sx, hx)
+            val cy = within(h0.sy, hy)
+            val h = h0.copy(tx = h0.sx, ty = h0.sy, to = true)
+            h.sx = clamp(px, cx - hx, cx + hx)
+            h.sy = clamp(py, cy - hy, cy + hy)
+            h.ax = sw / TWO + mvRest * (h.sx - cx)
+            h.ay = sh / TWO + mvRest * (h.sy - cy)
+            if (b.kind == MvScene.Face) {
+                poseInto(b, b.end - 1, ontoPs)
+                mvToView(ontoPs, h.sx, h.sy, ontoUv)
+                h.ax = ontoUv[0]
+                h.ay = ontoUv[1]
+            }
+            return h
+        }
+        val pivotAt = DoubleArray(TWO)
+        fun pivot(b: MvTake, h: MvTake): MvTake = if (pin(b, pivotAt)) onto(b, h, pivotAt[0], pivotAt[1]) else h
+        fun pivots(i: Int): Boolean = i > 0 && shots[i].kind == MvScene.Half && walks(shots[i]) &&
+            (shots[i - 1].kind == MvScene.Face || shots[i - 1].kind == MvScene.White)
         fun room(i: Int, k: Int): Boolean {
             val t = dress(i, k)
             val next = if (i + 1 < shots.size) shots[i + 1].kind else MvScene.Intro
@@ -361,18 +487,27 @@ internal class MvCamera(private val f: MvFrame) {
                 a += PATH_MS
             }
             times.sort()
+            val then = if (!on) t else if (pivots(i + 1)) pivot(t, shots[i + 1]) else shots[i + 1]
             for (n in times.indices) {
-                if (times[n] < t.end) poseAt(t, times[n]) else poseAt(shots[i + 1], times[n])
+                if (times[n] < t.end) poseAt(t, times[n]) else poseAt(then, times[n])
                 if (n > 0 && ps.same(was)) continue
                 was.set(ps)
                 for (q in 0 until ns) {
-                    mvToView(ps, wk.subjects[TWO * q].toDouble(), wk.subjects[TWO * q + 1].toDouble(), uv)
-                    val x = uv[0]
-                    val y = uv[1]
-                    if (x + bwid / TWO <= 0 || x - bwid / TWO >= sw || y + band / TWO <= 0 || y - band >= sh) continue
-                    val row = floor(y / band).toInt().coerceIn(0, mvBands - 1)
-                    busy[row] = true
-                    busy[max(0, row - 1)] = true
+                    val r = if (q < wk.reach.size) wk.reach[q] else TWO * g / mvGrid
+                    var x0 = Double.POSITIVE_INFINITY
+                    var y0 = Double.POSITIVE_INFINITY
+                    var x1 = Double.NEGATIVE_INFINITY
+                    var y1 = Double.NEGATIVE_INFINITY
+                    for (qx in 0..1) for (qy in 0..1) {
+                        mvToView(ps, wk.subjects[TWO * q] + (if (qx == 0) -r else r), wk.subjects[TWO * q + 1] + (if (qy == 0) -r else r), uv)
+                        x0 = min(x0, uv[0])
+                        x1 = max(x1, uv[0])
+                        y0 = min(y0, uv[1])
+                        y1 = max(y1, uv[1])
+                    }
+                    if (x1 <= 0 || x0 >= sw || y1 <= 0 || y0 >= sh) continue
+                    val bottom = floor(y1 / band).toInt().coerceIn(0, mvBands - 1)
+                    for (row in floor(y0 / band).toInt().coerceIn(0, mvBands - 1)..bottom) busy[row] = true
                 }
             }
             for (l in p.lines) {
@@ -394,19 +529,6 @@ internal class MvCamera(private val f: MvFrame) {
             if (roomed[k] < 0) roomed[k] = if (room(i, k)) 1 else 0
             return roomed[k] == 1
         }
-        fun pivot(b: MvTake, h0: MvTake): MvTake {
-            val pan = b.kind == MvScene.Face
-            val hx = sw / (TWO * mvRest)
-            val hy = sh / (TWO * mvRest)
-            val cx = within(h0.sx, hx)
-            val cy = within(h0.sy, hy)
-            val h = h0.copy(tx = h0.sx, ty = h0.sy, to = true)
-            h.sx = clamp(if (pan) b.tx else b.sx, cx - hx, cx + hx)
-            h.sy = clamp(if (pan) b.ty else b.sy, cy - hy, cy + hy)
-            return h
-        }
-        fun pivots(i: Int): Boolean = i > 0 && shots[i].kind == MvScene.Half && walks(shots[i]) &&
-            (shots[i - 1].kind == MvScene.Face || shots[i - 1].kind == MvScene.White)
         val before = arrayOf(MvBox(), MvBox())
         val next = MvBox()
         val settled = MvBox()
@@ -419,6 +541,7 @@ internal class MvCamera(private val f: MvFrame) {
         val two = DoubleArray(np)
         val calm = DoubleArray(np)
         val lru = ArrayList<Int>()
+        val pinAt = DoubleArray(TWO)
         fun choose(i: Int, face: Boolean): Int {
             val fixed = i + 1 < shots.size && (shots[i + 1].kind == MvScene.Entry || shots[i + 1].kind == MvScene.Half)
             if (fixed) {
@@ -449,26 +572,35 @@ internal class MvCamera(private val f: MvFrame) {
                 if (fixed) {
                     poseAt(t, t.end - 1)
                     box(ps, tail)
-                    var a = next
                     var b = settled
                     if (pivots(i + 1)) {
-                        val h = pivot(t, shots[i + 1])
-                        poseAt(h, h.at)
-                        a = box(ps, into)
+                        val pinned = pin(t, pinAt)
+                        val h = if (pinned) onto(t, shots[i + 1], pinAt[0], pinAt[1]) else shots[i + 1]
+                        if (!pinned || !whole(t, pinAt[0], pinAt[1], reachAt(pinAt[0], pinAt[1]))) {
+                            poseAt(h, h.at)
+                            seen[k] = min(seen[k], apartOf(tail, box(ps, into)))
+                        }
                         poseAt(h, h.end - 1)
                         b = box(ps, out)
+                    } else {
+                        seen[k] = min(seen[k], apartOf(tail, next))
                     }
-                    seen[k] = min(seen[k], apartOf(tail, a))
                     calm[k] = apartOf(tail, b)
                 }
                 if (nb > 1) two[k] = apartOf(open, before[1])
                 sc[k] = min(seen[k], min(two[k], calm[k]))
             }
+            var handed = -1
+            for (n in faceQ) if (lastClose >= 0 && poolX[n] == shots[lastClose].tx && poolY[n] == shots[lastClose].ty) handed = n
+            val skip = if (shots[i].kind != MvScene.Face && handed >= 0) handed else lastFace
             var avoid = -1
-            if (!face && fixed && shots[i + 1].kind == MvScene.Entry) {
+            val entry = !face && fixed && shots[i + 1].kind == MvScene.Entry
+            val opens = entry && i + TWO < shots.size && shots[i + TWO].kind == MvScene.Face && handed >= 0 &&
+                !(walks(shots[i + TWO]) && faceQ.isNotEmpty() && faceQ.none { it != lastFace && hasRoom(i + TWO, it) })
+            if (entry) {
                 var n = 0
                 while (avoid < 0 && n < faceQ.size) {
-                    if (faceQ[n] != lastFace) avoid = faceQ[n]
+                    if (if (opens) faceQ[n] == handed else faceQ[n] != skip) avoid = faceQ[n]
                     n++
                 }
             }
@@ -477,24 +609,17 @@ internal class MvCamera(private val f: MvFrame) {
             val real = shots[i].kind == MvScene.Face
             val high = shots[i].tall > 0
             fun fit(n: Int): Boolean = !leans || hasRoom(i, n)
-            fun fresh(n: Int): Boolean = !high || (fit(n) && n != lastFace)
+            fun fresh(n: Int): Boolean = !high || (fit(n) && n != lastSlot)
             fun score(n: Int): Long = if (n < wk.card.size) wk.card[n] else 0L
             var k = -1
             val shown = shots[i].kind == MvScene.White && shots[i].move == TILT
             if (shown) for (n in 0 until np) if (ok(n) && (k < 0 || score(n) < score(k))) k = n
+            if (real && handed >= 0 && k < 0 && (handed != lastFace || shots[i - 1].kind != MvScene.Face) && ok(handed) && hasRoom(i, handed)) k = handed
             var n = 0
-            while (real && lastPan >= 0 && k < 0 && n < faceQ.size) {
-                val q = faceQ[n]
-                if (poolX[q] == shots[lastPan].tx && poolY[q] == shots[lastPan].ty &&
-                    (q != lastFace || shots[i - 1].kind != MvScene.Face) && ok(q) && hasRoom(i, q)
-                ) k = q
-                n++
-            }
             if (face) {
-                n = 0
                 while (k < 0 && n < faceQ.size) {
                     val q = faceQ[n]
-                    if (q != lastFace && ok(q) && hasRoom(i, q)) {
+                    if (q != skip && ok(q) && hasRoom(i, q)) {
                         k = q
                         faceQ.removeAt(n)
                         faceQ += q
@@ -531,16 +656,19 @@ internal class MvCamera(private val f: MvFrame) {
                     if (wa != wb) return wa > wb
                     return calm[a] > calm[b]
                 }
-                fun can(q: Int): Boolean = fit(q) && (!real || q >= nt) && (!(real || high) || q != lastFace)
+                fun can(q: Int): Boolean = fit(q) && (!real || (q >= nt && q != lastFace)) && (!high || q != lastSlot)
                 var any = false
                 for (q in 0 until np) any = any || can(q)
-                for (q in 0 until np) if ((!any || can(q)) && (!high || q != lastFace)) k = if (k < 0 || ranks(q, k)) q else k
+                for (q in 0 until np) if ((!any || can(q)) && (!high || q != lastSlot)) k = if (k < 0 || ranks(q, k)) q else k
             }
             if (k >= 0 && !face) {
                 used[k] = clock++
                 lastThird = k < nt
             }
-            if ((face || high) && k >= 0) lastFace = k
+            if ((face || high) && k >= 0) {
+                lastFace = k
+                lastSlot = k
+            }
             return k
         }
         for (j in shots.indices) {
@@ -571,6 +699,8 @@ internal class MvCamera(private val f: MvFrame) {
                 continue
             }
             if (s.kind == MvScene.Face && walks(s) && faceQ.isNotEmpty() && faceQ.none { it != lastFace && hasRoom(j, it) }) {
+                val face = dress(j, faceQ.firstOrNull { it != lastFace } ?: faceQ[0])
+                s.span = if (face.tx != face.sx) abs(face.tx - face.sx) else abs(face.ty - face.sy)
                 s.kind = MvScene.White
                 s.move = 1
                 s.dir = if (s.sec >= 0 && verseOf[s.sec] % TWO != 0) -1 else 1
@@ -586,9 +716,13 @@ internal class MvCamera(private val f: MvFrame) {
                 s.tx = g / TWO
                 s.ty = g / TWO
             }
-            if (s.kind == MvScene.Face) {
-                lastPan = j
-                for (q in faceQ) if (poolX[q] == s.tx && poolY[q] == s.ty) lastFace = q
+            if (s.kind == MvScene.Face && k >= 0) lastClose = j
+            val e = if (k >= 0 && (s.kind == MvScene.Face || s.tall > 0)) endsOn(s) else -1
+            if (k >= 0 && s.tall > 0) {
+                lastFace = e
+            } else if (e >= 0) {
+                lastFace = e
+                lastSlot = e
             }
             if (s.move == TILT) {
                 s.dir = if (tilts++ % TWO != 0) 1 else -1
@@ -660,9 +794,11 @@ internal class MvCamera(private val f: MvFrame) {
             MvShot.Entry, MvShot.Half -> {
                 var ax = s.ax
                 var ay = s.ay
+                if (!s.anchored && !s.to) {
+                    ax = sw / TWO + mvRest * (s.sx - within(s.sx, hx))
+                    ay = sh / TWO + mvRest * (s.sy - within(s.sy, hy))
+                }
                 if (!s.anchored) {
-                    ax = sw / TWO + mvRest * (s.sx - within(if (s.to) s.tx else s.sx, hx))
-                    ay = sh / TWO + mvRest * (s.sy - within(if (s.to) s.ty else s.sy, hy))
                     for (round in 0 until ROUNDS) {
                         var dx = 0.0
                         var dy = 0.0
@@ -693,17 +829,41 @@ internal class MvCamera(private val f: MvFrame) {
                 val hw = sw / (TWO * z)
                 val hh = sh / (TWO * z)
                 val up = above / z
-                val x0 = within(s.sx, hw)
-                val y0 = within(s.sy + up, hh)
-                val x1 = within(s.tx, hw)
-                val y1 = within(s.ty + up, hh)
-                val dist = hypot(x1 - x0, y1 - y0)
-                val lift = ramp * rate / z
-                val bump = lift * ends(d, d)
-                val share = if (bump > dist) dist / bump else 1.0
-                val run = (dist - share * bump) * t / d + share * lift * ends(t, d)
-                val q = if (dist > 0) min(1.0, run / dist) else 0.0
-                o.put(x0 + (x1 - x0) * q, y0 + (y1 - y0) * q, sw / TWO, sh / TWO, z, 0.0)
+                val gap = abs(s.tx - s.sx)
+                val down = abs(s.ty - s.sy)
+                val fin = max(1.0, d - PATH_MS)
+                val pace = min((if (gap > 0) gap else down) / facePan, cap / z)
+                val keep = faceKeep(s.sr, z)
+                fun rise(u: Double): Double {
+                    val h = sh / (TWO * u)
+                    val k = faceKeep(s.sr, u)
+                    return within(clamp(s.sy + above / u, s.sy + k - h, s.sy - k + h), h)
+                }
+                if (s.drift || !faceFrames(gap, down, s.sr, s.tr, d)) {
+                    val x = within(s.sx, hw)
+                    val y = rise(z)
+                    val way = if (x <= hw + SNUG) 1 else if (x >= g - hw - SNUG) -1 else s.dir
+                    val fall = if (s.sy * TWO < g) 1 else -1
+                    val room = max(0.0, min(hw - keep - way * (x - s.sx), if (hw * TWO >= g) 0.0 else if (way > 0) g - hw - x else x - hw))
+                    val drop = min(if (fall > 0) s.sy - keep + hh - y else y - (s.sy + keep - hh), if (fall > 0) g - hh - y else y - hh)
+                    val widen = sw / (TWO * mvRest) - hw
+                    if (room > SNUG) {
+                        o.put(within(x + way * min(room, min(pace, room / fin) * t), hw), y, sw / TWO, sh / TWO, z, 0.0)
+                    } else if (drop > SNUG) {
+                        o.put(x, y + fall * min(drop, min(pace, drop / fin) * t), sw / TWO, sh / TWO, z, 0.0)
+                    } else {
+                        val wide = hw + min(widen, min(pace, widen / fin) * t)
+                        val back = sw / (TWO * wide)
+                        o.put(within(s.sx, wide), rise(back), sw / TWO, sh / TWO, back, 0.0)
+                    }
+                } else {
+                    val dir = if (s.tx < s.sx) -1 else 1
+                    val low = max(s.sy + s.sr, s.ty + s.tr) - hh
+                    val high = min(s.sy - s.sr, s.ty - s.tr) + hh
+                    val from = within(s.sx + dir * clamp(gap - (hw - s.tr) - pace * fin, 0.0, hw - s.sr), hw)
+                    val run = min(abs(within(s.tx, hw) - from), pace * t)
+                    o.put(from + dir * run, within(min(max(s.ty + up, low), high), hh), sw / TWO, sh / TWO, z, 0.0)
+                }
             }
             MvShot.Intro, MvShot.Tilt -> {
                 val room = max(0.0, g - sh / mvRest)
@@ -716,12 +876,21 @@ internal class MvCamera(private val f: MvFrame) {
                 val z = if (s.z > 0) s.z else mvRest
                 val hw = sw / (TWO * z)
                 val hh = sh / (TWO * z)
+                val keep = faceKeep(s.sr, z)
                 val x = within(s.sx, hw)
-                val y = within(s.sy + (if (s.z > 0) 0.0 else above / z), hh)
-                val v = rate / z
-                val dr = if (x <= hw + SNUG) 1 else if (x >= g - hw - SNUG) -1 else s.dir
-                val room = max(0.0, if (dr > 0) g - hw - x else x - hw)
-                o.put(x + dr * min(room, v * t + ramp * v * ends(t, d)), y, sw / TWO, sh / TWO, z, 0.0)
+                val stand = if (s.chorus) clamp(s.sy + above / z, s.sy + keep - hh, s.sy - keep + hh) else s.sy + (if (s.z > 0) 0.0 else above / z)
+                val y = within(stand, hh)
+                var v = if (s.chorus) min(s.span / facePan, cap / z) else rate / z
+                val lift = if (s.chorus) 0.0 else ramp
+                fun space(way: Int): Double {
+                    val cover = if (way > 0) g - hw - x else x - hw
+                    return max(0.0, if (s.chorus) min(cover, hw - keep - way * (x - s.sx)) else cover)
+                }
+                var dr = if (x <= hw + SNUG) 1 else if (x >= g - hw - SNUG) -1 else s.dir
+                if (s.chorus && space(dr) < v * d && space(-dr) > space(dr)) dr = -dr
+                val room = space(dr)
+                if (s.chorus) v = min(v, room / max(1.0, d - PATH_MS))
+                o.put(x + dr * min(room, v * t + lift * v * ends(t, d)), y, sw / TWO, sh / TWO, z, 0.0)
             }
             MvShot.Hold -> o.put(s.sx, s.sy, sw / TWO + mvRest * (s.sx - within(s.sx, hx)), sh / TWO + mvRest * (s.sy - within(s.sy, hy)), mvRest, 0.0)
         }
@@ -777,6 +946,7 @@ internal fun mvWalk(map: IntArray, f: MvFrame): MvWalk {
     val g = f.h
     val m = mvGrid / TWO
     val subs = ArrayList<Int>()
+    val reach = ArrayList<Double>()
     val sc = score(map)
     if (sc != null) {
         val median = sc.copyOf().also { it.sort() }[sc.size / TWO]
@@ -805,8 +975,16 @@ internal fun mvWalk(map: IntArray, f: MvFrame): MvWalk {
                 i += TWO
             }
             if (apart) {
+                var wide = false
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (wide) continue
+                    val u = k % m + dx
+                    val w = k / m + dy
+                    wide = (dx != 0 || dy != 0) && u >= 0 && w >= 0 && u < m && w < m && sc[w * m + u] > 0 && sc[w * m + u] >= PEAK * median
+                }
                 subs += (k % m * TWO + 1) * g / (TWO * m)
                 subs += (k / m * TWO + 1) * g / (TWO * m)
+                reach += (if (wide) WIDE else TWO.toDouble()) * g / mvGrid
             }
         }
     }
@@ -814,7 +992,9 @@ internal fun mvWalk(map: IntArray, f: MvFrame): MvWalk {
         subs += if (subs[0] * TWO < g) g * FIVE / SIXTHS else g / SIXTHS
         subs += g / TWO
     }
+    if (subs.size / TWO < TWO) reach.clear()
     val subjects = if (subs.size / TWO < TWO) intArrayOf(g / SIXTHS, g / TWO, g * FIVE / SIXTHS, g / TWO) else subs.toIntArray()
+    val reaches = DoubleArray(subjects.size / TWO) { if (it < reach.size) reach[it] else TWO.toDouble() * g / mvGrid }
     val thirds = intArrayOf(
         g / THIRDS, g / THIRDS, g * TWO / THIRDS, g * TWO / THIRDS, g * TWO / THIRDS, g / THIRDS,
         g / THIRDS, g * TWO / THIRDS, g / TWO, g / THIRDS, g / TWO, g * TWO / THIRDS,
@@ -849,5 +1029,5 @@ internal fun mvWalk(map: IntArray, f: MvFrame): MvWalk {
         card[k] = under(q[at].toDouble(), q[at + 1].toDouble(), mvRest)
     }
     val ends = longArrayOf(under(lo, gd / TWO, least), under(gd - lo, gd / TWO, least))
-    return MvWalk(subjects, thirds, card, ends)
+    return MvWalk(subjects, thirds, card, ends, reaches)
 }
