@@ -23,4 +23,5 @@ class DriveSheet(
     val lines: List<DriveLine>,
     val values: List<String>,
     val focus: Int,
+    val kind: String = "",
 )
