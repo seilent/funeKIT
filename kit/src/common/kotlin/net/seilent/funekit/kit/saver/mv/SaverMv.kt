@@ -60,6 +60,7 @@ class MvGround(val image: KitImage, val map: IntArray, val lab: MvLab)
 private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) {
     var plan = MvPlan()
     var shots: List<MvTake> = emptyList()
+    var took = 0L
 
     @Volatile
     var gone = false
@@ -69,6 +70,7 @@ private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) 
 
     fun build(f: MvFrame, glyphs: SaverGlyphs, camera: MvCamera) {
         val w = this.w
+        val at = Kit.host.elapsedMs()
         if (w != null) {
             var kana = false
             if (w.lines.isNotEmpty() && w.ms.size == w.lines.size) {
@@ -99,6 +101,7 @@ private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) 
             shots = camera.shots(p, walk, landed)
             if (gone) return
         }
+        took = Kit.host.elapsedMs() - at
         done = true
     }
 }
@@ -280,6 +283,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     }
 
     fun drop() {
+        paints.quads.said()?.let { log?.invoke(it) }
         on = false
         plan = null
         words = null
@@ -301,6 +305,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     }
 
     fun track(now: Long) {
+        paints.quads.said()?.let { log?.invoke(it) }
         turnMix = if (mixing) lastMix else -1
         turnE.set(lastE.gain, lastE.lift)
         turnK = lastK
@@ -373,12 +378,12 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
     internal fun offIn(p: MvPlan, i: Int, lag: Long): Long {
         val off = mvOffAt(p, i) + lag
         val cut = cutIn(p, i)
-        return if (cut >= 0 && off + mvOutMs > cut) cut else off
+        return if (cut >= 0 && off + mvOut(p, i) > cut) cut else off
     }
 
     internal fun outIn(p: MvPlan, i: Int, lag: Long): Long {
         val cut = cutIn(p, i)
-        return if (cut >= 0 && mvOffAt(p, i) + lag + mvOutMs > cut) 0L else mvOutMs
+        return if (cut >= 0 && mvOffAt(p, i) + lag + mvOut(p, i) > cut) 0L else mvOut(p, i)
     }
 
     internal fun ruleEnd(r: MvRules): Long {
@@ -632,6 +637,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
             pushFrom = if (push) p else -1L
             val e = takes[if (takes[0].plan === plan) 1 else 0]
             plan = ready.plan
+            log?.invoke("saver mv plan of ${ready.plan.lines.size} lines laid in ${ready.took} ms")
             if (ready.walk === walk && ready.landed == walk.landed) e.put(ready.plan, walk, walk.landed, ready.shots)
             planGen++
             vert.cols.clear()
@@ -642,7 +648,7 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         for (o in slots) {
             if (o.phrase < 0 || (o.plan === plan && o.leave < 0)) continue
             val op = o.plan
-            if (op == null || (if (o.leave >= 0) now >= o.leave + mvOutMs else p < 0 || p >= offIn(op, o.phrase, o.lag) + outIn(op, o.phrase, o.lag))) o.clear()
+            if (op == null || (if (o.leave >= 0) now >= o.leave + mvOut(op, o.phrase) else p < 0 || p >= offIn(op, o.phrase, o.lag) + outIn(op, o.phrase, o.lag))) o.clear()
         }
         want(now)
         mixStep(now, a)
@@ -790,9 +796,11 @@ class SaverMv(val frame: MvFrame, internal val glyphs: SaverGlyphs, private val 
         val i = mvLineAt(pl, q)
         val n = pl.lines.size
         for (s in slots) if (s.plan != null && s.phrase >= 0 && s.leave < 0 && (s.plan !== pl || s.phrase < i - 1)) hold(s)
-        if (ahead.phrase >= 0 && (ahead.plan !== pl || ahead.phrase < i - 1 || ahead.phrase > i + 1)) ahead.clear()
+        var top = i + 1
+        while (top + 1 < n && pl.lines[top + 1].ms <= pl.lines[i + 1].ms) top++
+        if (ahead.phrase >= 0 && (ahead.plan !== pl || ahead.phrase < i - 1 || ahead.phrase > top)) ahead.clear()
         var laid = false
-        for (k in max(0, i - 1)..min(i + 1, n - 1)) {
+        for (k in max(0, i - 1)..min(top, n - 1)) {
             val l = pl.lines[k]
             if (l.blank || (pushFrom >= 0 && l.ms <= pushFrom) || (seek >= 0 && l.ms < seek - mvOverlapMs)) continue
             var s = find(k)

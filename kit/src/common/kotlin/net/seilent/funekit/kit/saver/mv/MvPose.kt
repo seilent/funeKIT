@@ -474,7 +474,7 @@ internal class MvCamera(private val f: MvFrame) {
             for (j in p.lines.indices) {
                 val l = p.lines[j]
                 if (l.blank || l.ms < t.at || l.ms >= t.end) continue
-                val e = if (on) mvOffAt(p, j) + mvOutMs else min(mvOffAt(p, j) + mvOutMs, t.end)
+                val e = if (on) mvOffAt(p, j) + mvOut(p, j) else min(mvOffAt(p, j) + mvOut(p, j), t.end)
                 stop = max(stop, e)
                 times += l.ms
                 times += max(l.ms + 1, e) - 1

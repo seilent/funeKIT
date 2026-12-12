@@ -31,14 +31,7 @@ import kotlin.math.roundToLong
 
 private const val A_BITS = 8
 
-private val smallFade = max(1L, mvSmallInMs)
-private val widenU = fx(Tok.mvWiden).toDouble()
-private val widenMs = max(1L, ms(fx(Tok.motion_mvWiden)).toLong()).toDouble()
 private val wakeMs = ms(fx(Tok.motion_npWake)).toLong()
-private val scatterMoveMs = ms(fx(Tok.motion_mvScatterMove)).toLong()
-private val leadStep = max(1L, ms(fx(Tok.motion_mvLeadStep)).toLong())
-private val scatterIn = max(1L, ms(fx(Tok.motion_mvScatterIn)).toLong())
-private val scatterU = fx(Tok.mvScatter)
 private val ruleA = rnd(fx(Tok.mvRuleA).coerceIn(0L, ONE) * TOP_ALPHA)
 private val full = A256.toInt()
 
@@ -55,11 +48,36 @@ internal interface MvPainter {
 internal class MvQuads(private val painter: MvPainter) {
     var used = 0
     var page = 0
+    private var dropped = 0
+    private var peak = 0
+    private var least = -1
 
     fun room(): Int = min(MV_OPS - used, FRAME_OPS - MV_TAIL - used - page)
 
+    fun seen(base: Int) {
+        peak = max(peak, used - base)
+        least = if (least < 0) room() else min(least, room())
+    }
+
+    fun drop() {
+        dropped++
+    }
+
+    fun said(): String? {
+        if (least < 0) return null
+        val s = "saver mv ops peak $peak least $least of $MV_OPS dropped $dropped"
+        dropped = 0
+        peak = 0
+        least = -1
+        return s
+    }
+
     fun add(nc: Canvas, b: KitImage, x0: Int, y0: Int, x1: Int, y1: Int, x: Int, y: Int, scale: Int, rgb: Int, a: Int) {
-        if (a <= 0 || x1 <= x0 || y1 <= y0 || room() <= 0) return
+        if (a <= 0 || x1 <= x0 || y1 <= y0) return
+        if (room() <= 0) {
+            dropped++
+            return
+        }
         used++
         painter.quad(nc, b, x0, y0, x1, y1, x + x0 * scale, y + y0 * scale, x + x1 * scale, y + y1 * scale, rgb, a)
     }
@@ -79,7 +97,7 @@ internal class MvPaints(val painter: MvPainter) {
 
 private const val FRAME_OPS = 96
 private const val MV_TAIL = 3
-private const val MV_OPS = 72
+private const val MV_OPS = 92
 private const val BOX = 4
 private const val TWO = 2
 private const val THREE = 3
@@ -204,7 +222,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val qd = p.quads
     val l = pl.lines[s.phrase]
     var off = mv.offIn(pl, s.phrase, s.lag)
-    val out = if (s.leave >= 0) mvOutMs else mv.outIn(pl, s.phrase, s.lag)
+    val out = if (s.leave >= 0) mvOut(pl, s.phrase) else mv.outIn(pl, s.phrase, s.lag)
     var pos = at
     var e0 = pos - l.ms - s.lag - s.wait
     val from = (if (l.pair >= 0 && l.pair < s.phrase) pl.lines[l.pair].ms else l.ms) + s.lag
@@ -218,11 +236,13 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     if (s.inAt >= 0) e0 = if (s.inPos >= 0) max(e0, now - s.inAt) else e0 + s.lift
     val e = e0
     if (pos < from || pos >= off + out) return
-    val small = s.kind == MvKind.Small
-    val scatter = s.kind == MvKind.Vert
+    val lay = mvClassic.layout(s.layout)
+    val scatter = lay.offsetEm > 0
+    val small = s.kind == MvKind.Small && !scatter
     val lead = s.kind == MvKind.Lead
-    val move = if (scatter) scatterMoveMs else if (lead) TWO * leadStep else mvWordFadeMs
-    fun pop(q0: MvGlyph, t: Long): Long = if (t < 0) 0L else if (lead && s.lead > 0 && q0.run == 0 && !q0.sub && t < leadStep) HALF else ONE
+    val move = lay.moveTime
+    val fadeIn = max(1L, lay.inTime)
+    fun pop(q0: MvGlyph, t: Long): Long = if (t < 0) 0L else if (lead && s.lead > 0 && q0.run == 0 && !q0.sub && t < fadeIn) HALF else ONE
     val left = max(off - l.ms - s.lag - s.wait, e - max(0L, pos - off))
     val q = if (pos >= off) fxProgress(pos - off, out) else 0L
     var la = ((A256 - fxMul(A256, fxMul(q, q))) * a shr A_BITS).toInt()
@@ -238,7 +258,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val still = wide || (small && !s.widen)
     val tx = f.x + s.x + j.ink.x0 - j.pad
     val ty = f.y + s.y + j.ink.y0 - j.pad
-    if (small) la = (la * e.coerceIn(0L, smallFade) / smallFade).toInt()
+    if (small) la = (la * e.coerceIn(0L, fadeIn) / fadeIn).toInt()
     if (!going && ((!small && e >= s.reveal) || (still && e >= 0))) {
         qd.band(nc, j, ring, 0, 0, j.lw, j.lh, tx, ty, halo, la * sa shr A_BITS)
         qd.band(nc, j, cov, 0, 0, j.lw, j.lh, tx, ty, ink, la)
@@ -257,7 +277,7 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
         return
     }
     if (e < 0) return
-    val grow = if (small && s.widen) (widenU * (1 - exp(-e.toDouble() / widenMs))).roundToLong() else 0L
+    val grow = if (small && s.widen) (s.grow * (1 - exp(-e.toDouble() / max(1L, lay.widenTime).toDouble()))).roundToLong() else 0L
     val cx = (j.ink.x0 + j.ink.x1) / TWO
     val g = s.g
     val n = g.size
@@ -274,7 +294,9 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
     val room = qd.room()
     val per = if (going) THREE else TWO
     val mode = if (room >= cost * moving + per * runs) THREE else if (room >= TWO * moving + per * runs) TWO else 1
+    if (mode < THREE && moving > 0) qd.drop()
     if (small && !going && room < TWO * moving) {
+        qd.drop()
         qd.band(nc, j, ring, 0, 0, j.lw, j.lh, tx, ty, halo, la * sa shr A_BITS)
         qd.band(nc, j, cov, 0, 0, j.lw, j.lh, tx, ty, ink, la)
         return
@@ -362,9 +384,9 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
             val u = if (m < j.unit.size) j.unit[m] else m
             val box = if (u < j.ubox.size) j.ubox[u] else q0.box
             if (!going && (scatter || small || lead)) {
-                val span = if (scatter) rnd(fxMul(scatterU, fxInt(q0.px))) else 0
+                val span = if (scatter) rnd(fxMul(lay.offsetEm, fxInt(q0.px))) else 0
                 val rest = if (scatter) ONE - easeOut(fxProgress(t0, move)) else 0L
-                val ga = if (scatter) (la * t0.coerceIn(0L, scatterIn) / scatterIn).toInt() else if (lead) fxMul(la.toLong(), pop(q0, t0)).toInt() else la
+                val ga = if (scatter) (la * t0.coerceIn(0L, fadeIn) / fadeIn).toInt() else if (lead) fxMul(la.toLong(), pop(q0, t0)).toInt() else la
                 val dx = ox + q0.sx * rnd(fxMul(fxInt(span), rest))
                 val dy = q0.sy * rnd(fxMul(fxInt(span), rest))
                 val hc = if (u < j.hcell.size) j.hcell[u] else null
@@ -379,8 +401,8 @@ private fun lineOps(nc: Canvas, mv: SaverMv, s: MvSlot, at: Long, now: Long, a: 
             var my = 0
             if (scatter || small || lead) {
                 pk0 = ONE - q
-                ease = if (scatter) ONE * t0.coerceIn(0L, scatterIn) / scatterIn else if (small) ONE else pop(q0, t0)
-                val span = if (scatter) rnd(fxMul(scatterU, fxInt(q0.px))) else 0
+                ease = if (scatter) ONE * t0.coerceIn(0L, fadeIn) / fadeIn else if (small) ONE else pop(q0, t0)
+                val span = if (scatter) rnd(fxMul(lay.offsetEm, fxInt(q0.px))) else 0
                 val rest = if (scatter) ONE - easeOut(at0) else 0L
                 mx = q0.sx * rnd(fxMul(fxInt(span), rest))
                 my = q0.sy * rnd(fxMul(fxInt(span), rest))
@@ -437,6 +459,7 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
     val paints = mv.paints
     val qd = paints.quads
     qd.used = if (mv.ground != null && !mv.cardUp(now, pos) && mv.lastMix > 0) TWO else 1
+    val ground = qd.used
     qd.page = if (a < full) 1 else 0
     val order = paints.order
     val slots = mv.slots
@@ -458,6 +481,8 @@ fun DrawScope.saverMv(mv: SaverMv, now: Long, shown: Float = 1f) {
     }
     val flash = if (pl != null) mv.open(pl, pos, mv.cardIn(now), mv.cardOn(now)) * a shr A_BITS else 0
     if (flash > 0 && qd.used < MV_OPS && qd.used + qd.page < FRAME_OPS - MV_TAIL) {
+        qd.used++
         drawRect(Ink.white, Offset(f.x.toFloat(), f.y.toFloat()), Size(f.w.toFloat(), f.h.toFloat()), flash / A256.toFloat())
     }
+    qd.seen(ground)
 }

@@ -17,6 +17,7 @@ import kotlin.math.roundToLong
 private const val Q = 32
 private const val D = 45
 private const val TOP = 255
+private const val UNREACHED = 0xFFFF
 private const val BYTE = 0xFF
 private const val TWO = 2
 private const val MID = 0.5
@@ -71,10 +72,10 @@ private class MvCell(val px: ByteArray, val w: Int, val h: Int)
 private fun ub(b: Byte): Int = b.toInt() and BYTE
 
 internal fun mvRing(a: ByteArray, w: Int, h: Int, r0: Double, r1: Double): ByteArray {
-    val out = ByteArray(a.size) { if (a[it].toInt() != 0) ((TOP - ub(a[it])) * Q / TOP).toByte() else TOP.toByte() }
+    val d = CharArray(a.size) { (if (a[it].toInt() != 0) (TOP - ub(a[it])) * Q / TOP else UNREACHED).toChar() }
     fun relax(i: Int, j: Int, c: Int) {
-        val v = ub(out[j]) + c
-        if (v < ub(out[i])) out[i] = v.toByte()
+        val v = d[j].code + c
+        if (v < d[i].code) d[i] = v.toChar()
     }
     for (y in 0 until h) for (x in 0 until w) {
         val i = y * w + x
@@ -94,9 +95,10 @@ internal fun mvRing(a: ByteArray, w: Int, h: Int, r0: Double, r1: Double): ByteA
             if (x > 0) relax(i, i + w - 1, D)
         }
     }
+    val out = ByteArray(a.size)
     for (i in out.indices) {
-        val d = ub(out[i]) / Q.toDouble()
-        val v = if (d <= r0) TOP.toDouble() else if (d >= r1) 0.0 else TOP * (r1 - d) / (r1 - r0)
+        val t = d[i].code / Q.toDouble()
+        val v = if (t <= r0) TOP.toDouble() else if (t >= r1) 0.0 else TOP * (r1 - t) / (r1 - r0)
         out[i] = max(ub(a[i]).toLong(), v.roundToLong()).toByte()
     }
     return out

@@ -42,16 +42,11 @@ private val openMs = ms(fx(Tok.motion_mvOpen)).toLong()
 private val denseMs = ms(fx(Tok.motion_mvDense)).toLong()
 private val staggerMs = ms(fx(Tok.motion_mvStagger)).toLong()
 private val leadTypeMs = ms(fx(Tok.motion_mvLeadType)).toLong()
-private val scatterMoveMs = ms(fx(Tok.motion_mvScatterMove)).toLong()
-private val leadStepMs = ms(fx(Tok.motion_mvLeadStep)).toLong()
 private val shotMinMs = ms(fx(Tok.motion_mvShotMin)).toLong()
 private val shotMaxMs = ms(fx(Tok.motion_mvShotMax)).toLong()
-internal val mvSmallInMs = ms(fx(Tok.motion_mvSmallIn)).toLong()
-internal val mvWordFadeMs = ms(fx(Tok.motion_saverWordFadeIn)).toLong()
 private val spread = fx(Tok.mvSpread)
 private val denseSpread = fx(Tok.mvDenseSpread)
 private val chorusRun = (fx(Tok.mvChorusRun) shr BITS).toInt()
-internal val mvOutMs = ms(fx(Tok.motion_mvOut)).toLong()
 internal val mvOverlapMs = ms(fx(Tok.motion_mvOverlap)).toLong()
 private val marginU = fx(Tok.saverBottomMargin)
 private val lyricU = fx(Tok.mvLyric)
@@ -205,13 +200,6 @@ internal fun mvStagger(w: SaverWords, l: MvLine, kind: MvKind, main: Int, bytes:
     val gap = if (order.size > 1) min(step, reach / (order.size - 1)) else 0L
     for (k in order.indices) at[order[k]] = k * gap
     return at
-}
-
-internal fun mvReveal(kind: MvKind, last: Long): Long = last + when (kind) {
-    MvKind.Vert -> scatterMoveMs
-    MvKind.Lead -> TWO * leadStepMs
-    MvKind.Small -> mvSmallInMs
-    MvKind.Big -> mvWordFadeMs
 }
 
 internal fun mvKind(f: MvForm): MvKind = when (f) {
@@ -471,5 +459,7 @@ internal fun mvOffAt(p: MvPlan, i: Int): Long {
     if (l.pair > i) return mvOffAt(p, l.pair)
     if (l.gap || i + 1 >= p.lines.size) return l.ms + l.sung
     val n = p.lines[i + 1]
-    return if (n.blank) n.ms else max(l.ms, n.ms + mvOverlapMs - mvOutMs)
+    return if (n.blank) n.ms else max(l.ms, n.ms + mvOverlapMs - mvOut(p, i))
 }
+
+internal fun mvOut(p: MvPlan, i: Int): Long = mvClassic.layout(p.lines[i].layout).outTime
