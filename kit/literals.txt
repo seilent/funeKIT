@@ -474,6 +474,7 @@ net/seilent/funekit/kit/saver/SaverCut.kt ALPHA_BITS 24 platform android.graphic
 net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_OVER 5 fos player/lib/art.h:62 the art slot's side is 5 / 4 of the largest lane tile, K3, rounded up (funeOS lib/art.h kSaverSlot)
 net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_UNDER 4 fos player/lib/art.h:62 the art slot's side is 5 / 4 of the largest lane tile, K3, rounded up (funeOS lib/art.h kSaverSlot)
 net/seilent/funekit/kit/saver/SaverScenes.kt SLOT_ROUND 3 fos player/lib/art.h:62 the art slot's side rounds up to a whole px (funeOS lib/art.h kSaverSlot + 3)
+net/seilent/funekit/kit/saver/mv/MvClassic.kt TWO 2L fos player/ui/mvlook.cpp:65 the classic Lead layout moves over twice the lead step (funeOS ui/mvlook.cpp classic_lead move_ms)
 net/seilent/funekit/kit/saver/mv/MvPlan.kt HIRAGANA 0x3041 fos player/ui/saver.cpp:276 a line with a hiragana marks a kana song (funeOS ui/saver.cpp kana, U+3041)
 net/seilent/funekit/kit/saver/mv/MvPlan.kt HIRAGANA_END 0x309F fos player/ui/saver.cpp:276 a line with a hiragana marks a kana song (funeOS ui/saver.cpp kana, U+309F)
 net/seilent/funekit/kit/saver/mv/MvPlan.kt KATAKANA 0x30A1 fos player/ui/saver.cpp:276 a line with a katakana marks a kana song (funeOS ui/saver.cpp kana, U+30A1)
