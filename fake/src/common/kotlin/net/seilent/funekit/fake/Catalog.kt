@@ -145,8 +145,10 @@ internal class Catalog(set: FakeSet, private val roots: List<FakeRoot>, private 
             is ArtRef.Cover -> ref.track
             is ArtRef.Track -> ref.track
         }
-        val own = track(id)?.art ?: return null
+        val t = track(id) ?: return null
+        val own = t.art ?: return null
         if (ref !is ArtRef.Track && own != ref) return null
+        if (albumById[t.album]?.drawn == true) return Gulls.png(maxSide)
         return Placeholder.png(id, maxSide.coerceIn(1, Placeholder.SIDE))
     }
 

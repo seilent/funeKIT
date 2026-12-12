@@ -9,10 +9,14 @@ internal object Placeholder {
 
     fun png(seed: Long, side: Int = SIDE): ByteArray {
         val gray = (seed * 37 % 200 + 28).toInt()
+        return encode(side) { _, _ -> gray }
+    }
+
+    fun encode(side: Int, gray: (Int, Int) -> Int): ByteArray {
         val raw = ByteBuilder()
-        repeat(side) {
+        for (y in 0 until side) {
             raw.write(0)
-            repeat(side) { raw.write(gray) }
+            for (x in 0 until side) raw.write(gray(x, y))
         }
         val pixels = Host.sys.deflate(raw.toByteArray())
         val header = ByteBuilder().apply {

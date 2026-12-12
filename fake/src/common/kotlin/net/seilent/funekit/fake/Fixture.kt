@@ -41,6 +41,7 @@ internal class AlbumSpec(
     val dir: String,
     val tracks: List<TrackSpec>,
     val albumArtist: String? = null,
+    val drawn: Boolean = false,
 )
 
 internal class Track(
@@ -71,6 +72,7 @@ internal class Album(
     val mtime: Long,
     val year: Int?,
     val tracks: List<Track>,
+    val drawn: Boolean = false,
 )
 
 internal class Named(val id: Long, val name: String)
@@ -139,7 +141,7 @@ internal class Shelf(
                         t.no, t.ms ?: ms(id), t.format ?: s.format, t.codec, art, t.title == broken, t.dir ?: s.dir, t.file, t.book,
                     )
                 }
-                Album(album, s.title, s.albumArtist ?: s.artist, genre[s.genre], s.root, mtime(i), s.year, tracks)
+                Album(album, s.title, s.albumArtist ?: s.artist, genre[s.genre], s.root, mtime(i), s.year, tracks, s.drawn)
             }
             val sd = seed(albums, artists)
             return Shelf(roots, albums, artists, genres, sd.playlists, sd.history, sd.pins, sd.favorites, sd.lyrics, sd.shapes)
@@ -293,6 +295,7 @@ internal object Fixture {
     private val BIRDS_SPEC = AlbumSpec(
         BIRDS, KANATA, "ポップ", 1, Art.Embedded, CD, BIRDS_YEAR, BIRDS,
         listOf(TrackSpec(BIRDS_SONG, 1, "01 $BIRDS_SONG.flac")),
+        drawn = true,
     )
 
     private val BOOK_SPECS = listOf(
