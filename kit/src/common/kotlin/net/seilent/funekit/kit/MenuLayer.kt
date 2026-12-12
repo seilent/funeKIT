@@ -51,7 +51,11 @@ const val SHEET_SCRIM = "sheet/scrim"
 const val SHEET_PANEL = "sheet/panel"
 const val SHEET_TITLE = "sheet/title"
 
-fun sheetItemId(menu: Menu, i: Int): String = "sheet/item/" + if (menu.valueSheet || menu.confirm) idWord(menu.items.getOrElse(i) { "$i" }) else "$i"
+fun sheetItemId(menu: Menu, i: Int): String = "sheet/item/" + when {
+    i < menu.lead || !menu.valueSheet && !menu.confirm -> "$i"
+    menu.keys.isEmpty() -> idWord(menu.items.getOrElse(i) { "$i" })
+    else -> idWord(menu.keys.getOrElse(i) { "" }.ifEmpty { "$i" })
+}
 
 fun dialogPivot(w: Int, h: Int): Offset = Offset(w / HALF + PX_CENTRE, h / HALF + PX_CENTRE)
 

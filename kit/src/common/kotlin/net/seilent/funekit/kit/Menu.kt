@@ -39,7 +39,11 @@ class Menu {
         private set
     var title = ""
         private set
+    var kind = ""
+        private set
     var items: List<String> = emptyList()
+        private set
+    var keys: List<String> = emptyList()
         private set
     var readOnly = false
         private set
@@ -135,9 +139,13 @@ class Menu {
         mixedTitle: Boolean = false,
         lead: Int = 0,
         confirm: Boolean = false,
+        kind: String = "",
+        keys: List<String> = emptyList(),
     ) {
         form = f
         this.confirm = confirm
+        this.kind = kind
+        this.keys = keys
         held = false
         this.readOnly = readOnly
         valueSheet = false
