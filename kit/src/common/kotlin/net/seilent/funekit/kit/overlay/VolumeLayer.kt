@@ -3,6 +3,7 @@ package net.seilent.funekit.kit.overlay
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -81,6 +83,8 @@ private const val PEN = 64
 private const val ARC_STEP = 24
 private const val PADS = 3
 private const val ALPHA_BITS = 24
+private const val INK_TOP_MILLE = 1322
+private const val MILLE = 1000
 private const val SCRIM = "the HUD scrim darkens the whole page under it, so under the half contrast rule the page it darkens counts as ink"
 private const val ON_RING = "the press disc fills the ring under the ring and its glyph, whose ink sits inside its box"
 private const val UNDER_PRESS = "its press glow or press disc is drawn with it: the glow region masks its window, the disc's ink fills it"
@@ -376,11 +380,22 @@ class LineInk(private val m: IntArray, private val w: Int, val h: Int, val up: I
     }
 
     fun low(): Int = (h - 1 downTo 0).firstOrNull { y -> (0 until w).any { at(it, y) } } ?: -1
+
+    fun topAt(x: Int): Int = (0 until h).firstOrNull { at(x, it) } ?: -1
+
+    fun bottomAt(x: Int): Int = (h - 1 downTo 0).firstOrNull { at(x, it) } ?: -1
+}
+
+class VolumeLines(val artistBase: Int, val titleBase: Int, val titlePx: Int)
+
+private class LastLines {
+    var key: List<Any?> = emptyList()
+    var lines: VolumeLines? = null
 }
 
 fun VolumeParts.lineInk(line: Word, size: Int, d: Density): LineInk {
     val w = px(this.w - Tok.edge + Tok.motion_volumeTextOutShift, ppu)
-    val up = Metrics.ascent(size) + Metrics.descent(size)
+    val up = max(Metrics.ascent(size) + Metrics.descent(size), (INK_TOP_MILLE * size + MILLE - 1) / MILLE)
     val h = up + PADS * Metrics.descent(size) + PADS
     val img = ImageBitmap(w, h)
     if (line.inked) {
@@ -393,55 +408,158 @@ fun VolumeParts.lineInk(line: Word, size: Int, d: Density): LineInk {
     return LineInk(IntArray(w * h) { pixels[it] ushr ALPHA_BITS }, w, h, up)
 }
 
-fun VolumeParts.placeLines(artist: LineInk, title: LineInk, artistTop: Int, labelBottom: Int, h: Int): Pair<Int, Int> {
-    var a = artistBase()
+fun VolumeParts.placeLines(
+    artist: LineInk,
+    artistTop: Int,
+    artistBottom: Int,
+    labelBottom: Int,
+    h: Int,
+    titlePx: Int,
+    title: (Int) -> LineInk,
+    titleRows: (Int) -> Pair<Int, Int>,
+): VolumeLines {
     val x0 = px(Tok.vol_textX, ppu)
     val x1 = lineRight()
+    var g = px(Tok.vol_textClear, ppu)
     val (a0, a1) = artist.rows(x0, x1)
-    val (t0, t1) = title.rows(x0, x1)
-    val low = title.low()
-    fun shared(d: Int): Boolean {
-        if (a0 < 0 || t0 < 0) return false
-        for (y in a0..a1) {
-            val ty = y - artist.up + title.up - d
-            if (ty in t0..t1 && (x0 until x1).any { artist.at(it, y) && title.at(it, ty) }) return true
+    val au = artist.up
+    val abot = IntArray(max(0, x1))
+    val ttop = IntArray(max(0, x1))
+    var a = 0
+    var t = 0
+    fun place(size: Int): Boolean {
+        val ti = title(size)
+        val tu = ti.up
+        val (t0, t1) = ti.rows(x0, x1)
+        val low = ti.low()
+        abot.fill(-1)
+        ttop.fill(-1)
+        for (x in x0 until x1) {
+            val y = artist.bottomAt(x)
+            if (y >= 0) for (u in max(x0, x - g)..min(x1 - 1, x + g)) abot[u] = max(abot[u], y)
+            ttop[x] = ti.topAt(x)
         }
+        fun shared(d: Int): Boolean {
+            if (a0 < 0 || t0 < 0) return false
+            for (y in a0..a1) {
+                val ty = y - au + tu - d
+                if (ty in t0..t1 && (x0 until x1).any { artist.at(it, y) && ti.at(it, ty) }) return true
+            }
+            return false
+        }
+        fun clear(d: Int): Boolean {
+            if (g == 0) return !shared(d)
+            for (x in x0 until x1) if (ttop[x] >= 0 && abot[x] >= 0 && ttop[x] - tu + d <= abot[x] - au + g) return false
+            return true
+        }
+        a = artistBase()
+        t = titleBase()
+        var d = t - a
+        if (size != titlePx || shared(d)) while (!clear(d)) d++
+        val drop = if (low < 0) 0 else low - tu + 1
+        val need = if (low < 0) 0 else max(0, a + d + drop - h)
+        val room = max(0, a + artistTop - labelBottom - g)
+        if (need <= room) {
+            a -= need
+            t = a + d
+            return true
+        }
+        a -= room
+        var e = 1
+        while (e < d && a + e + drop <= h) {
+            if ((a0 < 0 || (e + t0 - tu > a0 - au && e + t1 - tu > a1 - au)) && clear(e)) {
+                t = a + e
+                return true
+            }
+            e++
+        }
+        t = a + d
         return false
     }
-    var d = titleBase() - a
-    while (shared(d)) d++
-    val drop = if (low < 0) 0 else low - title.up + 1
-    val need = if (low < 0) 0 else max(0, a + d + drop - h)
-    val room = max(0, a + artistTop - labelBottom)
-    if (need <= room) {
-        a -= need
-        return a to a + d
+    if (place(titlePx)) return VolumeLines(a, t, titlePx)
+    var good = titlePx
+    var top = titlePx
+    var wa = a
+    var wt = t
+    var proven = false
+    while (true) {
+        var lo = min(titlePx, board.minTextPx.roundToInt())
+        var hi = titlePx
+        var lift = artistBase()
+        lift -= max(0, lift + artistTop - labelBottom - g)
+        while (hi - lo > 1) {
+            val mid = (lo + hi) / HALF
+            val (tt, tb) = titleRows(mid)
+            if (lift + max(px(Tok.vol_textPitch, ppu), artistBottom - tt + g) + tb <= h) lo = mid else hi = mid
+        }
+        good = lo
+        var bad = top
+        if (!place(good)) {
+            if (g == 0) break
+            g--
+            top = titlePx + 1
+            continue
+        }
+        proven = true
+        wa = a
+        wt = t
+        while (bad - good > 1) {
+            val mid = (good + bad) / HALF
+            if (place(mid)) {
+                good = mid
+                wa = a
+                wt = t
+            } else {
+                bad = mid
+            }
+        }
+        break
     }
-    a -= room
-    for (e in 1 until d) {
-        if (a + e + drop > h) break
-        val clear = a0 < 0 || (e + t0 - title.up > a0 - artist.up && e + t1 - title.up > a1 - artist.up)
-        if (clear && !shared(e)) return a to a + e
+    if (proven) {
+        a = wa
+        t = wt
     }
-    return a to a + d
+    return VolumeLines(a, t, good)
 }
 
-fun TextMeasurer.volumeInk(hud: VolumeHud, v: VolumeParts, fonts: FontFamily.Resolver, density: Density, covers: Covers?, old: Pair<String, String>? = null): VolumeInk {
-    fun style(r: Role, size: Int = v.rolePx(r)) = Fonts.style(r, size, density, r.tracking * v.ppu, v.minStem).merge(TextStyle(color = Ink.white))
-    fun of(text: String, r: Role, size: Int = v.rolePx(r)) = word(text, r, style(r, size), fonts, density, covers, v.board.fontHanMinPx)
+private fun TextMeasurer.volWord(v: VolumeParts, text: String, r: Role, size: Int, fonts: FontFamily.Resolver, density: Density, covers: Covers?): Word =
+    word(text, r, Fonts.style(r, size, density, r.tracking * v.ppu, v.minStem).merge(TextStyle(color = Ink.white)), fonts, density, covers, v.board.fontHanMinPx)
+
+fun TextMeasurer.volumeLines(v: VolumeParts, fonts: FontFamily.Resolver, density: Density, covers: Covers?, artist: String, title: String, h: Float): VolumeLines {
+    val label = volWord(v, "volume", Roles.volLabel, v.rolePx(Roles.volLabel), fonts, density, covers)
+    val a = volWord(v, artist, Roles.volArtist, v.rolePx(Roles.volArtist), fonts, density, covers)
+    fun t(size: Int) = volWord(v, title, Roles.volTitle, size, fonts, density, covers)
+    return v.placeLines(
+        v.lineInk(a, v.rolePx(Roles.volArtist), density),
+        floor(a.inkTop).toInt(),
+        ceil(a.inkBottom).toInt(),
+        v.labelBase() + ceil(label.inkBottom).toInt(),
+        px(h, v.ppu),
+        v.rolePx(Roles.volTitle),
+        { size -> v.lineInk(t(size), size, density) },
+        { size -> t(size).let { floor(it.inkTop).toInt() to ceil(it.inkBottom).toInt() } },
+    )
+}
+
+fun TextMeasurer.volumeInk(
+    hud: VolumeHud,
+    v: VolumeParts,
+    fonts: FontFamily.Resolver,
+    density: Density,
+    covers: Covers?,
+    old: Pair<String, String>? = null,
+    lines: VolumeLines = volumeLines(v, fonts, density, covers, hud.artist, hud.title, hud.h),
+    oldLines: VolumeLines? = null,
+): VolumeInk {
+    fun of(text: String, r: Role, size: Int = v.rolePx(r)) = volWord(v, text, r, size, fonts, density, covers)
     val num = VolumeHud.numberText(hud.percent)
     val full = v.rolePx(Roles.volNumber)
     val size = numberFit(full, v.numberRoom64()) { s -> of(num, Roles.volNumber, s).let { ((it.inkRight - it.inkLeft) * PEN).roundToInt() } }
     val label = of("volume", Roles.volLabel)
     val artist = of(hud.artist, Roles.volArtist)
-    val title = of(hud.title, Roles.volTitle)
-    val (ab, tb) = v.placeLines(
-        v.lineInk(artist, v.rolePx(Roles.volArtist), density),
-        v.lineInk(title, v.rolePx(Roles.volTitle), density),
-        floor(artist.inkTop).toInt(),
-        v.labelBase() + ceil(label.inkBottom).toInt(),
-        px(hud.h, v.ppu),
-    )
+    val title = of(hud.title, Roles.volTitle, lines.titlePx)
+    val ab = lines.artistBase
+    val tb = lines.titleBase
     return VolumeInk(
         label = label,
         exit = of("exit", Roles.volExit),
@@ -451,7 +569,7 @@ fun TextMeasurer.volumeInk(hud: VolumeHud, v: VolumeParts, fonts: FontFamily.Res
         artist = artist,
         title = title,
         oldArtist = old?.let { of(it.first, Roles.volArtist) } ?: Word.none,
-        oldTitle = old?.let { of(it.second, Roles.volTitle) } ?: Word.none,
+        oldTitle = old?.let { of(it.second, Roles.volTitle, oldLines?.titlePx ?: v.rolePx(Roles.volTitle)) } ?: Word.none,
         artistBase = ab,
         titleBase = tb,
         seekLeft = if (hud.seekLeft.isEmpty()) Word.none else of(hud.seekLeft, Roles.volSeek),
@@ -581,8 +699,18 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: 
     val glow = remember { Glow() }
     val cur = hud.artist to hud.title
     val old = hud.oldArtist to hud.oldTitle
-    val ink = remember(v, density, fonts, covers, cur, old, hud.percent, hud.seeking, hud.readout, hud.seekLeft, hud.seekRight, hud.h) {
-        m.volumeInk(hud, v, fonts, density, covers, old)
+    val last = remember { LastLines() }
+    val oldLines = remember(v, density, fonts, covers, old, hud.h) {
+        val key = listOf(v, density, fonts, covers, old, hud.h)
+        if (old.second.isEmpty()) null else if (last.key == key) last.lines else m.volumeLines(v, fonts, density, covers, old.first, old.second, hud.h)
+    }
+    val lines = remember(v, density, fonts, covers, cur, hud.h) { m.volumeLines(v, fonts, density, covers, cur.first, cur.second, hud.h) }
+    SideEffect {
+        last.key = listOf(v, density, fonts, covers, cur, hud.h)
+        last.lines = lines
+    }
+    val ink = remember(v, density, fonts, covers, cur, old, hud.percent, hud.seeking, hud.readout, hud.seekLeft, hud.seekRight, hud.h, lines, oldLines) {
+        m.volumeInk(hud, v, fonts, density, covers, old, lines, oldLines)
     }
     var frameAt by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(hud, rev) {
