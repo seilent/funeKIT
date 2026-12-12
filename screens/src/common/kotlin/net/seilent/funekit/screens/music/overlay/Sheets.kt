@@ -39,6 +39,8 @@ private val kitWords = setOf(
 
 enum class SheetKind { Song, Album, Artist, Genre, Folder, Playlist, Favorites, Tile, Queue, Entry, Book, Chapter }
 
+val SheetKind.word: String get() = name.lowercase()
+
 enum class SheetFrom { Other, Hub, Playlists, View, History, Queue, Tile, NowPlaying, Album, Artist, AlbumCol, Search }
 
 data class SheetTarget(

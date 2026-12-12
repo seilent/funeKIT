@@ -263,6 +263,7 @@ import net.seilent.funekit.screens.music.overlay.runPick
 import net.seilent.funekit.screens.music.overlay.runSheet
 import net.seilent.funekit.screens.music.overlay.sheetItems
 import net.seilent.funekit.screens.music.overlay.sheetWords
+import net.seilent.funekit.screens.music.overlay.word
 import net.seilent.funekit.screens.music.pivotBy
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.music.search.ImeInsets
@@ -1048,12 +1049,14 @@ class MusicHost<S : Any> internal constructor(
         hold: ((Int) -> Boolean)? = null,
         scrim: () -> Boolean = { false },
         mixedTitle: Boolean = false,
+        kind: String = "",
+        keys: List<String> = emptyList(),
         setup: (Menu) -> Unit = {},
     ): Overlay? {
         if (holding()) return null
         val menu = menuHost.menu
         stack.overlay?.let { if (it === volumeOverlay) stack.cutOverlay(it) else stack.accept() }
-        menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm)
+        menu.open(form, title, items, now(), readOnly, mixedRow, mixedTitle, lead = lead, confirm = confirm, kind = kind, keys = keys)
         setup(menu)
         frameMenu(menu, env.box)
         menuHost.act = act
@@ -1076,7 +1079,7 @@ class MusicHost<S : Any> internal constructor(
         get() = stackSet && (modelOf(stack.top) as? PivotPage)?.motionActive(now()) == true
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
-        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle) { menu ->
+        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle, kind = sheet.kind, keys = sheet.keys) { menu ->
             if (sheet.focus >= 0) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
             if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
@@ -1099,7 +1102,7 @@ class MusicHost<S : Any> internal constructor(
         val free = menu.freeView
         val t = now()
         env.a.cancel()
-        menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, sheet.mixedTitle, lead = sheet.lead, confirm = sheet.confirm)
+        menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, sheet.mixedTitle, lead = sheet.lead, confirm = sheet.confirm, kind = sheet.kind, keys = sheet.keys)
         val f = if (sheet.focus >= 0) sheet.focus else menu.lead + focus - lead
         val k = if (sheet.mark >= 0) sheet.mark else if (mark >= 0) menu.lead + mark - lead else -1
         if (value || sheet.focus >= 0) {
@@ -1755,7 +1758,7 @@ class MusicHost<S : Any> internal constructor(
         return { t -> pen64(w(t)) }
     }
 
-    private fun openInfo(title: String, d: SheetDone.Info, swap: Boolean) {
+    private fun openInfo(title: String, kind: SheetKind, d: SheetDone.Info, swap: Boolean) {
         val s = src ?: return
         val over = stack.overlay
         scope.launch(FailFast) {
@@ -1764,11 +1767,11 @@ class MusicHost<S : Any> internal constructor(
             if (swap) {
                 val o = stack.overlay
                 if (o == null || o !== over || o.closing) return@launch
-                stack.swapMenu(over) { t -> menuHost.menu.open(MenuForm.Sheet, title, lines.lines, t, true, lines.pathRow, true) }
+                stack.swapMenu(over) { t -> menuHost.menu.open(MenuForm.Sheet, title, lines.lines, t, true, lines.pathRow, true, kind = kind.word) }
                 menuHost.act = { true }
             } else {
                 if (stack.phase != Phase.Rest || stack.overlay != null) return@launch
-                openMenu(MenuForm.Sheet, title, lines.lines, true, lines.pathRow, 0, false, { true }, mixedTitle = true)?.let(::libraryOver)
+                openMenu(MenuForm.Sheet, title, lines.lines, true, lines.pathRow, 0, false, { true }, mixedTitle = true, kind = kind.word)?.let(::libraryOver)
             }
         }
     }
@@ -1799,7 +1802,7 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             val p = act("picker", READ) { picker(s, t.listing) } ?: return@launch refuse(over)
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at, mixedTitle = true)
+                menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at, mixedTitle = true, kind = t.kind.word)
                 menuHost.act = { k ->
                     menuHost.act = { false }
                     scope.launch(FailFast) {
@@ -1844,7 +1847,7 @@ class MusicHost<S : Any> internal constructor(
             if (rows.size == 1) return@launch sheetPush(MusicPage.Artist(rows[0].id), MoveKind.T3, -1, NO_ALBUM, null, over)
             val names = rows.map { it.title }
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, t.title, names, at, mixedTitle = true)
+                menuHost.menu.open(MenuForm.Sheet, t.title, names, at, mixedTitle = true, kind = t.kind.word)
                 menuHost.act = { k ->
                     menuHost.act = { false }
                     rows.getOrNull(k)?.let { r -> sheetPush(MusicPage.Artist(r.id), MoveKind.T3, -1, NO_ALBUM, null, over) }
@@ -1861,7 +1864,7 @@ class MusicHost<S : Any> internal constructor(
             val sheet = extras[i - kit].act(now()) ?: return true
             val over = stack.overlay
             stack.swapMenu(over) { at ->
-                menuHost.menu.open(MenuForm.Sheet, sheet.title, sheet.items, at, mixedTitle = true)
+                menuHost.menu.open(MenuForm.Sheet, sheet.title, sheet.items, at, mixedTitle = true, kind = t.kind.word)
                 menuHost.act = sheet.pick
             }
             return false
@@ -1951,7 +1954,7 @@ class MusicHost<S : Any> internal constructor(
         }
         if (word == INFO) {
             val track = t.track ?: return true
-            openInfo(t.title, SheetDone.Info(track, t.listing == Listing.Queue, t.generation), true)
+            openInfo(t.title, t.kind, SheetDone.Info(track, t.listing == Listing.Queue, t.generation), true)
             return false
         }
         if (word == PLAY || word == SHUFFLE) {
@@ -2144,7 +2147,7 @@ class MusicHost<S : Any> internal constructor(
         fun open(pinned: Boolean, del: SheetDelete?, goArtist: Boolean = false, goAlbum: Boolean = true) {
             val extras = app.sheetExtras(t)
             val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum)
-            openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) }, mixedTitle = true)?.let(::libraryOver)
+            openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) }, mixedTitle = true, kind = t.kind.word)?.let(::libraryOver)
         }
         if (!offers) {
             t.pinned?.let {
@@ -2262,7 +2265,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun npInfo() {
         val track = npInfoTrack(np) ?: return
-        openInfo(np.shown.title, SheetDone.Info(track, true, 0L), false)
+        openInfo(np.shown.title, SheetKind.Song, SheetDone.Info(track, true, 0L), false)
     }
 
     override fun back() {
@@ -3194,7 +3197,7 @@ class MusicHost<S : Any> internal constructor(
         val words = npKeyWords(np, local, offsetShown(), art.map { it.word })
         np.cancelTouch()
         val title = if (word) NOW_PLAYING else np.shown.title
-        return openMenu(MenuForm.Sheet, title, words, false, -1, 0, false, { i -> npKeyPick(words.getOrNull(i), art) }, mixedTitle = !word) != null
+        return openMenu(MenuForm.Sheet, title, words, false, -1, 0, false, { i -> npKeyPick(words.getOrNull(i), art) }, mixedTitle = !word, kind = if (word) "" else SheetKind.Song.word) != null
     }
 
     private fun npKeyPick(w: String?, art: List<NpKeyVerb>): Boolean {
@@ -3337,7 +3340,7 @@ class MusicHost<S : Any> internal constructor(
         r.scrim = menuHost.scrim
         stack.swapMenu(r.over) { t ->
             val menu = menuHost.menu
-            menu.open(MenuForm.Sheet, c.title, c.items, t)
+            menu.open(MenuForm.Sheet, c.title, c.items, t, kind = c.kind, keys = c.keys)
             frameMenu(menu, env.box)
             if (c.focus >= 0) menu.value(c.focus, c.mark, c.wrap, t)
             menuHost.act = { k ->

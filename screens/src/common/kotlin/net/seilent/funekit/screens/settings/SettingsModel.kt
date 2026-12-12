@@ -14,7 +14,7 @@ enum class HeaderLook { Settings, Page, Default }
 
 enum class SettingKind { Choice, Steps, Range, Toggle, Action, Draft, Info }
 
-enum class SettingFlag { ReadOnly, Restart, BoardOnly, Confirm }
+enum class SettingFlag { ReadOnly, Restart, BoardOnly, Confirm, Account }
 
 data class SettingRow(
     val key: String,
@@ -68,6 +68,8 @@ open class SettingSheet(
     val swatches: List<Color> = emptyList(),
     val wrapLead: Boolean = false,
     val mixedTitle: Boolean = false,
+    val kind: String = "",
+    val keys: List<String> = emptyList(),
 )
 
 fun valueSheet(row: SettingRow): SettingSheet {

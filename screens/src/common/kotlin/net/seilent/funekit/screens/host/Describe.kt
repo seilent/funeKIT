@@ -50,6 +50,9 @@ const val LIBRARY_NONE = "none"
 const val LIBRARY_SWITCHING = "switching"
 const val LIBRARY_SCANNING = "scanning"
 const val LIBRARY_READY = "ready"
+const val TOAST_LINE = "line"
+const val TOAST_TITLE = "title"
+const val SIGNED_IN = "signed in"
 
 class RowRead(
     val id: String,
@@ -180,10 +183,12 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
             else -> PLAYER_PAUSED
         },
         library = libraryWord(hubOf(top)),
-        toast = if (shown && !toast.isTrack) listOf(toast.artist, toast.title).filter { it.isNotEmpty() } else emptyList(),
+        toast = if (shown && !toast.isTrack) toastWords(listOf(toast.artist, toast.title)) else emptyList(),
         toastTrack = shown && toast.isTrack,
     )
 }
+
+fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i, l -> if (l.isEmpty()) null else if (i == 0) TOAST_LINE else TOAST_TITLE }
 
 fun HomeState.describe(): HomeRead {
     val t = now()
@@ -221,7 +226,9 @@ private fun pivotWord(m: PageModel?): String? = m?.let { pivotWords(it).getOrNul
 
 private fun <R : Any> rowsRead(m: RowsPage<R>, now: Long): List<RowRead> = m.rows(m.pivot).mapIndexed { i, r ->
     val s = r as? SettingRow
-    RowRead(settingRowId(m, r), s?.title, s?.sub, s?.value, s?.kind?.name?.lowercase(), m.pane.focus.row == i, m.lit.on(i, now), s != null && SettingFlag.ReadOnly in s.flags)
+    val name = s?.takeIf { SettingFlag.Account in it.flags }?.value
+    val sub = s?.sub?.let { if (!name.isNullOrEmpty() && name in it) SIGNED_IN else it }
+    RowRead(settingRowId(m, r), s?.title, sub, if (name != null) SIGNED_IN else s?.value, s?.kind?.name?.lowercase(), m.pane.focus.row == i, m.lit.on(i, now), s != null && SettingFlag.ReadOnly in s.flags)
 }
 
 private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
