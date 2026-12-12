@@ -18,6 +18,21 @@ private const val MS_PER_S = 1000f
 private const val SAMPLES = 32
 private const val NO_TIME = Long.MIN_VALUE
 private const val TWO = 2
+private const val RISE = 3600.0
+
+private class Ms(val keep: Float, val travel: Float)
+
+private fun oneMs(k: Double): Ms {
+    val f = exp(-k / MS_PER_S)
+    return Ms(f.toFloat(), ((1 - f) / k).toFloat())
+}
+
+private val listDecay = MS_PER_S / Tok.motion_flingTick * -ln(Tok.motion_listFlingRetention.toDouble())
+private val coastDecay = MS_PER_S / Tok.motion_flingTick * -ln(Tok.motion_listFlingHardRetention.toDouble())
+private val rise = RISE * -ln(1 - Tok.motion_listFlingOnsetStep.toDouble())
+private val easeMs = ((listDecay - coastDecay) / rise * MS_PER_S).toInt()
+private val hardMs = oneMs(coastDecay)
+private val ease = Array(easeMs + 1) { oneMs(listDecay - rise * it / MS_PER_S) }
 
 enum class Kind { List, Quickplay, Grid }
 
@@ -125,6 +140,7 @@ class Scroll(
     private val land = Tok.motion_overscrollLand * ppu
     private val maxStep = Tok.motion_flingMaxStep.toLong()
     private val window = Tok.motion_flingWindow.toLong()
+    private val knee = px(Tok.motion_listFlingKnee, touchPpu).toFloat()
 
     var over = 0f
         private set
@@ -148,6 +164,8 @@ class Scroll(
     private var easeFrom = 0f
     private var easeAt = NO_TIME
     private var fromMove = false
+    private var coastMs = 0
+    private var easeLeft = 0
 
     val moving: Boolean get() = flinging || returning
 
@@ -187,6 +205,8 @@ class Scroll(
         flinging = false
         fromMove = false
         v = 0f
+        coastMs = 0
+        easeLeft = 0
     }
 
     fun begin(y: Float) {
@@ -256,6 +276,16 @@ class Scroll(
         v = pv
         last = now
         flinging = true
+        if (kind == Kind.List && curve == null) {
+            var n = 0
+            var s = abs(pv)
+            while (s > knee) {
+                s *= hardMs.keep
+                n++
+            }
+            coastMs = max(0, n - easeMs)
+            easeLeft = min(n, easeMs)
+        }
         val c = curve ?: return
         v0 = pv
         clock = 0L
@@ -278,6 +308,8 @@ class Scroll(
             over = lead(v) * delta.sign
             flinging = false
             v = 0f
+            coastMs = 0
+            easeLeft = 0
             returning = over != 0f
         } else {
             halt()
@@ -324,14 +356,26 @@ class Scroll(
         last = now
         fromMove = false
         while (span > 0) {
-            val dt = min(span, maxStep).toFloat()
-            if (hit(v * travel(dt))) return true
-            v *= keep(dt)
+            var dt = 1L
+            val d: Float
+            val nv: Float
+            if (coastMs > 0 || easeLeft > 0) {
+                val m = if (coastMs > 0) hardMs else ease[easeLeft]
+                if (coastMs > 0) coastMs-- else easeLeft--
+                d = v * m.travel
+                nv = v * m.keep
+            } else {
+                dt = min(span, maxStep)
+                d = v * travel(dt.toFloat())
+                nv = v * keep(dt.toFloat())
+            }
+            span -= dt
+            if (hit(d)) return true
+            v = nv
             if (abs(v) < stop) {
                 halt()
                 return true
             }
-            span -= maxStep
         }
         return true
     }
