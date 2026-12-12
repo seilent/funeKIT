@@ -35,13 +35,13 @@ class NpRect(val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
     val h: Int get() = y1 - y0
 }
 
-class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar) {
+class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: Boolean = true) {
     val p: Float = s.stdPpu
     private val b = s.board
     private val ls = s.landscape
     val landscape: Boolean = ls != null
     private val dy: Float = if (ls != null) ls.npArtTopLand + Tok.capHeight * Roles.npViewArtist.size - ls.npArtistYLand else 0f
-    private val lift: Float = if (b.canvasH > TokBoard.a105.canvasH) max(0f, (TokBoard.a105.npAlbumY - TokBoard.a105.npArtistY) - (b.npAlbumY - b.npArtistY)) else 0f
+    private val lift: Float = if (album && b.canvasH > TokBoard.a105.canvasH) max(0f, (TokBoard.a105.npAlbumY - TokBoard.a105.npArtistY) - (b.npAlbumY - b.npArtistY)) else 0f
     private val textXU: Float = ls?.npTextXLand ?: Tok.npTextX
     private val artU: Float = ls?.npArtLand ?: b.npArt
     private val artXU: Float = ls?.npArtXLand ?: Tok.npArtX
