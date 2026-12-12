@@ -15,7 +15,6 @@ import net.seilent.funekit.kit.touch.Target
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicRead
 import net.seilent.funekit.screens.host.describe
-import net.seilent.funekit.screens.host.toastWords
 import androidx.core.graphics.Insets as SysInsets
 
 internal const val PAGE_CHARS = 96 * 1024
@@ -243,7 +242,7 @@ internal fun describeReply(c: Call, b: Bound): String {
     val m = h.music?.let(::read)
     val home = h.home?.describe()
     val sheet = sheetOf(b)
-    val toast = toastWords(h.toast()).ifEmpty { m?.toast.orEmpty() }
+    val toast = h.toast().ifEmpty { m?.toast.orEmpty() }
     return json {
         epoch(c)
         name("screen").value(h.screen(h.stack?.top))
@@ -286,7 +285,9 @@ internal fun describeReply(c: Call, b: Bound): String {
             beginArray()
             for (l in sheet.lines) {
                 beginObject()
+                name("text").value(l.text)
                 name("mixed").value(l.mixed)
+                name("value").value(l.value)
                 endObject()
             }
             endArray()
@@ -326,6 +327,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         for (n in b.own()) {
             beginObject()
             name("id").value(n.id)
+            name("text").value(n.text)
             name("value").value(n.value)
             name("state")
             beginObject()
