@@ -68,6 +68,8 @@ internal class MvLine(val ms: Long) {
     var sub = -1
     var pair = -1
     var kind = MvKind.Small
+    var role = MvRole.Verse
+    var layout = MvClassic.Row
     var chorus = false
     var entry = false
     var gap = false
@@ -212,6 +214,16 @@ internal fun mvReveal(kind: MvKind, last: Long): Long = last + when (kind) {
     MvKind.Big -> mvWordFadeMs
 }
 
+internal fun mvKind(f: MvForm): MvKind = when (f) {
+    MvForm.Column -> MvKind.Vert
+    MvForm.Lead -> MvKind.Lead
+    MvForm.BigRow -> MvKind.Big
+    MvForm.Row -> MvKind.Small
+}
+
+internal fun mvReveal(lay: MvLayout, kind: MvKind, last: Long): Long =
+    last + if (kind == MvKind.Small && lay.offsetEm == 0L) lay.inTime else lay.moveTime
+
 internal fun mvGroup(w: SaverWords, p: MvPlan) {
     val n = w.lines.size
     p.of = IntArray(n) { -1 }
@@ -301,6 +313,7 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
             continue
         }
         l.entry = l.chorus && (!was || after)
+        l.role = if (l.chorus) MvRole.Chorus else MvRole.Verse
         if (prev >= 0 && (l.chorus != was || after)) p.sections += l.ms
         if (prev >= 0 && !after) deltas += l.ms - p.lines[prev].ms
         was = l.chorus
@@ -357,8 +370,8 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
         return c
     }
     for (l in p.lines) if (!l.blank) {
-        val up = p.kana && mvVerticalText(w.lines[l.main])
-        l.kind = if (l.chorus) (if (up) MvKind.Lead else MvKind.Big) else if (up) MvKind.Vert else MvKind.Small
+        l.layout = mvClassic.roleLayout(l.role, p.kana && mvVerticalText(w.lines[l.main]))
+        l.kind = mvKind(mvClassic.layout(l.layout).form)
     }
     fun nextOf(i: Int): Int {
         var k = i + 1
@@ -428,7 +441,7 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
     for (l in p.lines) {
         if (l.blank) continue
         val at = mvStagger(w, l, l.kind, l.main, mvBytes(w.lines[l.main]), p.dense, p.median)
-        l.reveal = mvReveal(l.kind, at.maxOrNull() ?: 0L)
+        l.reveal = mvReveal(mvClassic.layout(l.layout), l.kind, at.maxOrNull() ?: 0L)
     }
     return p
 }
