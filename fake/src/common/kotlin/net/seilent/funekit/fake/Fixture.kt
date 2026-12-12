@@ -243,7 +243,7 @@ internal object Fixture {
             BELLS, "Ambient", 0, Art.Embedded, HI,
             listOf(
                 "A Very Long Song Title That Keeps Going Past the Edge of Any Reasonable Screen Width Just to See What Happens to the Ellipsis",
-                "Umbrella",
+                "Rainbrim",
                 "Northern Quarter",
             ),
         ),
@@ -326,7 +326,7 @@ internal object Fixture {
             ).mapIndexed { i, (name, titles) ->
                 PlaylistDoc(i + 1L, name, titles.map { ids.getValue(it) }, i < 2, 0, "Music/Playlists/$name.${if (i < 2) "m3u8" else "m3u"}")
             },
-            history = listOf("Slow Comet", "ひとすじ雲", "Night Bus", "Moth Radio", "夜行列車", "Umbrella").map { ids.getValue(it) },
+            history = listOf("Slow Comet", "ひとすじ雲", "Night Bus", "Moth Radio", "夜行列車", "Rainbrim").map { ids.getValue(it) },
             pins = listOf(
                 Pin(Kind.Album, albums.first { it.title == "夜行列車" }.id),
                 Pin(Kind.Artist, artists.first { it.name == MIKA }.id),
@@ -336,7 +336,7 @@ internal object Fixture {
             lyrics = mapOf(
                 "Slow Comet" to "[00:12.00]the comet takes its time\n[00:18.50]and so do I\n[00:25.00]porch light on, nobody home",
                 "ひとすじ雲" to "[00:05.00]しろいせんが そらをわける\n[00:11.00]きみのてを ふった\n[00:17.00]夏のおわりに",
-                "Umbrella" to "one umbrella\ntwo shoulders\nrain on the left side",
+                "Rainbrim" to "one umbrella\ntwo shoulders\nrain on the left side",
                 BIRDS_SONG to listOf(
                     "[00:08.00]salt on the ferry rail",
                     "[00:12.00]a gull keeps time with the engine",
