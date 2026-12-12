@@ -541,10 +541,8 @@ net/seilent/funekit/kit/saver/mv/MvPose.kt SUBJECTS 4 fos player/ui/saver.cpp:11
 net/seilent/funekit/kit/saver/mv/MvPose.kt APART 3 fos player/ui/saver.cpp:11901 subjects 3 cells apart (funeOS ui/saver.cpp mv_walk)
 net/seilent/funekit/kit/saver/mv/MvPose.kt SIXTHS 6 fos player/ui/saver.cpp:11919 with fewer than 2 subjects the walk takes a sixth and five sixths across, half way down, and one subject gets its mirror at a sixth or five sixths across (funeOS ui/saver.cpp mv_walk :11917)
 net/seilent/funekit/kit/saver/mv/MvPose.kt FIVE 5 fos player/ui/saver.cpp:11919 with fewer than 2 subjects the walk takes a sixth and five sixths across, half way down, and one subject gets its mirror at a sixth or five sixths across (funeOS ui/saver.cpp mv_walk :11917)
-net/seilent/funekit/kit/saver/mv/MvPose.kt FACE_PAN 6400f FB FB-mvpan a chorus Face or Pan crosses its gap in 6400 ms, funeOS v0.5.3.1 motion.mvFacePan
-net/seilent/funekit/kit/saver/mv/MvPose.kt FACE_CAP 0.18f FB FB-mvpan a chorus Face or Pan moves at most 0.18 frame heights a second, funeOS v0.5.3.1 mvFaceCap
-net/seilent/funekit/kit/saver/mv/MvPose.kt WIDE 4.0 FB FB-mvpan a wide subject's reach is 4 map cells, funeOS v0.5.3.1 mv_walk
-net/seilent/funekit/kit/saver/mv/MvPose.kt EDGE 1e-2 FB FB-mvpan a face corner within 0.01 px of the frame is in view, funeOS v0.5.3.1 mv_shots whole
+net/seilent/funekit/kit/saver/mv/MvPose.kt WIDE 4.0 fos player/ui/saver.cpp:11913 a wide subject's reach is 4 map cells (funeOS ui/saver.cpp mv_walk)
+net/seilent/funekit/kit/saver/mv/MvPose.kt EDGE 1e-2 fos player/ui/saver.cpp:6545 a face corner within 0.01 px of the frame is in view (funeOS ui/saver.cpp mv_shots whole)
 net/seilent/funekit/kit/saver/mv/MvExpo.kt TWO 2L fos player/ui/saver.cpp:13885 an exposure ramp starts 2 k1 - k2 before its event (funeOS ui/saver.cpp mv_expo_lead)
 net/seilent/funekit/kit/saver/mv/MvExpo.kt NEWEST 8 fos player/ui/saver.cpp:13975 the dissolve chain keeps the 8 newest events (funeOS ui/saver.cpp mv_shot_mix w)
 net/seilent/funekit/kit/saver/mv/MvExpo.kt CUT 2 fos player/ui/saver.cpp:13914 the cut table, kExpo[2] (funeOS ui/saver.cpp mv_expo_events)
