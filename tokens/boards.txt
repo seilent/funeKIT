@@ -1,12 +1,12 @@
-v1 mipPan true fos player/board/v1.h:80 the saver fade in zooms the page under it
-r1 mipPan true fos player/board/r1.h:80 the saver fade in zooms the page under it
-a105 mipPan true fos player/board/a105.h:84 the saver fade in zooms the page under it
-v1 backdropRows true fos player/board/v1.h:193 the saver lays its sharp interlude ground whole
-r1 backdropRows true fos player/board/r1.h:209 the saver lays its sharp interlude ground whole
-a105 backdropRows false fos player/board/a105.h:203 the saver lays its sharp interlude ground in bands
-v1 mvSmooth true fos player/board/v1.h:83 the static mv draws its cover filtered and dissolves from the frame last drawn
-r1 mvSmooth false fos player/board/r1.h:83 the static mv draws its cover nearest and dissolves from the pose before the cut
-a105 mvSmooth false fos player/board/a105.h:87 the static mv draws its cover nearest and dissolves from the pose before the cut
-pb mipPan true fos player/board/pb.h:79 the saver fade in zooms the page under it
-pb backdropRows false fos player/board/pb.h:185 the saver lays its sharp interlude ground in bands
-pb mvSmooth true fos player/board/pb.h:82 the static mv draws its cover filtered and dissolves from the frame last drawn
+v1 mipPan true fos player/board/v1.h:85 the saver fade in zooms the page under it
+r1 mipPan true fos player/board/r1.h:85 the saver fade in zooms the page under it
+a105 mipPan true fos player/board/a105.h:89 the saver fade in zooms the page under it
+v1 backdropRows true fos player/board/v1.h:213 the saver lays its sharp interlude ground whole
+r1 backdropRows true fos player/board/r1.h:229 the saver lays its sharp interlude ground whole
+a105 backdropRows false fos player/board/a105.h:224 the saver lays its sharp interlude ground in bands
+v1 mvSmooth true fos player/board/v1.h:88 the static mv draws its cover filtered and dissolves from the frame last drawn
+r1 mvSmooth false fos player/board/r1.h:88 the static mv draws its cover nearest and dissolves from the pose before the cut
+a105 mvSmooth false fos player/board/a105.h:92 the static mv draws its cover nearest and dissolves from the pose before the cut
+pb mipPan true fos player/board/pb.h:84 the saver fade in zooms the page under it
+pb backdropRows false fos player/board/pb.h:206 the saver lays its sharp interlude ground in bands
+pb mvSmooth true fos player/board/pb.h:87 the static mv draws its cover filtered and dissolves from the frame last drawn

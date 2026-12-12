@@ -1,8 +1,8 @@
-from funeOS v0.5.0 player/build.sh
-commit defde0dba1d8eec69122fd8b211834f80552e5d3
-f3e035dbcb69d828d6b61f9ea42f87f361977252ec398b8afaed484b50723472 kit/src/main/res/font/notosanshans_demilight.otf player/build.sh:142-143 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/NotoSansHans-DemiLight.otf
-9a83877e343381d01b0b39a83be28fa4ece1309e73583663feb656a3da2a0ad2 kit/src/main/res/font/nanumgothic_bold.ttf player/build.sh:144-145 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/NanumGothicBold.ttf
-cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 kit/src/main/assets/Apache-NotoSansHans.txt player/build.sh:174-175 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/LICENSE
-22fec9ba9c9eee012d05bfe0ea0c8f75ad5fec4a557e3506e94cacde04b4dba0 kit/src/main/assets/OFL-NanumGothic.txt player/build.sh:176-177 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/debian/copyright
-684948188a1ebbbcac8952e5884fd9aa636e76f75d4fe47d85130dd0ca0bc90d kit/src/main/res/font/notoserifjp.otf player/build.sh:153-161,249-261 https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/12_NotoSerifJP.zip fontTools 4.63.0, gfx/fontserif.txt, features vert,vrt2,vkna,kern,palt,vpal, no hinting, no harfbuzz repacker
-6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2 kit/src/main/assets/OFL-NotoSerifJP.txt player/build.sh:167 https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/12_NotoSerifJP.zip
+from funeOS v0.5.3.1 player/build.sh
+commit 3ca5b4d973892fd9bb02e39ec5ad545bbc5f7d90
+f3e035dbcb69d828d6b61f9ea42f87f361977252ec398b8afaed484b50723472 kit/src/main/res/font/notosanshans_demilight.otf player/build.sh:145-146 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/NotoSansHans-DemiLight.otf
+9a83877e343381d01b0b39a83be28fa4ece1309e73583663feb656a3da2a0ad2 kit/src/main/res/font/nanumgothic_bold.ttf player/build.sh:147-148 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/NanumGothicBold.ttf
+cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 kit/src/main/assets/Apache-NotoSansHans.txt player/build.sh:177-178 https://raw.githubusercontent.com/googlefonts/noto-cjk/a384263c8b32e184c824cd1a2d2b87db06e8455d/LICENSE
+22fec9ba9c9eee012d05bfe0ea0c8f75ad5fec4a557e3506e94cacde04b4dba0 kit/src/main/assets/OFL-NanumGothic.txt player/build.sh:179-180 https://sources.debian.org/data/main/f/fonts-nanum/20140930-1/debian/copyright
+684948188a1ebbbcac8952e5884fd9aa636e76f75d4fe47d85130dd0ca0bc90d kit/src/main/res/font/notoserifjp.otf player/build.sh:156-164,268-280 https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/12_NotoSerifJP.zip fontTools 4.63.0, gfx/fontserif.txt, features vert,vrt2,vkna,kern,palt,vpal, no hinting, no harfbuzz repacker
+6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2 kit/src/main/assets/OFL-NotoSerifJP.txt player/build.sh:170 https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/12_NotoSerifJP.zip

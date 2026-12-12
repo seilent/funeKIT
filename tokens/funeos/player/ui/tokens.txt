@@ -706,6 +706,7 @@ vol.textY 290.8 u
 vol.textGap 16.45 u
 vol.textPitch 18.6 u
 vol.textClip 0.8 u
+vol.textClear 3.5 u
 vol.seekX 8.9 u
 vol.seekRight 9.9 u
 vol.seekDrop 3.1 u
@@ -980,6 +981,9 @@ motion.qpFlingRetention 0.972 ratio
 motion.qpFlingStop 50 u_per_s
 motion.qpFlingScale 0.81 ratio
 motion.listFlingStop 106 u_per_s
+motion.listFlingKnee 982 u_per_s
+motion.listFlingHardRetention 0.986 ratio
+motion.listFlingOnsetStep 0.02 ratio
 motion.overscrollLead 7 ms
 motion.overscrollCap 7.1 u
 motion.overscrollBackQp 100 ms
@@ -1099,6 +1103,7 @@ mvCardY 0.93 ratio
 mvPillPadX 1.0 em
 mvPillPadY 0.35 em
 motion.mvCardFade 250 ms
+motion.mvPageFloor 1500 ms
 motion.mvStagger 125 ms
 motion.mvLeadStep 83 ms
 motion.mvLeadType 167 ms
@@ -1124,6 +1129,8 @@ motion.mvOpen 1790 ms
 mvHoldPan 0.0065 ratio
 mvPanRamp 7.7 ratio
 motion.mvPanRamp 600 ms
+motion.mvFacePan 6400 ms
+mvFaceCap 0.18 ratio
 mvReframe 1.61 ratio
 motion.mvReframe 1950 ms
 motion.mvReframeEnd 7000 ms
@@ -1147,6 +1154,8 @@ mvContrast 4.5 ratio
 mvHalo 0.75 u
 mvHaloFade 1.6 u
 mvHaloDark 20 luma
+mvLegible 24 u
+mvLegibleA 0.625 alpha
 mvGrid 16 count
 mvBands 8 count
 mvFlash 0.97 alpha

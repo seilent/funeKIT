@@ -84,34 +84,6 @@ bool blank(uint32_t c)
     return c == ' ' || c == 0xA0 || (c >= 0x2000 && c <= 0x200A) || c == 0x202F || c == 0x205F || c == 0x3000;
 }
 
-bool opens(uint32_t c)
-{
-    switch (c) {
-    case '(':
-    case '[':
-    case '{':
-    case 0x2018:
-    case 0x201C:
-    case 0x3008:
-    case 0x300A:
-    case 0x300C:
-    case 0x300E:
-    case 0x3010:
-    case 0x3014:
-    case 0x3016:
-    case 0x3018:
-    case 0x301A:
-    case 0x301D:
-    case 0xFF08:
-    case 0xFF3B:
-    case 0xFF5B:
-    case 0xFF5F:
-        return true;
-    default:
-        return false;
-    }
-}
-
 bool closes(uint32_t c)
 {
     switch (c) {
@@ -151,6 +123,9 @@ bool closes(uint32_t c)
     case 0xFF3D:
     case 0xFF5D:
     case 0xFF60:
+    case 0xFF61:
+    case 0xFF63:
+    case 0xFF64:
         return true;
     default:
         return false;
@@ -162,14 +137,48 @@ bool small_kana(uint32_t c)
     static constexpr uint32_t k[] = {0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085,
                                      0x3087, 0x308E, 0x3095, 0x3096, 0x30A1, 0x30A3, 0x30A5, 0x30A7,
                                      0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE, 0x30F5, 0x30F6};
-    return (c >= 0x31F0 && c <= 0x31FF) || std::binary_search(std::begin(k), std::end(k), c);
+    return (c >= 0x31F0 && c <= 0x31FF) || (c >= 0xFF67 && c <= 0xFF6F) ||
+           std::binary_search(std::begin(k), std::end(k), c);
+}
+
+}
+
+bool opens(uint32_t c)
+{
+    switch (c) {
+    case '(':
+    case '[':
+    case '{':
+    case 0x2018:
+    case 0x201C:
+    case 0x3008:
+    case 0x300A:
+    case 0x300C:
+    case 0x300E:
+    case 0x3010:
+    case 0x3014:
+    case 0x3016:
+    case 0x3018:
+    case 0x301A:
+    case 0x301D:
+    case 0xFF08:
+    case 0xFF3B:
+    case 0xFF5B:
+    case 0xFF5F:
+    case 0xFF62:
+        return true;
+    default:
+        return false;
+    }
 }
 
 bool sticks(uint32_t c)
 {
-    return closes(c) || small_kana(c) || c == 0x30FB || c == 0x30FC || c == 0x3005 || c == 0x309D || c == 0x309E ||
-           c == 0x30FD || c == 0x30FE || (c >= 0x3099 && c <= 0x309C);
+    return closes(c) || small_kana(c) || c == 0x30FB || c == 0x30FC || c == 0x3005 || c == 0x303B || c == 0x309D ||
+           c == 0x309E || c == 0x30FD || c == 0x30FE || (c >= 0x3099 && c <= 0x309C) || c == 0xFF65 || c == 0xFF70;
 }
+
+namespace {
 
 enum Script : uint8_t { kOther, kHan, kHira, kKata, kLatin };
 
@@ -491,8 +500,7 @@ GlyphRun Fonts::run(const TextStyle& st, const TextLayout& l, size_t b, size_t e
             o.dx64 = rpx64(g.dx, st.px, u);
             o.dy64 = -rpx64(g.dy, st.px, u);
             r.ranged = true;
-            if ((size_t)g.gid * 4 + 3 < f.box.size()) {
-                const int16_t* bx = &f.box[(size_t)g.gid * 4];
+            if (int bx[4]; table_box(f, (int)g.gid, bx)) {
                 r.ink_top64 = std::max(r.ink_top64, scale64(bx[3], st.px, u) - o.dy64);
                 r.ink_bottom64 = std::max(r.ink_bottom64, o.dy64 - scale64(bx[1], st.px, u));
                 r.ink_right64 = std::max(r.ink_right64, o.x64 + o.dx64 + scale64(bx[2], st.px, u) - r.width64);
@@ -556,7 +564,7 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
         Face& f = face(fi);
         int u = upem_at(f, px), adv = 0, lsb = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
         stbtt_GetGlyphHMetrics(f.info, (int)gid, &adv, &lsb);
-        bool ink = stbtt_GetGlyphBox(f.info, (int)gid, &x0, &y0, &x1, &y1);
+        bool ink = bounds(f, (int)gid, x0, y0, x1, y1);
         int cx = ink ? scale64(x0 + x1, px, u) / 2 : scale64(adv, px, u) / 2;
         int cy = ink ? scale64(y0 + y1, px, u) / 2 : 0;
         v.g.push_back({(uint16_t)fi, 0, 0, gid, byte, -cx, y + step / 2 + cy + rise_at(f, px), {}});
@@ -565,7 +573,7 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
         Face& f = face(fi);
         int u = upem_at(f, px), adv = 0, lsb = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0;
         stbtt_GetGlyphHMetrics(f.info, (int)gid, &adv, &lsb);
-        int mid = stbtt_GetGlyphBox(f.info, (int)gid, &x0, &y0, &x1, &y1) ? scale64(y0 + y1, px, u) / 2 : 0;
+        int mid = bounds(f, (int)gid, x0, y0, x1, y1) ? scale64(y0 + y1, px, u) / 2 : 0;
         v.g.push_back({(uint16_t)fi, 90, 0, gid, byte, -mid - rise_at(f, px), 0, {}});
         return scale64(adv, px, u);
     };
@@ -938,9 +946,9 @@ bool Fonts::draw_run(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32
         int sx = ((z ? z->x(at64) : at64) + 32) >> 6;
         Face& f = face(g.face);
         int lo = -px, hi = 2 * px;
-        if ((size_t)g.gid * 4 + 3 < f.box.size()) {
-            lo = floor_px(scale64(f.box[(size_t)g.gid * 4], px, upem_at(f, px))) - 1;
-            hi = ceil_px(scale64(f.box[(size_t)g.gid * 4 + 2], px, upem_at(f, px))) + 1;
+        if (int bx[4]; table_box(f, (int)g.gid, bx)) {
+            lo = floor_px(scale64(bx[0], px, upem_at(f, px))) - 1;
+            hi = ceil_px(scale64(bx[2], px, upem_at(f, px))) + 1;
         }
         if (sx + hi <= clip.x0 || sx + lo >= clip.x1)
             continue;
