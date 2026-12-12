@@ -786,11 +786,14 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
                         continue
                     }
                     val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                    change = c
                     if (stale()) {
-                        if (!c.pressed) break
+                        if (!c.pressed) {
+                            if (g.ends && !c.isConsumed) g.liftAt = c.uptimeMillis
+                            break
+                        }
                         continue
                     }
-                    change = c
                     val x = c.position.x
                     val y = c.position.y
                     val t = c.uptimeMillis
