@@ -232,7 +232,7 @@ fun hubSide(m: HubModel, now: Long): Int {
 }
 
 fun hubTopRing(m: HubModel, geo: HubGeo, over: Float, focusShown: Boolean, now: Long): Pair<Int, Int>? {
-    if (!focusShown || !m.grid(m.pivot) || m.switching(now)) return null
+    if (!focusShown || !m.grid(m.pivot) || m.switching(now) || m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return null
     val pn = m.pane
     pn.focus.revision
     val c = m.cellAt(pn.focus.row, pn.col) ?: return null
