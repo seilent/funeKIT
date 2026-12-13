@@ -97,6 +97,8 @@ class Menu {
     internal var shown = 0
     internal var pin = 0
     internal var maxFirst = 0
+    internal var heldH = 0
+    internal var heldRoom = 0
     internal var drawnFirst = 0
     internal var placed: MenuPlan? = null
     var confirm = false
@@ -167,6 +169,7 @@ class Menu {
         swatches = emptyList()
         pin = 0
         maxFirst = 0
+        heldH = 0
         this.mixedTitle = mixedTitle
         this.mixedRow = mixedRow
         this.lead = if (readOnly) 0 else clamp(lead, 0, max(0, items.size - 1))
@@ -317,6 +320,8 @@ class Menu {
         pin = p.pin
         maxFirst = p.maxFirst
         flow = p.flow
+        heldH = p.heldH
+        heldRoom = p.heldRoom
     }
 
     fun plan(ink: MenuInk): MenuPlan {
@@ -331,9 +336,15 @@ class Menu {
         var maxFirst = 0
         var vis = n
         var flow = false
+        var heldH = 0
+        var heldRoom = 0
+        val varied = h.any { it != pitch }
         if (n > 0) {
             val head = if (form == MenuForm.Sheet) topPx + PAIR * edge + titleH else ink.dialogTop
             val room = bottomPx - head
+            heldRoom = room
+            if (this.heldRoom == room) heldH = this.heldH
+            val lim = if (form == MenuForm.Sheet && varied && heldH > 0) min(heldH, room) else room
             var tall = false
             if (!readOnly) {
                 vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
@@ -347,21 +358,21 @@ class Menu {
             if (readOnly || flow) {
                 var used = 0
                 var last = n
-                while (last > 0 && used + h[last - 1] <= room) used += h[--last]
+                while (last > 0 && used + h[last - 1] <= lim) used += h[--last]
                 maxFirst = min(last, n - 1)
                 if (!readOnly && !free) {
                     val fr = clamp(focus.row, lead, n - 1)
                     var from = fr + 1
                     used = 0
-                    while (from > 0 && used + h[from - 1] <= room) used += h[--from]
+                    while (from > 0 && used + h[from - 1] <= lim) used += h[--from]
                     first = clamp(first, min(from, fr), fr)
                 }
                 first = clamp(first, 0, maxFirst)
                 used = 0
                 vis = 0
-                while (first + vis < n && (vis == 0 || used + h[first + vis] <= room)) used += h[first + vis++]
+                while (first + vis < n && (vis == 0 || used + h[first + vis] <= lim)) used += h[first + vis++]
             } else if (tall) {
-                val rest = room - pinH
+                val rest = lim - pinH
                 var used = 0
                 var last = n
                 while (last > pin && used + h[last - 1] <= rest) used += h[--last]
@@ -392,7 +403,11 @@ class Menu {
             first = pin
         }
         val order = (0 until vis).map { if (it < pin) it else first + it - pin }
-        val rowsH = order.sumOf { h[it] }
+        var rowsH = order.sumOf { h[it] }
+        if (form == MenuForm.Sheet && varied && maxFirst > (if (flow || readOnly) 0 else pin)) {
+            if (heldH == 0) heldH = rowsH
+            rowsH = max(rowsH, heldH)
+        }
         val panelH: Int
         val titleBase: Int
         val top: Int
@@ -413,7 +428,7 @@ class Menu {
         } else {
             null
         }
-        return MenuPlan(pitch, top, pinH, rowsH, panelH, titleBase, titleRect, rows, first, pin, vis, maxFirst, flow)
+        return MenuPlan(pitch, top, pinH, rowsH, panelH, titleBase, titleRect, rows, first, pin, vis, maxFirst, flow, heldH, heldRoom)
     }
 }
 
@@ -480,6 +495,8 @@ class MenuPlan(
     val shown: Int,
     val maxFirst: Int,
     val flow: Boolean = false,
+    val heldH: Int = 0,
+    val heldRoom: Int = 0,
 )
 
 fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, density: Density, accentOff: Boolean, covers: Covers?): MenuInk {
