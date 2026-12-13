@@ -141,7 +141,7 @@ net/seilent/funekit/kit/Ground.kt GREEN 0xFF00L fos player/gfx/pixel.h:21 the gr
 net/seilent/funekit/kit/Ground.kt SHIFT 8 fos player/gfx/pixel.h:22-23 blend_px divides by 256 with a truncating shift (funeOS gfx/pixel.h)
 net/seilent/funekit/kit/Ground.kt U32 0xFFFFFFFFL fos player/gfx/pixel.h:19-25 blend_px runs in uint32_t, so its wrap is kept (funeOS gfx/pixel.h)
 net/seilent/funekit/kit/Ground.kt OPAQUE 0xFF000000L platform androidx.compose.ui.graphics.Color funeOS pixels carry no alpha; the ground row is drawn opaque
-net/seilent/funekit/kit/Menu.kt PAIR 2 fos player/ui/overlay.cpp:367 two edges around the sheet panel, an item centred in its row, at least two choices to wrap (funeOS ui/overlay.cpp Menu::render) and the two lines of a split value (funeOS ui/overlay.cpp:253)
+net/seilent/funekit/kit/Menu.kt PAIR 2 fos player/ui/overlay.cpp:367 two edges around the sheet panel, an item centred in its row, at least two choices to wrap (funeOS ui/overlay.cpp Menu::render) and the two lines of a split value (funeOS ui/overlay.cpp:254)
 net/seilent/funekit/kit/Menu.kt GROW 2 fos player/ui/overlay.cpp:552 the focused swatch's border is drawn on the square grown by twice the border width (funeOS ui/overlay.cpp sq.grow(2 * b))
 net/seilent/funekit/kit/Menu.kt THREE 3 fos player/ui/overlay.cpp:255 a split row's value is cut at two commas into three lines only when three value line boxes fit the row's height (funeOS ui/overlay.cpp Menu::render)
 net/seilent/funekit/kit/Menu.kt FLOW_ROWS 2 fos player/ui/overlay.cpp:373 a sheet or dialog that is not read only releases its pin and scrolls whole when fewer than two of the rows below the pin (all of them, when fewer) fit under the pinned rows (funeOS ui/overlay.cpp Menu::render)
