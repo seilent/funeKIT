@@ -59,6 +59,8 @@ internal class NpReady(maxBytes: Int) {
         refs.clear()
     }
 
+    fun count(): Int = images.snapshot().size
+
     private fun bound() {
         val held = images.snapshot()
         refs.entries.removeAll { ArtKey.Cover(it.value, it.key.px) !in held }

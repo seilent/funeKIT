@@ -23,6 +23,7 @@ import net.seilent.funekit.screens.music.nowplaying.NP_ID
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpSpot
 import net.seilent.funekit.screens.music.nowplaying.at
+import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.pivots
 import net.seilent.funekit.screens.settings.ArtBrowseId
 import net.seilent.funekit.screens.settings.ArtPickId
@@ -47,6 +48,9 @@ const val LYRICS_PENDING = "pending"
 const val LYRICS_SYNCED = "synced"
 const val LYRICS_PLAIN = "plain"
 const val LYRICS_NONE = "none"
+const val ART_NONE = "none"
+const val ART_TILE = "tile"
+const val ART_COVER = "cover"
 const val OVERLAY_NONE = "none"
 const val LIBRARY_NONE = "none"
 const val LIBRARY_DOWN = "down"
@@ -75,6 +79,8 @@ class MusicRead(
     val np: List<Part>,
     val npHasTrack: Boolean,
     val npLyrics: String,
+    val npArt: String,
+    val npReady: Int,
     val volume: List<Part>,
     val volumeRest: Boolean,
     val overlay: String,
@@ -182,6 +188,8 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         np = if (page == MusicPage.NowPlaying) npSpots(t) else emptyList(),
         npHasTrack = npHasTrack(np),
         npLyrics = npLyricsWord(np),
+        npArt = npArtWord(np),
+        npReady = npReady.count(),
         volume = if (vol) volSpots(t) else emptyList(),
         volumeRest = vol && hud.visible(t) && !hud.moving(t),
         overlay = over?.kind?.name?.lowercase() ?: OVERLAY_NONE,
@@ -217,6 +225,12 @@ private fun npLyricsWord(np: NowPlayingModel): String {
         l.plain.isNotEmpty() -> LYRICS_PLAIN
         else -> LYRICS_NONE
     }
+}
+
+private fun npArtWord(np: NowPlayingModel): String = when {
+    np.shown.track == null -> ART_NONE
+    np.shownArt == null -> ART_TILE
+    else -> ART_COVER
 }
 
 private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {
