@@ -57,8 +57,15 @@ private const val NO_FINGER = "no-finger"
 private const val NOT_AIMED = "not-aimed"
 private const val STILL_DOWN = "still-down"
 private const val FREE_MS = 2000L
+private const val SHIFT = "SHIFT+"
+private const val SHIFT_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+private const val NOT_FOCUSED = "not-focused"
 
-private val KEYS = mapOf(
+private val TEXT_KEYS = ('A'..'Z').associate { "$it" to KeyEvent.KEYCODE_A + (it - 'A') } +
+    ('0'..'9').associate { "$it" to KeyEvent.KEYCODE_0 + (it - '0') } +
+    ("SPACE" to KeyEvent.KEYCODE_SPACE) + ("DEL" to KeyEvent.KEYCODE_DEL)
+
+private val KEYS = TEXT_KEYS + mapOf(
     "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
     "DPAD_DOWN" to KeyEvent.KEYCODE_DPAD_DOWN,
     "DPAD_LEFT" to KeyEvent.KEYCODE_DPAD_LEFT,
@@ -528,22 +535,31 @@ object Inject {
         return json { name("err").value(STILL_DOWN) }.dropLast(1) + ",$body"
     }
 
-    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int) {
+    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int) {
         synchronized(lock) {
             if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
-            send(KeyEvent(downAt, t, action, code, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), 0)
+            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), 0)
         }
     }
 
     private fun key(k: String): String {
-        val code = KEYS[k] ?: return json { name("err").value("refused $k") }
+        val shift = k.startsWith(SHIFT)
+        val n = k.removePrefix(SHIFT)
+        val code = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' } ?: return json { name("err").value("refused $k") }
+        val meta = if (shift) SHIFT_META else 0
+        if (n in TEXT_KEYS) {
+            val read = drive("typing", null)
+            val r = parse(read)
+            if (r["err"] != null) return read
+            if (r["entry"] != true || r["field"] != true || r["window"] != true) return json { name("err").value("refused $NOT_FOCUSED") }
+        }
         val t = SystemClock.uptimeMillis()
-        sendKey(t, t, KeyEvent.ACTION_DOWN, code)
+        sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
         val u = t + KEY_MS
         try {
             until(u)
         } finally {
-            sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code)
+            sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code, meta)
         }
         return json {
             name("key").value(k)

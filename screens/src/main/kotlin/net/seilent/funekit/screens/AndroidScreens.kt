@@ -30,8 +30,13 @@ import androidx.lifecycle.compose.currentStateAsState
 import net.seilent.funekit.AndroidKit
 import net.seilent.funekit.screens.host.TypedAsk
 import net.seilent.funekit.screens.music.search.ImeInsets
+import java.util.concurrent.atomic.AtomicInteger
+
+private val sessions = AtomicInteger()
 
 object AndroidScreens {
+    val typing: Boolean get() = sessions.get() > 0
+
     fun install(app: Application) {
         AndroidKit.install(app)
         Screens.install(AndroidScreensHost())
@@ -112,13 +117,19 @@ private class AndroidScreensHost : ScreensHost {
     @OptIn(ExperimentalComposeUiApi::class)
     override fun entryForm(ask: TypedAsk): PlatformTextInputInterceptor =
         object : PlatformTextInputInterceptor {
-            override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing =
-                nextHandler.startInputMethod(
-                    object : PlatformTextInputMethodRequest {
-                        override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
-                            request.createInputConnection(outAttributes).also { editorForm(outAttributes, ask) }
-                    },
-                )
+            override suspend fun interceptStartInputMethod(request: PlatformTextInputMethodRequest, nextHandler: PlatformTextInputSession): Nothing {
+                sessions.incrementAndGet()
+                try {
+                    nextHandler.startInputMethod(
+                        object : PlatformTextInputMethodRequest {
+                            override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
+                                request.createInputConnection(outAttributes).also { editorForm(outAttributes, ask) }
+                        },
+                    )
+                } finally {
+                    sessions.decrementAndGet()
+                }
+            }
         }
 }
 

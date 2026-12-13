@@ -8,10 +8,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import net.seilent.funekit.kit.Menu
+import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.sheetItemId
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Hit
 import net.seilent.funekit.kit.touch.Target
+import net.seilent.funekit.screens.AndroidScreens
 import net.seilent.funekit.screens.host.MusicHost
 import net.seilent.funekit.screens.host.MusicRead
 import net.seilent.funekit.screens.host.describe
@@ -368,6 +370,13 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         endArray()
     }
+}
+
+internal fun typing(c: Call, b: Bound): String = json {
+    epoch(c)
+    name("entry").value(b.host.stack?.overlay?.let { it.kind == OverKind.Keyboard && !it.closing } == true)
+    name("field").value(AndroidScreens.typing)
+    name("window").value(b.window.root?.hasWindowFocus() == true)
 }
 
 internal fun arbiterOf(b: Bound): Arbiter? = b.host.arbiter?.takeIf { !b.host.ownTop() && it.rootOnScreen != null }
