@@ -5,7 +5,6 @@ import kotlinx.atomicfu.locks.synchronized
 import net.seilent.funekit.core.Digest
 import net.seilent.funekit.core.Host
 import net.seilent.funekit.core.hex2
-import kotlin.math.abs
 import kotlin.random.Random
 
 class Lrclib(
@@ -21,7 +20,7 @@ class Lrclib(
     data class Found(val text: String, val synced: Boolean, val source: String = LyricSources.LRCLIB)
 
     data class Query(val track: String, val artist: String, val album: String?, val durationMs: Long?, val artists: List<String> = emptyList()) {
-        val key: String get() = hash("$track\n$artist\n${album ?: ""}\n${durationMs?.let { seconds(it) } ?: ""}")
+        val key: String get() = hash("$track\n$artist\n${album ?: ""}\n${durationMs?.let { LyricMatch.seconds(it) } ?: ""}")
     }
 
     private val files = FileStore(dir)
@@ -86,7 +85,7 @@ class Lrclib(
         var plain: Found? = null
         for ((track, artist) in queries) {
             val j = api.json(url(track, artist, durationMs), run) ?: continue
-            if (!matches(j, track, durationMs) || !sameArtist(j["artistName"].str, artist)) continue
+            if (!matches(j, track, durationMs) || !LyricMatch.artist(j["artistName"].str, artist)) continue
             synced(j)?.let { return it }
             plain = plain ?: plain(j)
         }
@@ -97,24 +96,18 @@ class Lrclib(
         if (LyricNames.artistKey(q.artist).isEmpty()) return null
         val track = LyricNames.tails(q.track)
         val j = api.json("$SEARCH?track_name=${Api.enc(track)}&artist_name=${Api.enc(q.artist)}", run) ?: return null
-        val artist = " ${LyricNames.fold(Names.fold(q.artist))} "
-        val hits = j.list.filter { (matches(it, q.track, durationMs) || matches(it, track, durationMs)) && " ${LyricNames.fold(Names.fold(it["artistName"].str))} ".contains(artist) }
+        val hits = j.list.filter { (matches(it, q.track, durationMs) || matches(it, track, durationMs)) && LyricMatch.artistIn(it["artistName"].str, q.artist) }
         return hits.firstNotNullOfOrNull { synced(it) } ?: hits.firstNotNullOfOrNull { plain(it) }
-    }
-
-    private fun sameArtist(name: String?, artist: String): Boolean {
-        val k = LyricNames.artistKey(artist)
-        return if (k.isEmpty()) Names.fold(name) == Names.fold(artist) else LyricNames.artistKey(name ?: "") == k
     }
 
     private fun matches(j: J, track: String, durationMs: Long): Boolean {
         val d = j["duration"].double ?: return false
-        return LyricNames.fold(j["trackName"].str ?: "") == LyricNames.fold(track) && abs(d - seconds(durationMs)) <= MATCH_S
+        return LyricMatch.title(j["trackName"].str, track) && LyricMatch.duration(d, durationMs)
     }
 
     private fun url(track: String, artist: String, durationMs: Long?): String = buildString {
         append(BASE).append("?track_name=").append(Api.enc(track)).append("&artist_name=").append(Api.enc(artist))
-        durationMs?.let { append("&duration=").append(seconds(it)) }
+        durationMs?.let { append("&duration=").append(LyricMatch.seconds(it)) }
     }
 
     companion object {
@@ -124,11 +117,8 @@ class Lrclib(
         private const val INTERVAL_MS = 1000L
         private const val JITTER = 0.3
         private const val TRIES = 6
-        private const val MATCH_S = 2.0
         private const val CLEANED = "cleaned=4"
         private const val CLEAN_QUERIES = 3
-
-        private fun seconds(ms: Long) = (ms + 500) / 1000
 
         private fun hash(s: String) = Host.sys.digest(Digest.SHA256, s.encodeToByteArray()).take(12).joinToString("") { it.hex2() }
     }
