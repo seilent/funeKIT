@@ -2,6 +2,8 @@ package net.seilent.funekit
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -39,13 +41,17 @@ private const val LOW_RAM_SHARE = 32
 object AndroidKit {
     fun install(app: Application) {
         Host.install(JvmSys)
-        Kit.install(AndroidHost(app), AndroidParts())
+        val host = AndroidHost(app)
+        Kit.install(host, AndroidParts())
+        app.registerComponentCallbacks(host)
     }
 }
 
 private fun budget(memoryClassMb: Int, lowRam: Boolean): Int = memoryClassMb * MB / (if (lowRam) LOW_RAM_SHARE else SHARE)
 
-private class AndroidHost(app: Application) : KitHost {
+private class AndroidHost(app: Application) : KitHost, ComponentCallbacks2 {
+    private val trims = ArrayList<() -> Unit>()
+
     override val text: KitText by lazy { AndroidText() }
     override val fonts: KitFonts by lazy { AndroidFonts() }
     override val raster: Raster by lazy { AndroidRaster() }
@@ -66,6 +72,25 @@ private class AndroidHost(app: Application) : KitHost {
     override fun excludeGestures(m: Modifier): Modifier = m.systemGestureExclusion()
 
     override fun excludeGestures(m: Modifier, rect: (LayoutCoordinates) -> Rect): Modifier = m.systemGestureExclusion(rect)
+
+    override fun onTrim(block: () -> Unit) {
+        trims += block
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) trim()
+    }
+
+    override fun onLowMemory() {
+        trim()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {}
+
+    private fun trim() {
+        for (b in trims.toList()) b()
+    }
 
     @Composable
     override fun Back(enabled: Boolean, onBack: () -> Unit) {

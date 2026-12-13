@@ -29,6 +29,7 @@ interface KitHost {
     fun exclusionCapPx(density: Float): Int
     fun excludeGestures(m: Modifier): Modifier
     fun excludeGestures(m: Modifier, rect: (LayoutCoordinates) -> Rect): Modifier
+    fun onTrim(block: () -> Unit) {}
 
     @Composable
     fun Back(enabled: Boolean, onBack: () -> Unit)
