@@ -50,6 +50,7 @@ internal class SheetRead(
     val lines: List<DriveLine> = emptyList(),
     val values: List<String> = emptyList(),
     val focus: Int? = null,
+    val valueBytes: List<Int> = emptyList(),
 )
 
 internal class Frame(root: View) {
@@ -181,7 +182,9 @@ internal fun sheetOf(b: Bound): SheetRead? {
     b.host.sheet()?.let { s -> return if (s.shown) SheetRead(s.kind.ifEmpty { s.title }, s.items, null, s.lines, s.values, s.focus.takeIf { it >= 0 }) else null }
     val m = menuShown(b) ?: return null
     val keys = m.items.indices.map { sheetItemId(m, it).removePrefix(SHEET_ITEM) }
-    return SheetRead(m.kind.ifEmpty { m.title }, keys, keys.getOrNull(m.mark))
+    val lines = if (m.status.isNotEmpty() && m.items.isEmpty()) listOf(DriveLine(m.status, false)) else emptyList()
+    val bytes = m.items.indices.map { m.values.getOrElse(it) { "" }.encodeToByteArray().size }
+    return SheetRead(m.kind.ifEmpty { m.title }, keys, keys.getOrNull(m.mark), lines, valueBytes = bytes)
 }
 
 internal fun <T> paged(items: List<T>, size: (T) -> Int): List<List<T>> {
@@ -327,6 +330,10 @@ internal fun describeReply(c: Call, b: Bound): String {
             name("values")
             beginArray()
             for (v in sheet.values) value(v)
+            endArray()
+            name("valueBytes")
+            beginArray()
+            for (n in sheet.valueBytes) value(n)
             endArray()
             name("focus")
             sheet.focus?.let { value(it) } ?: nullValue()

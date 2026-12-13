@@ -107,6 +107,10 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
             val now = s?.title ?: NONE
             (if (v == NONE) s == null else s != null && s.title.equals(v, ignoreCase = true)) to now
         }
+        k == "line" -> {
+            val now = sheetOf(b)?.lines?.firstOrNull()?.text
+            (if (v == NONE) now == null else now != null && now.equals(v, ignoreCase = true)) to (now ?: NONE)
+        }
         k == "search" -> eq(if (l.music?.searchOpen == true) OPEN else CLOSED)
         k == "ime" -> eq(if (l.frame?.imeShown == true) SHOWN else HIDDEN)
         k == "np" -> eq(if (l.music?.page == NP_ID) OPEN else CLOSED)
