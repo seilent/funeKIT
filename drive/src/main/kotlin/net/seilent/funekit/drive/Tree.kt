@@ -131,7 +131,7 @@ internal fun nodes(b: Bound): List<Node> {
         for (t in a.targets()) out += Node(t.name, t.kind, t.layer, t.rank, t.rect.translate(at), t.hit, over || t.layer < modal)
         b.host.music?.let { m ->
             val r = read(m)
-            for (p in r.np + r.volume) {
+            for (p in r.np + r.volume + r.adjust) {
                 val h = a.resolve(p.rect.center)
                 out += Node(p.name, Target.PART, h?.layer ?: 0, h?.rank ?: 0, p.rect.translate(at), h?.let(::hitId) == p.name, over)
             }
@@ -272,10 +272,15 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("npLyrics").value(m?.npLyrics)
         name("npArt").value(m?.npArt)
         name("npReady").value(m?.npReady)
+        name("npIdle").value(m?.npIdle)
+        name("npIdleAt").value(m?.npIdleAt)
+        val on = h.arbiter?.rootOnScreen
+        name("npStatus")
+        val status = m?.npStatus
+        if (status == null || on == null) nullValue() else rect(status.translate(on))
         name("volumeRest").value(m?.volumeRest == true)
         name("volumeLines")
         val lines = m?.volumeLines
-        val on = h.arbiter?.rootOnScreen
         if (lines == null || on == null) {
             nullValue()
         } else {
