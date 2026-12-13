@@ -155,6 +155,7 @@ fun NowPlayingLayer(
     grow: Bleed = Bleed(),
     clipped: () -> Boolean = { true },
     halfInks: List<NpInks>,
+    under: () -> Boolean = { false },
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -166,19 +167,23 @@ fun NowPlayingLayer(
     val artNow by rememberUpdatedState(art)
     val visibleNow by rememberUpdatedState(visible)
     val asleepNow by rememberUpdatedState(asleep)
+    val frozenNow by rememberUpdatedState(frozen)
+    val underNow by rememberUpdatedState(under)
+    val nowNow by rememberUpdatedState(now)
+    val held = remember(m) { derivedStateOf { frozenNow && !underNow() } }
     LaunchedEffect(m) {
         while (true) {
             if (asleepNow) snapshotFlow { asleepNow }.first { !it }
             withFrameMillis { at ->
                 if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
-                m.stepTo(at)
+                m.stepTo(at, !held.value)
                 frame = at
             }
             if (m.animating(frame)) continue
-            val seen = m.revision to m.lyrics.revision
+            val seen = Triple(m.revision, m.lyrics.revision, held.value)
             val wake = m.wakeAt(frame)
-            val wait = suspend { snapshotFlow { m.revision to m.lyrics.revision }.first { it != seen } }
-            if (wake == null) wait() else withTimeoutOrNull(maxOf(1L, wake - frame)) { wait() }
+            val wait = suspend { snapshotFlow { Triple(m.revision, m.lyrics.revision, held.value) }.first { it != seen } }
+            if (wake == null) wait() else withTimeoutOrNull(maxOf(1L, wake - nowNow())) { wait() }
         }
     }
     val shown by remember(m) { derivedStateOf { m.shownAt(frame) } }
@@ -213,7 +218,7 @@ fun NowPlayingLayer(
         val text = rememberLook(m, halves, covered = covered) { halves.map { npTextLook(m, it.g, frame) } }
         val mark = rememberLook(m, covered = covered) { npMarkLook(m, frame) }
         val rings = rememberLook(m, hideFocus, snap, covered = covered) { npRingsLook(m, frame, hideFocus) }
-        val statusAlpha = rememberLook(m, covered = covered) { npStatusAlpha(m, frame) }
+        val statusAlpha = rememberLook(m, covered = held.value) { npStatusAlpha(m, frame) }
         val glow = rememberLook(m, covered = covered) { npTitleGlow(m, frame) }
         val full = Modifier.pxSize(s.widthPx, s.heightPx)
         val one = rememberGraphicsLayer()

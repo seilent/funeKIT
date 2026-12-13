@@ -291,7 +291,7 @@ class NowPlayingModel {
         if (tg != null && n.track == tg && slide.shownAt < 0) slide.shownAt = now
         else if (tg != null && n.track != tg && n.track != slide.start) slide = NpSlide()
         bump()
-        stepTo(now)
+        stepTo(now, false)
     }
 
     fun changed(n: NpShown, now: Long) {
@@ -324,8 +324,8 @@ class NowPlayingModel {
 
     fun markAt(now: Long): Boolean = if (slideHeld(now)) heldMark else mark
 
-    fun stepTo(now: Long) {
-        if (!idle && now - inputAt >= IDLE) {
+    fun stepTo(now: Long, idles: Boolean = true) {
+        if (idles && !idle && now - inputAt >= IDLE) {
             idle = true
             fadeIdle(now, Tok.motion_idleAlpha)
         }

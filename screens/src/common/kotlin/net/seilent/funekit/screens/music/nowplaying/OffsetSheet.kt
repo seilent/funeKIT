@@ -24,7 +24,7 @@ interface OffsetEdit {
     fun end()
 }
 
-class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null) : FieldSheet {
+class OffsetSheet(val edit: OffsetEdit, private val input: () -> Unit, private val search: (() -> Unit)? = null) : FieldSheet {
     override val hud = AdjustHud()
 
     override val title: String get() = TITLE
@@ -53,7 +53,10 @@ class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null
             search?.invoke()
             return FieldPress.None
         }
-        if (i == 0 && !edit.editing) edit.begin()
+        if (i == 0) {
+            input()
+            if (!edit.editing) edit.begin()
+        }
         return if (edit.editing) FieldPress.Field else FieldPress.None
     }
 
@@ -77,6 +80,7 @@ class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null
             AdjustHit.Down0 -> edit.step(-1)
             else -> return
         }
+        input()
         refresh()
     }
 
@@ -89,6 +93,7 @@ class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null
 
     override fun holdNumber(): Boolean {
         if (!hud.shown) return false
+        input()
         edit.keep()
         hud.dismiss()
         edit.entry(true)
@@ -114,6 +119,7 @@ class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null
 
     override fun key(d: Int): Boolean {
         if (!hud.shown) return false
+        input()
         edit.coarse(d)
         refresh()
         return true

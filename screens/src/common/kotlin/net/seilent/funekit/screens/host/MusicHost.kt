@@ -2817,6 +2817,7 @@ class MusicHost<S : Any> internal constructor(
                             grow = grow,
                             clipped = { !sceneShown },
                             halfInks = npHalfInks,
+                            under = ::npUnder,
                         )
                     }
                 }
@@ -3292,7 +3293,8 @@ class MusicHost<S : Any> internal constructor(
         val edit = (if (np.variant && p != null) app.phoneLyrics?.offset(p) else app.offset(track)) ?: return
         val search = if (np.variant && p != null) app.phoneLyrics?.search(p) else src?.lyrics?.search(track)
         val row: (() -> Unit)? = if (search == null) null else ({ fieldRun?.let(::pickSearch) })
-        val r = FieldRun(OffsetSheet(edit, row), null, { offsetOpen() == track }, track = track) { offsetGone(track) }
+        val sheet = OffsetSheet(edit, input = { np.touched(now()) }, search = row)
+        val r = FieldRun(sheet, null, { offsetOpen() == track }, track = track) { offsetGone(track) }
         r.pick.search = search
         fieldOpen(r)
     }
@@ -3318,6 +3320,12 @@ class MusicHost<S : Any> internal constructor(
         if (l.fading(t)) l.land(np.variant)
         val track = np.shown.track ?: return null
         return if (!l.shown(np.variant) || l.track != track || l.lines.isEmpty()) null else track
+    }
+
+    private fun npUnder(): Boolean {
+        val over = stack.overlay ?: return false
+        val r = fieldRun ?: return false
+        return r.track != null && r.over === over && !stack.moving && stack.top?.let(::isNp) == true
     }
 
     private fun offsetGone(track: Long): Boolean {
