@@ -266,6 +266,35 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("npHasTrack").value(m?.npHasTrack == true)
         name("npLyrics").value(m?.npLyrics)
         name("volumeRest").value(m?.volumeRest == true)
+        name("volumeLines")
+        val lines = m?.volumeLines
+        val on = h.arbiter?.rootOnScreen
+        if (lines == null || on == null) {
+            nullValue()
+        } else {
+            beginObject()
+            name("at").value(lines.at)
+            name("rest").value(lines.rest)
+            name("clip")
+            rect(lines.clip.translate(on))
+            name("lines")
+            beginArray()
+            for (l in lines.lines) {
+                beginObject()
+                name("name").value(l.name)
+                name("x").value((l.x + on.x).toDouble())
+                name("dx").value(l.dx)
+                name("base").value((l.base + on.y).toDouble())
+                name("size").value(l.size)
+                name("ink")
+                l.ink?.let { rect(it.translate(on)) } ?: nullValue()
+                name("alpha").value(l.alpha.toDouble())
+                endObject()
+            }
+            endArray()
+            endObject()
+        }
+        name("volumeSeek").value(m?.volumeSeek == true)
         name("overlay").value(m?.overlay)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)
