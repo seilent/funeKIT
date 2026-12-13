@@ -45,7 +45,8 @@ class Lrclib(
             val ask = q.durationMs?.takeIf { first == null && j?.get("instrumental")?.bool != true }
             val second = ask?.let { split(q, it, run) }
             val third = ask?.takeIf { second?.synced != true }?.let { cleaned(q, it, run) }
-            val found = first ?: second?.takeIf { it.synced } ?: third?.takeIf { it.synced } ?: plain(j) ?: second ?: third
+            val fourth = ask?.takeIf { plain(j) == null && second == null && third == null }?.let { search(q, it, run) }
+            val found = first ?: second?.takeIf { it.synced } ?: third?.takeIf { it.synced } ?: plain(j) ?: second ?: third ?: fourth
             when {
                 found == null -> {
                     store.delete(txt)
@@ -92,6 +93,15 @@ class Lrclib(
         return plain
     }
 
+    private fun search(q: Query, durationMs: Long, run: HttpRun?): Found? {
+        if (LyricNames.artistKey(q.artist).isEmpty()) return null
+        val track = LyricNames.tails(q.track)
+        val j = api.json("$SEARCH?track_name=${Api.enc(track)}&artist_name=${Api.enc(q.artist)}", run) ?: return null
+        val artist = " ${LyricNames.fold(Names.fold(q.artist))} "
+        val hits = j.list.filter { (matches(it, q.track, durationMs) || matches(it, track, durationMs)) && " ${LyricNames.fold(Names.fold(it["artistName"].str))} ".contains(artist) }
+        return hits.firstNotNullOfOrNull { synced(it) } ?: hits.firstNotNullOfOrNull { plain(it) }
+    }
+
     private fun sameArtist(name: String?, artist: String): Boolean {
         val k = LyricNames.artistKey(artist)
         return if (k.isEmpty()) Names.fold(name) == Names.fold(artist) else LyricNames.artistKey(name ?: "") == k
@@ -110,11 +120,12 @@ class Lrclib(
     companion object {
         const val BASE = "https://lrclib.net/api/get"
         const val MISS_MS = 7L * 24 * 3600 * 1000
+        private const val SEARCH = "https://lrclib.net/api/search"
         private const val INTERVAL_MS = 1000L
         private const val JITTER = 0.3
         private const val TRIES = 6
         private const val MATCH_S = 2.0
-        private const val CLEANED = "cleaned=3"
+        private const val CLEANED = "cleaned=4"
         private const val CLEAN_QUERIES = 3
 
         private fun seconds(ms: Long) = (ms + 500) / 1000
