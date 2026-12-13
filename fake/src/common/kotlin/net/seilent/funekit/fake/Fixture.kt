@@ -128,11 +128,13 @@ internal class Shelf(
             var next = 1L
             val albums = specs.mapIndexed { i, s ->
                 val album = i + 1L
+                val lead = s.tracks.indexOfFirst { it.art == null }.takeIf { it >= 0 }?.let { next + it }
                 val tracks = s.tracks.map { t ->
                     val id = next++
+                    val from = if (t.art == null) lead ?: id else id
                     val art = when (t.art ?: s.art) {
-                        Art.Embedded -> ArtRef.Embedded(id, ART_OFFSET, ART_BASE + id * ART_STEP)
-                        Art.Cover -> ArtRef.Cover(id, COVER)
+                        Art.Embedded -> ArtRef.Embedded(from, ART_OFFSET, ART_BASE + from * ART_STEP)
+                        Art.Cover -> ArtRef.Cover(from, COVER)
                         Art.None -> null
                     }
                     val credit = t.artist ?: s.artist
