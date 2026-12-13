@@ -121,6 +121,7 @@ import net.seilent.funekit.kit.motion.rememberOverlayFrame
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.np.NpWakeBand
 import net.seilent.funekit.kit.npStatus
+import net.seilent.funekit.kit.overlay.VolumeDrawn
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.VolumeLayer
 import net.seilent.funekit.kit.pen64
@@ -519,6 +520,7 @@ class MusicHost<S : Any> internal constructor(
     private var owed by mutableLongStateOf(0L)
     internal val saver = SaverRun()
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW)
+    var volDrawn: VolumeDrawn? by mutableStateOf(null)
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
     private val volumeOverlay = Overlay(OverKind.Volume, hud) { if (hud.pendingSeek() != null) volSeek() }
@@ -3646,7 +3648,7 @@ class MusicHost<S : Any> internal constructor(
             },
         ) {
             Box(Modifier.offset { IntOffset(-ox, 0) }) {
-                VolumeLayer(hud, s, scrim = if (bw > s.widthPx) Edges(ox, 0, ox + bw, env.box.heightPx) else null)
+                VolumeLayer(hud, s, scrim = if (bw > s.widthPx) Edges(ox, 0, ox + bw, env.box.heightPx) else null, drawn = volDrawn)
                 val strip = npStatusShown
                 if (strip != null && npStripShown()) NpStrip(strip)
             }

@@ -11,6 +11,7 @@ import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
+import net.seilent.funekit.kit.overlay.eachLine
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.screens.eq.EqId
@@ -82,7 +83,12 @@ class MusicRead(
     val library: String,
     val toast: List<String>,
     val toastTrack: Boolean,
+    val volumeLines: PlateLines?,
 )
+
+class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
+
+class PlateLines(val at: Long, val rest: Boolean, val clip: Rect, val lines: List<PlateLine>)
 
 class HomeRead(val items: List<RowRead>, val front: Boolean)
 
@@ -187,6 +193,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         library = libraryWord(hubOf(top)),
         toast = if (shown && !toast.isTrack) toastWords(listOf(toast.artist, toast.title)) else emptyList(),
         toastTrack = shown && toast.isTrack,
+        volumeLines = if (vol) volLines(t) else null,
     )
 }
 
@@ -268,4 +275,21 @@ private fun <S : Any> MusicHost<S>.volSpots(now: Long): List<Part> {
         if (!e.isEmpty && volHit(e.center, now) == part) out += Part("$VOLUME/${volumePart(part)}", e)
     }
     return out
+}
+
+private fun <S : Any> MusicHost<S>.volLines(now: Long): PlateLines? {
+    if (!hud.visible(now) || hud.closing(now)) return null
+    val h = volDrawn ?: return null
+    val v = h.parts ?: return null
+    val ink = h.ink ?: return null
+    val d = h.draw ?: return null
+    if (d.revision != hud.revision) return null
+    val ox = npX.toFloat()
+    val out = ArrayList<PlateLine>()
+    v.eachLine(ink, d) { name, w, x, dx, base, size, a ->
+        val px = ox + x
+        val box = if (w.inked) Rect(px + w.inkLeft, base + w.inkTop, px + w.inkRight, base + w.inkBottom) else null
+        out += PlateLine(name.removePrefix("$VOLUME."), box, px, dx, base, size, a)
+    }
+    return PlateLines(h.at, !hud.moving(h.at), Rect(ox + d.left, 0f, ox + v.lineRight(), h.height), out)
 }
