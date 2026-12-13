@@ -2,12 +2,14 @@ package net.seilent.funekit.kit.overlay
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -122,9 +124,12 @@ class VolumeInk(
     val numberPx: Int,
     val readout: Word,
     val artist: Word,
+    val artistPx: Int,
     val title: Word,
+    val titlePx: Int,
     val oldArtist: Word,
     val oldTitle: Word,
+    val oldTitlePx: Int,
     val artistBase: Int,
     val titleBase: Int,
     val seekLeft: Word = Word.none,
@@ -558,6 +563,7 @@ fun TextMeasurer.volumeInk(
     val label = of("volume", Roles.volLabel)
     val artist = of(hud.artist, Roles.volArtist)
     val title = of(hud.title, Roles.volTitle, lines.titlePx)
+    val oldPx = oldLines?.titlePx ?: v.rolePx(Roles.volTitle)
     val ab = lines.artistBase
     val tb = lines.titleBase
     return VolumeInk(
@@ -567,9 +573,12 @@ fun TextMeasurer.volumeInk(
         numberPx = size,
         readout = if (hud.seeking) of(hud.readout, Roles.overlayNumber) else Word.none,
         artist = artist,
+        artistPx = v.rolePx(Roles.volArtist),
         title = title,
+        titlePx = lines.titlePx,
         oldArtist = old?.let { of(it.first, Roles.volArtist) } ?: Word.none,
-        oldTitle = old?.let { of(it.second, Roles.volTitle, oldLines?.titlePx ?: v.rolePx(Roles.volTitle)) } ?: Word.none,
+        oldTitle = old?.let { of(it.second, Roles.volTitle, oldPx) } ?: Word.none,
+        oldTitlePx = oldPx,
         artistBase = ab,
         titleBase = tb,
         seekLeft = if (hud.seekLeft.isEmpty()) Word.none else of(hud.seekLeft, Roles.volSeek),
@@ -665,31 +674,55 @@ fun DrawScope.volumePlate(v: VolumeParts, ink: VolumeInk, glow: Glow, d: VolumeD
     rec?.word("volume.exit", ink.exit, ex, eb.toFloat(), d.exit)
     val left = d.left.toFloat()
     val right = v.lineRight().toFloat()
-    val x = Tok.vol_textX * v.ppu
-    val ab = ink.artistBase.toFloat()
-    val tb = ink.titleBase.toFloat()
-    val (artist, title) = d.lines
-    val (oldArtist, oldTitle) = d.old
     clipRect(left, 0f, right, size.height) {
-        if (d.cross) {
-            word(ink.oldTitle, x + oldTitle.dx, tb, Ink.white, oldTitle.alpha)
-            word(ink.oldArtist, x + oldArtist.dx, ab, Ink.white, oldArtist.alpha)
-        }
-        word(ink.title, x + title.dx, tb, Ink.white, title.alpha)
-        word(ink.artist, x + artist.dx, ab, Ink.white, artist.alpha)
+        v.eachLine(ink, d) { _, w, x, _, base, _, a -> word(w, x, base.toFloat(), Ink.white, a) }
     }
     if (rec != null) rec.clip(left, 0f, right, size.height) {
-        if (d.cross) {
-            rec.word("volume.title.old", ink.oldTitle, x + oldTitle.dx, tb, oldTitle.alpha)
-            rec.word("volume.artist.old", ink.oldArtist, x + oldArtist.dx, ab, oldArtist.alpha)
-        }
-        rec.word("volume.title", ink.title, x + title.dx, tb, title.alpha)
-        rec.word("volume.artist", ink.artist, x + artist.dx, ab, artist.alpha)
+        v.eachLine(ink, d) { name, w, x, _, base, _, a -> rec.word(name, w, x, base.toFloat(), a) }
+    }
+}
+
+inline fun VolumeParts.eachLine(ink: VolumeInk, d: VolumeDraw, f: (name: String, word: Word, x: Float, dx: Int, base: Int, size: Int, alpha: Float) -> Unit) {
+    val x = Tok.vol_textX * ppu
+    val (artist, title) = d.lines
+    val (oldArtist, oldTitle) = d.old
+    if (d.cross) {
+        f("volume.title.old", ink.oldTitle, x + oldTitle.dx, oldTitle.dx, ink.titleBase, ink.oldTitlePx, oldTitle.alpha)
+        f("volume.artist.old", ink.oldArtist, x + oldArtist.dx, oldArtist.dx, ink.artistBase, ink.artistPx, oldArtist.alpha)
+    }
+    f("volume.title", ink.title, x + title.dx, title.dx, ink.titleBase, ink.titlePx, title.alpha)
+    f("volume.artist", ink.artist, x + artist.dx, artist.dx, ink.artistBase, ink.artistPx, artist.alpha)
+}
+
+class VolumeDrawn {
+    var parts: VolumeParts? = null
+        private set
+    var ink: VolumeInk? = null
+        private set
+    var draw: VolumeDraw? = null
+        private set
+    var height = 0f
+        private set
+    var at = 0L
+        private set
+
+    fun set(parts: VolumeParts, ink: VolumeInk, draw: VolumeDraw, height: Float, at: Long) {
+        this.parts = parts
+        this.ink = ink
+        this.draw = draw
+        this.height = height
+        this.at = at
+    }
+
+    fun clear() {
+        parts = null
+        ink = null
+        draw = null
     }
 }
 
 @Composable
-fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: Edges? = null) {
+fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: Edges? = null, drawn: VolumeDrawn? = null) {
     val rev = hud.revision
     val m = rememberTextMeasurer()
     val fonts = LocalFontFamilyResolver.current
@@ -728,7 +761,10 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: 
         }
     }
     val look = rememberLook(hud, v, ink, covered = false) { v.drawn(hud, ink, frameAt) }
+    if (drawn != null) DisposableEffect(drawn) { onDispose { drawn.clear() } }
     Canvas(modifier.pxSize(s.widthPx, s.heightPx)) {
-        look.value?.let { volumePlate(v, ink, glow, it, scrim = scrim) }
+        val d = look.value
+        d?.let { volumePlate(v, ink, glow, it, scrim = scrim) }
+        drawn?.let { h -> if (d == null) h.clear() else h.set(v, ink, d, size.height, Snapshot.withoutReadObservation { frameAt }) }
     }
 }
