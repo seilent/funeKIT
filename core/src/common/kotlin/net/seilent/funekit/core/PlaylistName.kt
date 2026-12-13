@@ -9,11 +9,15 @@ object PlaylistName {
         val bytes = name.encodeToByteArray()
         if (bytes.isEmpty() || bytes.size > MAX_BYTES || !wellFormed(name)) return false
         if (name.first() == ' ' || name.first() == '.' || name.last() == ' ' || name.last() == '.') return false
-        if (name.any { it < ' ' || it == '\u007f' || it in BANNED }) return false
+        if (name.any { hidden(it) || it in BANNED }) return false
         val stem = AutoEq.foldKey(name.substringBefore('.'))
         if (stem in DEVICES) return false
         return !(stem.length == 4 && (stem.startsWith("com") || stem.startsWith("lpt")) && stem[3] in '1'..'9')
     }
+
+    private fun hidden(c: Char): Boolean =
+        c < ' ' || c in '\u007f'..'\u009f' || c == '\u200b' || c in '\u202a'..'\u202e' ||
+            c in '\u2060'..'\u2069' || c == '\ufeff'
 }
 
 internal fun wellFormed(s: String): Boolean {
