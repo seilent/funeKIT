@@ -387,7 +387,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     val path: List<String> get() = st.levels.map { it.name }
     var playing by mutableStateOf(HubPlaying())
     var scanning by mutableStateOf(false)
-    val carded: Boolean get() = set !is HubSet.Search && cardLine(card).isNotEmpty()
+    val carded: Boolean get() = set !is HubSet.Search && statusWord(card, down).isNotEmpty()
     var found by mutableIntStateOf(0)
     var songs: Int
         get() = st.songs
@@ -533,7 +533,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         q.shut(t)
     }
 
-    fun line(p: Int): String = if (carded) cardLine(card) else hubLine(set, p, scanning, found, songs, panes[p].map?.count ?: 0, generation)
+    fun line(p: Int): String = if (carded) statusWord(card, down) else hubLine(set, p, scanning, found, songs, panes[p].map?.count ?: 0, generation)
 
     override val ready: Boolean
         get() {

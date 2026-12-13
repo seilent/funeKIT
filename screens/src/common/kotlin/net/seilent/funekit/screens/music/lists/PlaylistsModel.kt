@@ -14,7 +14,7 @@ import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.hub.HubAct
-import net.seilent.funekit.screens.music.hub.cardLine
+import net.seilent.funekit.screens.music.hub.statusWord
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import kotlin.math.max
@@ -41,7 +41,7 @@ class PlaylistsModel(entry: Long) : PageModel(entry, MusicPage.Playlists) {
 
     override val ready: Boolean get() = loaded != null || status() != null
 
-    fun status(): String? = cardLine(card).ifEmpty { null }
+    fun status(): String? = statusWord(card, down).ifEmpty { null }
 
     fun poke() = pane.poke()
 

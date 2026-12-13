@@ -116,7 +116,7 @@ import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.artWalk
-import net.seilent.funekit.screens.music.hub.cardLine
+import net.seilent.funekit.screens.music.hub.statusWord
 import net.seilent.funekit.screens.music.lists.playlistsCount
 import net.seilent.funekit.screens.music.lists.quiet
 import net.seilent.funekit.screens.music.overlay.SheetFrom
@@ -795,7 +795,7 @@ fun <S : Any> HomeLayer(
             qp.status = ""
             return@LaunchedEffect
         }
-        lib.state.collect { qp.status = cardLine(it.card) }
+        lib.state.collect { qp.status = statusWord(it.card, it.down) }
     }
     fun qpHold(tile: QpTile): Boolean {
         if (tile.section == QP_PLAYING) return false

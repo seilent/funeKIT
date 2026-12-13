@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.host
 
 import androidx.compose.ui.geometry.Rect
 import net.seilent.funekit.api.Card
+import net.seilent.funekit.api.Down
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
@@ -47,6 +48,7 @@ const val LYRICS_PLAIN = "plain"
 const val LYRICS_NONE = "none"
 const val OVERLAY_NONE = "none"
 const val LIBRARY_NONE = "none"
+const val LIBRARY_DOWN = "down"
 const val LIBRARY_SWITCHING = "switching"
 const val LIBRARY_SCANNING = "scanning"
 const val LIBRARY_READY = "ready"
@@ -211,6 +213,7 @@ private fun npLyricsWord(np: NowPlayingModel): String {
 private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {
     val l = src?.library ?: return LIBRARY_NONE
     val st = l.state.value
+    if (st.down != Down.None) return LIBRARY_DOWN
     if (st.card != Card.Present) return LIBRARY_NONE
     val g = l.generation.value
     return when {

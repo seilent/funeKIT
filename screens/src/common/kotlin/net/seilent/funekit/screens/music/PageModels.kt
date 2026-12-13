@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.api.Card
+import net.seilent.funekit.api.Down
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Row
 
@@ -20,6 +21,7 @@ open class PageModel(val entry: Long, val page: PageId) {
     var pivot by mutableIntStateOf(0)
     var anchor: Anchor? = null
     var card by mutableStateOf(Card.Present)
+    var down by mutableStateOf(Down.None)
 
     open val kind: PageKind
         get() = when (page) {

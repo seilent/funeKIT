@@ -186,9 +186,9 @@ import net.seilent.funekit.screens.music.hub.HubSet
 import net.seilent.funekit.screens.music.hub.LibraryMark
 import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
-import net.seilent.funekit.screens.music.hub.cardLine
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
+import net.seilent.funekit.screens.music.hub.statusWord
 import net.seilent.funekit.screens.music.lists.HistoryModel
 import net.seilent.funekit.screens.music.lists.ListViewModel
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
@@ -731,7 +731,7 @@ class MusicHost<S : Any> internal constructor(
     private fun cardGone(s: MusicSource) {
         for (e in models.entries) (models[e] as? HubModel)?.colPick = -1
         colFireAt = null
-        stack.leave({ p -> cardLine(s.library.state.value.card).isNotEmpty() && p in stack.pages.takeLastWhile(::cardRun) }, popKind)
+        stack.leave({ p -> s.library.state.value.let { st -> statusWord(st.card, st.down) }.isNotEmpty() && p in stack.pages.takeLastWhile(::cardRun) }, popKind)
     }
 
     private fun npReady(): Boolean {
@@ -770,7 +770,10 @@ class MusicHost<S : Any> internal constructor(
                 searchCarry = null
                 (m as? HubModel)?.openOn(it.second)
             }
-            src?.let { m.card = it.library.state.value.card }
+            src?.library?.state?.value?.let {
+                m.card = it.card
+                m.down = it.down
+            }
             types.enter(m, e)
             shown(e, false)
             return
@@ -2460,14 +2463,15 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect
             var line = ""
-            s.library.state.map { it.card }.distinctUntilChanged().collect { c ->
+            s.library.state.map { it.card to it.down }.distinctUntilChanged().collect { (c, d) ->
                 for (e in models.entries) {
                     val m = models[e] ?: continue
                     m.card = c
+                    m.down = d
                     (m as? HubModel)?.poke()
                 }
                 val was = line
-                line = cardLine(c)
+                line = statusWord(c, d)
                 if (line.isNotEmpty() && line != was) cardGone(s)
             }
         }
