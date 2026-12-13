@@ -267,6 +267,8 @@ internal fun describeReply(c: Call, b: Bound): String {
         endArray()
         name("npHasTrack").value(m?.npHasTrack == true)
         name("npLyrics").value(m?.npLyrics)
+        name("npArt").value(m?.npArt)
+        name("npReady").value(m?.npReady)
         name("volumeRest").value(m?.volumeRest == true)
         name("volumeLines")
         val lines = m?.volumeLines

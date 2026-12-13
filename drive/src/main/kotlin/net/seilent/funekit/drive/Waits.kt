@@ -110,6 +110,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "search" -> eq(if (l.music?.searchOpen == true) OPEN else CLOSED)
         k == "ime" -> eq(if (l.frame?.imeShown == true) SHOWN else HIDDEN)
         k == "np" -> eq(if (l.music?.page == NP_ID) OPEN else CLOSED)
+        k == "npArt" -> eq(l.music?.npArt)
         k == "player" -> eq(l.music?.player)
         k == "overlay" -> eq(l.music?.overlay)
         k == "volumeRest" -> eq((l.music?.volumeRest == true).toString())
