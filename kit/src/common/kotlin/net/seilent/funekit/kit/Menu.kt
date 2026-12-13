@@ -70,6 +70,8 @@ class Menu {
         private set
     var splits: List<Boolean> = emptyList()
         private set
+    var mixedValues: List<Boolean> = emptyList()
+        private set
     val splitSheet: Boolean get() = splits.any { it }
     var wraps: List<String> = emptyList()
         private set
@@ -166,6 +168,7 @@ class Menu {
         values = emptyList()
         mixed = emptyList()
         splits = emptyList()
+        mixedValues = emptyList()
         wraps = emptyList()
         subs = emptyList()
         wrapLead = false
@@ -218,6 +221,11 @@ class Menu {
 
     fun splitRows(splits: List<Boolean>) {
         this.splits = splits
+        change()
+    }
+
+    fun mixedValues(rows: List<Boolean>) {
+        mixedValues = rows
         change()
     }
 
@@ -535,8 +543,10 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     val itemWidth by lazy { textWidth(itemRole, style(itemRole), fonts, density, covers, s.board.fontHanMinPx) }
     val plainWidth by lazy { textWidth(Roles.settingsValue, style(Roles.settingsValue), fonts, density, covers, s.board.fontHanMinPx) }
     val editWidth by lazy { textWidth(Roles.settingsValue, Accent.bold(style(Roles.settingsValue), accentOff), fonts, density, covers, s.board.fontHanMinPx) }
+    val mixedValue = mixedRole(Roles.settingsValue)
+    val mixedPlain by lazy { textWidth(mixedValue, style(mixedValue), fonts, density, covers, s.board.fontHanMinPx) }
+    val mixedEdit by lazy { textWidth(mixedValue, Accent.bold(style(mixedValue), accentOff), fonts, density, covers, s.board.fontHanMinPx) }
     fun item64(t: String) = pen64(itemWidth(t))
-    fun plain64(t: String) = pen64(plainWidth(t))
     val end64 = pen64(w.toFloat()) - pen64(Tok.edge, s.ppu)
     val gutter = px(Tok.gutter, s.ppu)
     val x64 = pen64(Tok.edge, s.ppu)
@@ -556,11 +566,13 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val role = if (note) Roles.settingsValue else if (isMixed) mixedItem else itemRole
         val rolePx = if (note) valuePx else itemPx
         val v = menu.values.getOrElse(i) { "" }
-        val valueRole = Roles.settingsValue
+        val valueMixed = menu.mixedValues.getOrElse(i) { false }
+        val valueRole = if (valueMixed) mixedValue else Roles.settingsValue
         val valueStyle = style(valueRole).let { if (i == menu.edit) Accent.bold(it, accentOff) else it }
         fun valueWord(u: String) = m.word(u, valueRole, valueStyle, fonts, density, covers, s.board.fontHanMinPx)
         fun title64(u: String) = if (isMixed) width64(u) else item64(u)
-        fun line64(u: String) = pen64(if (i == menu.edit) editWidth(u) else plainWidth(u))
+        fun value64(u: String) = pen64(if (valueMixed) mixedPlain(u) else plainWidth(u))
+        fun line64(u: String) = if (i != menu.edit) value64(u) else pen64(if (valueMixed) mixedEdit(u) else editWidth(u))
         val value = if (v.isEmpty()) null else valueWord(v)
         var clipX = if (value == null) w - edge else penFloor(end64 - pen64(value.width)) - gutter
         var h = pitch
@@ -570,8 +582,8 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         var valueX64 = Int.MIN_VALUE
         val t64 = if (value != null && split) x64 + title64(item) else Int.MIN_VALUE
         if (t64 > pen64(clipX.toFloat())) {
-            fun beside(w64: Int) = titleSplit(v, ::plain64, end64 - pen64((penCeil(w64) + gutter).toFloat()))
-            fun xOf(two: List<String>) = end64 - line64(wideLine(two, ::plain64))
+            fun beside(w64: Int) = titleSplit(v, ::value64, end64 - pen64((penCeil(w64) + gutter).toFloat()))
+            fun xOf(two: List<String>) = end64 - line64(wideLine(two, ::value64))
             var two = beside(t64)
             var at64 = xOf(two)
             val fits = t64 <= pen64((penFloor(at64) - gutter).toFloat())
