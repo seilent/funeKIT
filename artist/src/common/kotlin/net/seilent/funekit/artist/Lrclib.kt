@@ -19,7 +19,7 @@ class Lrclib(
 ) : SynchronizedObject() {
     data class Found(val text: String, val synced: Boolean, val source: String = LyricSources.LRCLIB)
 
-    data class Query(val track: String, val artist: String, val album: String?, val durationMs: Long?, val artists: List<String> = emptyList()) {
+    data class Query(val track: String, val artist: String, val album: String?, val durationMs: Long?, val artists: List<String> = emptyList(), val isrc: String? = null) {
         val key: String get() = hash("$track\n$artist\n${album ?: ""}\n${durationMs?.let { LyricMatch.seconds(it) } ?: ""}")
     }
 
