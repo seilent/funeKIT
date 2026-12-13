@@ -121,7 +121,9 @@ import net.seilent.funekit.screens.music.lists.playlistsCount
 import net.seilent.funekit.screens.music.lists.quiet
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
+import net.seilent.funekit.screens.music.nowplaying.NpScope
 import net.seilent.funekit.screens.music.nowplaying.NpWarm
+import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.overlay.SheetTarget
 import net.seilent.funekit.screens.music.overlay.UNPIN
 import net.seilent.funekit.screens.music.overlay.UNPIN_TOAST
@@ -832,11 +834,13 @@ fun <S : Any> HomeLayer(
         val np = models.np
         val side = np.artSide
         if (state.asked !== k || side <= 0 || !qp.press.framed(state.qpLayout.tiles.indexOf(k.tile), now())) return
-        val ref = quiet { m.viewed { it.artRef(r.track) } } ?: return
+        val (ref, generation) = quiet { m.viewed { v -> v.artRef(r.track)?.let { it to v.generation } } } ?: return
         if (np.shown.track == r.track && np.artFor == r.track && np.artRef == ref && np.art != null) return
+        if (npReady.ready(ref, side, NpScope(m.library, generation, m.library.artRevision.value)) != null) return
         var pic = 0L
-        val b = quiet { withContext(Dispatchers.IO) { largeArt(side, { pic = it }) { m.viewed { it.art(ref, side) } } } } ?: return
-        if (state.asked === k) np.warm = NpWarm(r.track, ref, side, Kit.host.raster.compose(b), pic)
+        val revision = m.library.artRevision.value
+        val (b, read) = quiet { withContext(Dispatchers.IO) { m.viewed { v -> largeArt(side, { pic = it }) { v.art(ref, side) }?.let { it to NpScope(m.library, v.generation, revision) } } } } ?: return
+        if (state.asked === k) np.warm = NpWarm(r.track, ref, side, b, pic, read)
     }
     fun ask(t: QpTile) {
         val prev = state.asked?.request

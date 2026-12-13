@@ -8,10 +8,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Glow
+import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.Press
 import net.seilent.funekit.kit.motion.VariantMotion
@@ -22,6 +24,7 @@ import net.seilent.funekit.kit.np.NP_PRESSES
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Repeat
 import kotlin.coroutines.CoroutineContext
@@ -96,11 +99,12 @@ private val sameEdges = object : SnapshotMutationPolicy<Edges?> {
     override fun equivalent(a: Edges?, b: Edges?): Boolean = if (a == null || b == null) a === b else a.same(b)
 }
 
-internal class NpWarm(val track: Long, val ref: ArtRef, val side: Int, val image: ImageBitmap, val pic: Long)
+internal class NpWarm(val track: Long, val ref: ArtRef, val side: Int, val image: KitImage, val pic: Long, val scope: NpScope)
 
 class NowPlayingModel {
     var shown by mutableStateOf(NpShown.None)
         private set
+    internal var shownScope: Pair<Library, Long>? = null
     var readKey by mutableStateOf<NpReadKey?>(null)
         private set
     var queueRead by mutableStateOf<NpQueueRead?>(null)
@@ -248,8 +252,34 @@ class NowPlayingModel {
         queueRead = r
     }
 
+    internal fun landArt(img: ImageBitmap?, pic: Long, ref: ArtRef?) {
+        when {
+            img != null && pic == artPic && art != null && !artPhone -> Unit
+            img != null && ref == artRef -> {
+                art = img
+                artPic = pic
+            }
+            else -> {
+                art = img
+                artPic = pic
+                artId = Any()
+            }
+        }
+        artPhone = false
+        artRef = ref
+    }
+
     private fun show(n: NpShown) {
-        if (n.art != null && n.art == artRef && art != null && !artPhone && !variant) artFor = n.track
+        val at = shownScope
+        if (n.art != null && n.art == artRef && art != null && !artPhone && !variant) {
+            artFor = n.track
+        } else if (n.art != null && at != null && artSide > 0 && !variant) {
+            val (library, generation) = at
+            npReady.ready(n.art, artSide, NpScope(library, generation, library.artRevision.value))?.let { (pic, img) ->
+                landArt(Kit.host.raster.compose(img), pic, n.art)
+                artFor = n.track
+            }
+        }
         shown = n
     }
 

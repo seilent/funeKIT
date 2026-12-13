@@ -37,11 +37,13 @@ import net.seilent.funekit.screens.music.nowplaying.NpFeed
 import net.seilent.funekit.screens.music.nowplaying.NpInks
 import net.seilent.funekit.screens.music.nowplaying.NpQueueRead
 import net.seilent.funekit.screens.music.nowplaying.NpReadKey
+import net.seilent.funekit.screens.music.nowplaying.NpScope
 import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics
 import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.nowplaying.Variant
+import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.overlay.SheetDone
 import net.seilent.funekit.screens.music.overlay.listEdit
 
@@ -100,19 +102,20 @@ private suspend fun <T> quietly(block: suspend () -> T): T? = try {
     null
 }
 
-suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Pair<Long?, List<Row>> {
-    if (s.index < 0) return null to emptyList()
+suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Triple<Long?, List<Row>, Long?> {
+    if (s.index < 0) return Triple(null, emptyList(), null)
     val from = if (s.index > 0) s.index - 1 else 0
-    val got = source.viewed { it.page(Listing.Queue, from, s.index - from + 1 + next).rows }
+    val page = source.viewed { it.page(Listing.Queue, from, s.index - from + 1 + next) }
+    val got = page.rows
     val prev = if (s.index > 0) got.firstOrNull()?.id else null
     val rows = got.drop(s.index - from).take(1 + next).toMutableList()
     val wrap = minOf(next, s.queueSize - 1) - (rows.size - 1)
     if (s.repeat == Repeat.All && rows.isNotEmpty() && wrap > 0) rows += source.viewed { it.page(Listing.Queue, 0, wrap).rows }.take(wrap)
-    return prev to rows
+    return Triple(prev, rows, page.generation)
 }
 
 internal suspend fun npQueueRead(np: NowPlayingModel, source: MusicSource, s: PlayerState, key: NpReadKey, log: (String) -> Unit, now: () -> Long) {
-    val (prev, rows) = try {
+    val (prev, rows, generation) = try {
         queueRows(source, s, key.next)
     } catch (e: Exception) {
         if (e !is Busy && e !is Disconnected && e !is NoCard && e !is Stale) throw e
@@ -121,6 +124,7 @@ internal suspend fun npQueueRead(np: NowPlayingModel, source: MusicSource, s: Pl
         return
     }
     np.prevId = prev
+    np.shownScope = generation?.let { source.library to it }
     val n = NpShown.of(rows)
     if (np.shown.track == null) np.sync(n, now()) else np.changed(n, now())
     np.readEnds(if (rows.isEmpty()) NpQueueRead.NoRow(key) else NpQueueRead.Shown(key, rows))
@@ -220,6 +224,15 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         if (np.artKey == key) return@LaunchedEffect
         val source = src
         var pic = 0L
+        fun shows() = np.shown.track == track && np.shown.art == ref
+        fun failed() {
+            if (!shows()) return
+            if (ref != np.artRef || np.art == null || np.artPhone) {
+                np.art = null
+                np.artKey = null
+            }
+            np.artFor = track
+        }
         val warm = np.warm?.takeIf { it.track == track && it.ref == ref && it.side == g.artSide }
         val img = when {
             variant -> phoneArt?.let { p -> withContext(Dispatchers.Default) { Kit.host.raster.let { it.compose(it.square(p, g.artSide)) } } }
@@ -227,22 +240,35 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
             warm != null -> {
                 np.warm = null
                 pic = warm.pic
-                warm.image
+                Kit.host.raster.compose(npReady.put(ref, g.artSide, warm.image, warm.pic, warm.scope))
             }
             else -> {
-                var got: List<KitImage?>? = null
+                var got: Pair<KitImage?, NpScope>? = null
+                var given: Long? = null
                 source.artWalk {
-                    got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
-                    if (got == null) {
-                        if (ref != np.artRef || np.art == null || np.artPhone) {
-                            np.art = null
-                            np.artKey = null
-                        }
-                        np.artFor = track
-                    }
+                    val revision = source.library.artRevision.value
+                    given = null
+                    got = quietly { withContext(Dispatchers.IO) { source.viewed { v -> largeArt(g.artSide, { given = it }) { v.art(ref, g.artSide) } to NpScope(source.library, v.generation, revision) } } }
+                    if (got == null) failed()
                     got == null
                 }
-                got?.single()?.let { Kit.host.raster.compose(it) }
+                val (b, scope) = checkNotNull(got) { "an art walk ends on an answered read" }
+                val p = given
+                when {
+                    p == null -> {
+                        npReady.drop(ref, g.artSide, scope)
+                        null
+                    }
+                    b == null -> {
+                        log("now playing art copy failed at side ${g.artSide}")
+                        failed()
+                        return@LaunchedEffect
+                    }
+                    else -> {
+                        pic = p
+                        Kit.host.raster.compose(npReady.put(ref, g.artSide, b, p, scope))
+                    }
+                }
             }
         }
         if (variant) {
@@ -253,22 +279,10 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
             np.artFor = track
             return@LaunchedEffect
         }
-        when {
-            img != null && pic == np.artPic && np.art != null && !np.artPhone -> Unit
-            img != null && ref == np.artRef -> {
-                np.art = img
-                np.artPic = pic
-            }
-            else -> {
-                np.art = img
-                np.artPic = pic
-                np.artId = Any()
-            }
-        }
+        if (!shows()) return@LaunchedEffect
+        np.landArt(img, pic, ref)
         if (img != null && np.bare == track) np.lateArt(track)
-        np.artPhone = false
         np.artKey = key
-        np.artRef = ref
         np.artFor = track
     }
     return pick
