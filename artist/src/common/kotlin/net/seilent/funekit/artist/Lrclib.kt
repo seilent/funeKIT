@@ -2,9 +2,11 @@ package net.seilent.funekit.artist
 
 import kotlinx.atomicfu.locks.SynchronizedObject
 import kotlinx.atomicfu.locks.synchronized
+import kotlinx.io.IOException
 import net.seilent.funekit.core.Digest
 import net.seilent.funekit.core.Host
 import net.seilent.funekit.core.hex2
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 class Lrclib(
@@ -23,9 +25,23 @@ class Lrclib(
         val key: String get() = hash("$track\n$artist\n${album ?: ""}\n${durationMs?.let { LyricMatch.seconds(it) } ?: ""}")
     }
 
+    data class Hit(val id: Long, val title: String, val artist: String, val album: String?, val durationMs: Long?, val text: String)
+
     private val files = FileStore(dir)
 
-    private val api = Api(http, agent.userAgent, RateLimiter(INTERVAL_MS, mono), sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER })
+    private val limiter = RateLimiter(INTERVAL_MS, mono)
+
+    private val api = Api(http, agent.userAgent, limiter, sleep, tries = TRIES, jitter = { random.nextDouble() * JITTER })
+
+    private val hand = Api(
+        http,
+        agent.userAgent,
+        object : Gate by PlainGate(limiter, { ms, _ -> sleep(ms) }) {
+            override fun <T> call(url: String, run: HttpRun?, block: () -> T): T = if (enabled()) block() else throw Off()
+        },
+        tries = HAND_TRIES,
+        jitter = { random.nextDouble() * JITTER },
+    )
 
     fun get(q: Query, store: LyricStore = files, run: HttpRun?): Found? {
         synchronized(this) {
@@ -62,6 +78,26 @@ class Lrclib(
                 }
             }
             return found
+        }
+    }
+
+    fun search(title: String, artist: String, run: HttpRun?): List<Hit>? {
+        if (!enabled()) return null
+        if (title.isBlank()) return emptyList()
+        val a = artist.trim()
+        val url = buildString {
+            append(SEARCH).append("?track_name=").append(Api.enc(title))
+            if (a.isNotBlank()) append("&artist_name=").append(Api.enc(a))
+        }
+        val j = try {
+            hand.json(url, run) ?: throw IOException("no answer: $url")
+        } catch (_: Off) {
+            return null
+        }
+        return j.list.mapNotNull { r ->
+            val id = r["id"].long ?: return@mapNotNull null
+            val name = r["trackName"].str?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            synced(r)?.let { Hit(id, name, r["artistName"].str ?: "", r["albumName"].str, r["duration"].double?.let { d -> (d * 1000).roundToLong() }, it.text) }
         }
     }
 
@@ -118,10 +154,13 @@ class Lrclib(
         private const val INTERVAL_MS = 1000L
         private const val JITTER = 0.3
         private const val TRIES = 6
+        private const val HAND_TRIES = 1
         private const val CLEAN_QUERIES = 3
 
         private fun hash(s: String) = Host.sys.digest(Digest.SHA256, s.encodeToByteArray()).take(12).joinToString("") { it.hex2() }
     }
+
+    private class Off : RuntimeException()
 }
 
 class LyricsFileException(message: String, cause: Throwable? = null) : StoreException(message, cause)
