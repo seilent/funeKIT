@@ -28,6 +28,7 @@ import kotlin.math.roundToInt
 private const val PAIR = 2
 private const val GROW = 2
 private const val THREE = 3
+private const val FLOW_ROWS = 2
 private const val SEP = ", "
 
 enum class MenuForm { Sheet, Dlg }
@@ -348,7 +349,7 @@ class Menu {
             var tall = false
             if (!readOnly) {
                 vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
-                if (pin > 0 && head + pinH + (vis - pin) * pitch > bottomPx) {
+                if (pin > 0 && (room - pinH) / pitch < min(FLOW_ROWS, n - pin)) {
                     pin = 0
                     pinH = 0
                     flow = true
