@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import net.seilent.funekit.api.Card
+import net.seilent.funekit.api.Down
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.engine.Dac
@@ -64,6 +65,8 @@ class Fake(
     fun busyNext(text: String, listing: Listing? = null) = library.busyNext(text, listing)
 
     fun card(card: Card) = library.card(card)
+
+    fun down(down: Down) = library.down(down)
 
     suspend fun artists(byAlbum: Boolean) = library.artists(byAlbum)
 

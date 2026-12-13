@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Card
+import net.seilent.funekit.api.Down
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.Kind
@@ -220,6 +221,10 @@ class FakeLibrary internal constructor(
 
     internal fun card(card: Card) {
         _state.update { it.copy(card = card) }
+    }
+
+    internal fun down(down: Down) {
+        _state.update { it.copy(down = down) }
     }
 
     internal fun present() {
