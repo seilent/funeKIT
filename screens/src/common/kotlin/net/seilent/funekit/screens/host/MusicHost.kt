@@ -1080,7 +1080,12 @@ class MusicHost<S : Any> internal constructor(
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
         val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle, kind = sheet.kind, keys = sheet.keys) { menu ->
-            if (sheet.focus >= 0) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
+            if (sheet.splits.isNotEmpty()) menu.splitRows(sheet.splits)
+            if (sheet.focus >= 0 && !menu.splitSheet) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
+            if (sheet.focus >= 0 && menu.splitSheet) {
+                menu.focus.set(sheet.focus.coerceIn(menu.lead, maxOf(menu.lead, sheet.items.lastIndex)), sheet.items.size, now(), false)
+                if (sheet.mark in sheet.items.indices) menu.mark(sheet.mark)
+            }
             if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
             if (sheet.wrapLead) menu.wrapLead()
@@ -1105,7 +1110,8 @@ class MusicHost<S : Any> internal constructor(
         menu.open(sheet.form, sheet.title, sheet.items, t, sheet.readOnly, sheet.mixedRow, sheet.mixedTitle, lead = sheet.lead, confirm = sheet.confirm, kind = sheet.kind, keys = sheet.keys)
         val f = if (sheet.focus >= 0) sheet.focus else menu.lead + focus - lead
         val k = if (sheet.mark >= 0) sheet.mark else if (mark >= 0) menu.lead + mark - lead else -1
-        if (value || sheet.focus >= 0) {
+        if (sheet.splits.isNotEmpty()) menu.splitRows(sheet.splits)
+        if ((value || sheet.focus >= 0) && !menu.splitSheet) {
             menu.value(f, k, sheet.wrap, t)
         } else {
             menu.focus.set(f.coerceIn(menu.lead, maxOf(menu.lead, sheet.items.lastIndex)), sheet.items.size, t, false)

@@ -70,6 +70,7 @@ open class SettingSheet(
     val mixedTitle: Boolean = false,
     val kind: String = "",
     val keys: List<String> = emptyList(),
+    val splits: List<Boolean> = emptyList(),
 )
 
 fun valueSheet(row: SettingRow): SettingSheet {

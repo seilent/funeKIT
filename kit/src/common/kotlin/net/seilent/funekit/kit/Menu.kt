@@ -27,6 +27,8 @@ import kotlin.math.roundToInt
 
 private const val PAIR = 2
 private const val GROW = 2
+private const val THREE = 3
+private const val SEP = ", "
 
 enum class MenuForm { Sheet, Dlg }
 
@@ -65,6 +67,9 @@ class Menu {
         private set
     var mixed: List<Boolean> = emptyList()
         private set
+    var splits: List<Boolean> = emptyList()
+        private set
+    val splitSheet: Boolean get() = splits.any { it }
     var wraps: List<String> = emptyList()
         private set
     var subs: List<String> = emptyList()
@@ -155,6 +160,7 @@ class Menu {
         edit = -1
         values = emptyList()
         mixed = emptyList()
+        splits = emptyList()
         wraps = emptyList()
         subs = emptyList()
         wrapLead = false
@@ -200,6 +206,11 @@ class Menu {
         this.values = values
         this.mixed = mixed
         this.edit = edit
+        change()
+    }
+
+    fun splitRows(splits: List<Boolean>) {
+        this.splits = splits
         change()
     }
 
@@ -323,6 +334,7 @@ class Menu {
         if (n > 0) {
             val head = if (form == MenuForm.Sheet) topPx + PAIR * edge + titleH else ink.dialogTop
             val room = bottomPx - head
+            var tall = false
             if (!readOnly) {
                 vis = clamp(pin + (room - pinH) / pitch, min(n, pin + 1), n)
                 if (pin > 0 && head + pinH + (vis - pin) * pitch > bottomPx) {
@@ -330,6 +342,7 @@ class Menu {
                     pinH = 0
                     flow = true
                 }
+                tall = (pin until n).any { h[it] > pitch }
             }
             if (readOnly || flow) {
                 var used = 0
@@ -347,6 +360,24 @@ class Menu {
                 used = 0
                 vis = 0
                 while (first + vis < n && (vis == 0 || used + h[first + vis] <= room)) used += h[first + vis++]
+            } else if (tall) {
+                val rest = room - pinH
+                var used = 0
+                var last = n
+                while (last > pin && used + h[last - 1] <= rest) used += h[--last]
+                maxFirst = min(max(last, pin), n - 1)
+                if (!free) {
+                    val fr = clamp(focus.row, pin, n - 1)
+                    var from = fr + 1
+                    used = 0
+                    while (from > pin && used + h[from - 1] <= rest) used += h[--from]
+                    first = clamp(first, min(from, fr), fr)
+                }
+                first = clamp(first, pin, maxFirst)
+                used = 0
+                var k = 0
+                while (first + k < n && (k == 0 || used + h[first + k] <= rest)) used += h[first + k++]
+                vis = pin + k
             } else {
                 val roomRows = vis - pin
                 val fr = clamp(focus.row, pin, n - 1)
@@ -391,8 +422,7 @@ class MenuRow(
     val second: Word?,
     val wrap: Word?,
     val sub: Word?,
-    val value: Word?,
-    val vx64: Int,
+    val values: List<Word>,
     val clipX: Int,
     val h: Int,
     val base: Int,
@@ -471,6 +501,15 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     val w = s.widthPx
     val mixedWidth = textWidth(mixedItem, style(mixedItem), fonts, density, covers, s.board.fontHanMinPx)
     fun width64(t: String) = pen64(mixedWidth(t))
+    val itemWidth by lazy { textWidth(itemRole, style(itemRole), fonts, density, covers, s.board.fontHanMinPx) }
+    val plainWidth by lazy { textWidth(Roles.settingsValue, style(Roles.settingsValue), fonts, density, covers, s.board.fontHanMinPx) }
+    val editWidth by lazy { textWidth(Roles.settingsValue, Accent.bold(style(Roles.settingsValue), accentOff), fonts, density, covers, s.board.fontHanMinPx) }
+    fun item64(t: String) = pen64(itemWidth(t))
+    fun plain64(t: String) = pen64(plainWidth(t))
+    val end64 = pen64(w.toFloat()) - pen64(Tok.edge, s.ppu)
+    val gutter = px(Tok.gutter, s.ppu)
+    val x64 = pen64(Tok.edge, s.ppu)
+    val box = Metrics.ascent(valuePx) + Metrics.descent(valuePx)
     val leadRows = if (menu.wrapLead && menu.lead > 0) {
         val t = menu.items[0]
         wrapRanges(t, pen64((w - edge).toFloat()) - pen64(Tok.edge, s.ppu), PAIR, { b, e -> width64(t.substring(b, e)) }, { p, e -> nextCluster(t, p, e) }).map { (b, e) -> t.substring(b, e) }
@@ -482,25 +521,76 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val line = menu.readOnly || i < menu.lead
         val note = menu.valueSheet && i < menu.lead && !menu.wrapLead
         val isMixed = i == menu.mixedRow || menu.mixed.getOrElse(i) { false }
+        val split = menu.splits.getOrElse(i) { false }
         val role = if (note) Roles.settingsValue else if (isMixed) mixedItem else itemRole
         val rolePx = if (note) valuePx else itemPx
         val v = menu.values.getOrElse(i) { "" }
         val valueRole = Roles.settingsValue
         val valueStyle = style(valueRole).let { if (i == menu.edit) Accent.bold(it, accentOff) else it }
-        val value = if (v.isEmpty()) null else m.word(v, valueRole, valueStyle, fonts, density, covers, s.board.fontHanMinPx)
-        val vx64 = if (value == null) Int.MIN_VALUE else pen64(w.toFloat()) - pen64(Tok.edge, s.ppu) - pen64(value.width)
-        val clipX = if (value == null) w - edge else penFloor(vx64) - px(Tok.gutter, s.ppu)
+        fun valueWord(u: String) = m.word(u, valueRole, valueStyle, fonts, density, covers, s.board.fontHanMinPx)
+        fun title64(u: String) = if (isMixed) width64(u) else item64(u)
+        fun line64(u: String) = pen64(if (i == menu.edit) editWidth(u) else plainWidth(u))
+        val value = if (v.isEmpty()) null else valueWord(v)
+        var clipX = if (value == null) w - edge else penFloor(end64 - pen64(value.width)) - gutter
         var h = pitch
         var cut = 0
+        var vcut = 0
+        var vcut2 = 0
+        val t64 = if (value != null && split) x64 + title64(item) else Int.MIN_VALUE
+        if (t64 > pen64(clipX.toFloat())) {
+            fun beside(w64: Int) = titleSplit(v, ::plain64, end64 - pen64((penCeil(w64) + gutter).toFloat()))
+            fun xOf(two: List<String>) = end64 - line64(wideLine(two, ::plain64))
+            var two = beside(t64)
+            var at64 = xOf(two)
+            val fits = t64 <= pen64((penFloor(at64) - gutter).toFloat())
+            val tl = if (!fits && !line) titleSplit(item, ::item64) else emptyList()
+            if (tl.size > 1) {
+                val w64 = x64 + max(title64(tl[0]), title64(tl[1]))
+                two = beside(w64)
+                at64 = xOf(two)
+                cut = tl[0].length
+                h = pitch + Metrics.ascent(itemPx) + Metrics.descent(itemPx)
+                var best = Int.MAX_VALUE
+                val three = (two.size < PAIR || !two[0].endsWith(',')) && THREE * box <= h
+                var a = if (three) v.indexOf(SEP) else -1
+                while (a >= 0) {
+                    var b = v.indexOf(SEP, a + SEP.length)
+                    while (b >= 0) {
+                        val wide = maxOf(line64(v.substring(0, a + 1)), line64(v.substring(a + SEP.length, b + 1)), line64(v.substring(b + SEP.length)))
+                        if (wide < best && w64 <= pen64((penFloor(end64 - wide) - gutter).toFloat())) {
+                            best = wide
+                            vcut = a + 1
+                            vcut2 = b + 1
+                        }
+                        b = v.indexOf(SEP, b + 1)
+                    }
+                    a = v.indexOf(SEP, a + 1)
+                }
+                if (vcut2 > 0) clipX = penFloor(end64 - best) - gutter
+            }
+            if (two.size > 1 && (fits || tl.size > 1) && vcut2 == 0) {
+                vcut = two[0].length
+                clipX = penFloor(at64) - gutter
+            }
+        }
         val swatch = i - menu.lead in menu.swatches.indices
         val wrapText = leadRows.getOrNull(1)?.takeIf { i == 0 } ?: menu.wraps.getOrElse(i) { "" }
         val subText = menu.subs.getOrElse(i) { "" }
+        val splitLine = split && !isMixed
         if (parts && i < menu.lead) {
             if (wrapText.isNotEmpty()) h += Metrics.ascent(itemPx) + Metrics.descent(itemPx)
             if (subText.isNotEmpty()) h += Metrics.ascent(countPx) + Metrics.descent(countPx)
-        } else if (menu.form == MenuForm.Sheet && line && !note && isMixed && (menu.readOnly || i < pin) && !swatch) {
+        } else if (menu.form == MenuForm.Sheet && line && !note && (isMixed || splitLine) && (menu.readOnly || i < pin) && !swatch) {
             val room64 = pen64(clipX.toFloat()) - pen64(Tok.edge, s.ppu)
-            if (width64(t) > room64) {
+            if (splitLine) {
+                if (item64(t) > room64) {
+                    val two = titleSplit(t, ::item64, room64)
+                    if (two.size > 1 && item64(wideLine(two, ::item64)) <= room64) {
+                        cut = two[0].length
+                        h = pitch + Metrics.ascent(itemPx) + Metrics.descent(itemPx)
+                    }
+                }
+            } else if (width64(t) > room64) {
                 val k = wrapAt(t, room64) { width64(it) }
                 if (k > 0) {
                     cut = k
@@ -508,24 +598,28 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
                 }
             }
         }
+        val values = when {
+            value == null -> emptyList()
+            vcut2 > 0 -> listOf(v.substring(0, vcut), v.substring(vcut + 1, vcut2), v.substring(vcut2 + 1)).map { valueWord(it) }
+            vcut > 0 -> listOf(v.substring(0, vcut), v.substring(vcut + 1)).map { valueWord(it) }
+            else -> listOf(value)
+        }
         val base = (pitch - Metrics.ascent(rolePx) - Metrics.descent(rolePx)) / PAIR + Metrics.ascent(rolePx)
         val head = if (cut > 0) t.substring(0, cut) else t
         val restAt = if (cut > 0) (cut until t.length).firstOrNull { t[it] != ' ' } else null
         val second = if (cut > 0) text(restAt?.let { t.substring(it) } ?: "", role) else null
         val first = text(head, role)
         val step = Metrics.ascent(rolePx) + Metrics.descent(rolePx)
-        val x64 = pen64(Tok.edge, s.ppu)
         MenuRow(
             first,
             second,
             if (parts && i < menu.lead && wrapText.isNotEmpty()) text(wrapText, role) else null,
             if (parts && i < menu.lead && subText.isNotEmpty()) text(subText, Roles.listCount) else null,
-            value,
-            vx64,
+            values,
             clipX,
             h,
             base,
-            (pitch - Metrics.ascent(valuePx) - Metrics.descent(valuePx)) / PAIR + Metrics.ascent(valuePx),
+            ((if (vcut > 0 && cut > 0) h else pitch) - values.size * box) / PAIR + Metrics.ascent(valuePx),
             rolePx,
             note,
             line,
@@ -551,6 +645,8 @@ fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long
         }
     }
     val x = penPx(pen64(Tok.edge, ink.ppu))
+    val end64 = pen64(w) - pen64(Tok.edge, ink.ppu)
+    val box = rolePx(Roles.settingsValue, s, s.ppu).let { Metrics.ascent(it) + Metrics.descent(it) }
     for (slot in plan.rows) {
         val i = slot.i
         val r = ink.rows[i]
@@ -560,14 +656,15 @@ fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long
                 r.line -> Tok.type_dialogItem_alphaDim
                 else -> menu.focus.rowAlpha(i, now, Tok.type_dialogItem_alpha, Tok.type_dialogItem_alphaDim)
             }
-            val value = r.value
-            if (value != null) {
+            if (r.values.isNotEmpty()) {
                 val va = when {
                     i == menu.edit -> 1f
                     r.line -> Tok.settingsValueDim
                     else -> menu.focus.rowAlpha(i, now, Tok.settingsValueFocused, Tok.settingsValueDim)
                 }
-                word(value, penPx(r.vx64), r.valueBase.toFloat(), if (i == menu.edit) accent else Ink.white, va)
+                r.values.forEachIndexed { l, vw ->
+                    word(vw, penPx(end64 - pen64(vw.width)), (r.valueBase + l * box).toFloat(), if (i == menu.edit) accent else Ink.white, va)
+                }
             }
             val si = i - menu.lead
             val swatch = si in menu.swatches.indices

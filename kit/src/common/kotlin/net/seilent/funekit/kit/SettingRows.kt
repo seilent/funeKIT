@@ -92,8 +92,28 @@ fun SettingMeasure.valueLines(title: String, value: String, editable: Boolean): 
     return best
 }
 
-fun SettingMeasure.wideLine(lines: List<String>): String =
-    if (lines.size > 1 && title64(lines[1]) > title64(lines[0])) lines[1] else lines[0]
+internal fun titleSplit(title: String, width64: (String) -> Int, comma64: Int = 0): List<String> {
+    fun pass(comma: Boolean): List<String> {
+        var best = listOf(title)
+        var narrow = 0
+        for ((l0, l1) in splits(title)) {
+            if (comma && !l0.endsWith(',')) continue
+            val w = max(width64(l0), width64(l1))
+            if ((!comma || w <= comma64) && (best.size == 1 || w < narrow)) {
+                narrow = w
+                best = listOf(l0, l1)
+            }
+        }
+        return best
+    }
+    val best = if (comma64 > 0) pass(true) else listOf(title)
+    return if (best.size > 1) best else pass(false)
+}
+
+internal fun wideLine(lines: List<String>, width64: (String) -> Int): String =
+    if (lines.size > 1 && width64(lines[1]) > width64(lines[0])) lines[1] else lines[0]
+
+fun SettingMeasure.wideLine(lines: List<String>): String = wideLine(lines, this::title64)
 
 fun SettingMeasure.titleLines(title: String, values: List<String>, editable: Boolean): List<String> {
     val room64 = right64 - left64 - pen64(gutter.toFloat())
@@ -101,17 +121,10 @@ fun SettingMeasure.titleLines(title: String, values: List<String>, editable: Boo
     val whole = title64(title)
     val need = values.any { !fits(whole, it) && valueLines(title, it, editable).size == 1 }
     if (!need) return listOf(title)
-    var best = listOf(title)
-    var narrow = 0
-    for ((l0, l1) in splits(title)) {
-        val w = max(title64(l0), title64(l1))
-        if (best.size == 1 || w < narrow) {
-            narrow = w
-            best = listOf(l0, l1)
-        }
-    }
+    val best = titleSplit(title, this::title64)
     if (best.size == 1) return best
     val wide = wideLine(best)
+    val narrow = title64(wide)
     for (v in values) if (!fits(narrow, v) && valueLines(wide, v, editable).size == 1) return listOf(title)
     return best
 }
