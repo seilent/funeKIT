@@ -6,7 +6,9 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.screens.host.MusicRead
+import net.seilent.funekit.screens.host.entryIs
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
+import java.util.Base64
 
 internal const val MAX_WAIT = 120_000L
 internal const val TICK_MS = 50L
@@ -20,6 +22,9 @@ private const val OPEN = "open"
 private const val CLOSED = "closed"
 private const val SHOWN = "shown"
 private const val HIDDEN = "hidden"
+private const val ENTRY_TEXT = "entryText"
+private const val SAME = "same"
+private const val DIFFERS = "differs"
 
 internal suspend fun tick() {
     withTimeoutOrNull(TICK_MS) { withFrameMillis { } }
@@ -122,6 +127,15 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "volumeSeek" -> eq((l.music?.volumeSeek == true).toString())
         k == "finger" -> eq(h.arbiter?.finger?.toString())
         k == "library" -> eq(l.music?.library)
+        k == ENTRY_TEXT -> {
+            val want = runCatching { Base64.getUrlDecoder().decode(v).decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: throw Refusal("$UNKNOWN $k=$v")
+            val now = h.music?.entryIs(want)
+            (now == true) to when (now) {
+                null -> NONE
+                true -> SAME
+                false -> DIFFERS
+            }
+        }
         k == SHOWN -> l.frame.let { f -> (f != null && shown(f, l.nodes, v)) to null }
         k == "returned>" -> h.idle?.returned?.takeIf { it != Long.MIN_VALUE }.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k == "last>" -> h.idle?.last.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }

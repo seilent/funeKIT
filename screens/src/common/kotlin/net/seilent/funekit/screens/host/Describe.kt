@@ -207,6 +207,8 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     )
 }
 
+fun MusicHost<*>.entryIs(text: String): Boolean? = entry?.takeIf { stackSet && stack.overlay === it.over && !it.over.closing }?.let { it.text == text }
+
 fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i, l -> if (l.isEmpty()) null else if (i == 0) TOAST_LINE else TOAST_TITLE }
 
 fun HomeState.describe(): HomeRead {
