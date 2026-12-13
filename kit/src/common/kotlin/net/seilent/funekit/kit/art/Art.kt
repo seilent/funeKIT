@@ -7,7 +7,7 @@ sealed interface ArtKey {
     data class Icon(val key: String) : ArtKey
 }
 
-class Art(maxBytes: Int) {
+class Art(val maxBytes: Int) {
     private val cache = Kit.host.raster.cache(maxBytes)
 
     operator fun get(key: ArtKey): KitImage? = cache[key]
