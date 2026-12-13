@@ -227,7 +227,6 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
 
     fun drop() {
         val h = hud ?: return
-        commit()
         h.dismiss()
     }
 
