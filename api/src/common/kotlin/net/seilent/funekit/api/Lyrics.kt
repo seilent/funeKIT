@@ -13,4 +13,5 @@ interface Lyrics {
     suspend fun offsetMs(track: Long): Int
     suspend fun setOffset(track: Long, ms: Int)
     suspend fun setFetch(on: Boolean)
+    fun search(track: Long): LyricSearch? = null
 }
