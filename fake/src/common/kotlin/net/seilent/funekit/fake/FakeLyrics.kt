@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import net.seilent.funekit.api.LyricCopy
 import net.seilent.funekit.api.Lyrics
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.core.write
 
 class FakeLyrics internal constructor(private val set: FakeSet, private val latencyMs: Long, private val carried: Boolean) : Lyrics {
     private val offsets = ArrayList<Pair<Long, Int>>()
@@ -54,7 +55,7 @@ class FakeLyrics internal constructor(private val set: FakeSet, private val late
         val ms = synchronized(offsetLock) { offsetOf(track) }
         val lines = Lrc.parse(text.encodeToByteArray()).lines
         if (lines.isEmpty()) return LyricCopy(text, ms)
-        return LyricCopy(Lrc.shift(lines, ms.toLong()).joinToString("\n") { stamp(it.ms) + it.text }, ms)
+        return LyricCopy(Lrc.write(Lrc.shift(lines, ms.toLong())) ?: error("FakeLyrics: fixture lyrics of track $track refused by Lrc.write"), ms)
     }
 
     private fun offsetOf(track: Long): Int = offsets.firstOrNull { it.first == track }?.second ?: 0
@@ -66,16 +67,7 @@ class FakeLyrics internal constructor(private val set: FakeSet, private val late
         Unit
     }
 
-    private fun stamp(ms: Long): String {
-        val m = ms / MINUTE
-        val s = ms % MINUTE / SECOND
-        val f = ms % SECOND
-        return "[${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${f.toString().padStart(3, '0')}]"
-    }
-
     private companion object {
         const val CAP = 4096
-        const val SECOND = 1_000L
-        const val MINUTE = 60_000L
     }
 }
