@@ -184,6 +184,32 @@ class AdjustHud : OverHud {
         return AdjustHit.None
     }
 
+    fun rects(s: Scale): List<Pair<String, IntRect>> {
+        val p = s.stdPpu
+        val e = px(Tok.adjustExit, p)
+        val r = px(Tok.overlayRing, p) / HALF
+        val py = px(Tok.overlayPlusY, p)
+        val my = px(s.board.overlayMinusY, p)
+        val out = ArrayList<Pair<String, IntRect>>()
+        out += word(AdjustHit.Exit) to IntRect(0, 0, e, e)
+        for (i in 0 until minOf(cols.size, COLS)) {
+            val cx = colX(i, s)
+            if (cols[i].up) out += word(AdjustHit.entries[AdjustHit.Up0.ordinal + HALF * i]) to IntRect(cx - r, py - r, cx + r, py + r)
+            if (cols[i].down) out += word(AdjustHit.entries[AdjustHit.Down0.ordinal + HALF * i]) to IntRect(cx - r, my - r, cx + r, my + r)
+            numbers[i]?.let { out += "$NUMBER$i" to it }
+        }
+        return out
+    }
+
+    fun part(x: Float, y: Float, s: Scale): String? {
+        val h = hit(x, y, s)
+        if (h != AdjustHit.None) return word(h)
+        val i = numberAt(x, y)
+        return if (i < 0) null else "$NUMBER$i"
+    }
+
+    private fun word(h: AdjustHit): String = h.name.lowercase()
+
     fun placed(i: Int, r: IntRect?) {
         if (i in 0 until COLS) numbers[i] = r
     }
@@ -279,6 +305,7 @@ fun DrawScope.adjustHud(h: AdjustHud, s: Scale, ink: AdjustInk, now: Long) {
 }
 
 private const val EXIT = "exit"
+private const val NUMBER = "number"
 
 @Composable
 fun AdjustLayer(h: AdjustHud, s: Scale, covers: Covers?, now: () -> Long) {

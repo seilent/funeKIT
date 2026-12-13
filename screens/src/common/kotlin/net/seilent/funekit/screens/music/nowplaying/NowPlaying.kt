@@ -172,8 +172,10 @@ class NowPlayingModel {
     internal val keySeeking: Boolean get() = keySeekPos >= 0
     private var inputAt = 0L
     internal var knobAt = -1L
-    private var idle = false
-    private var idleAt = -1L
+    internal var idle = false
+        private set
+    internal var idleAt = -1L
+        private set
     private var idleFrom = 1f
     private var idleTo = 1f
     private var touchDown = false

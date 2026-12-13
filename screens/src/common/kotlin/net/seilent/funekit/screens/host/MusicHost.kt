@@ -3073,9 +3073,20 @@ class MusicHost<S : Any> internal constructor(
                     }
                 },
             )
-            Box(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(env.a, tap, OVER, name = { ADJUST }))
+            Box(Modifier.pxSize(s.widthPx, s.heightPx).tapTarget(env.a, tap, OVER, name = { ADJUST }, part = { o -> src.hud.part(o.x, o.y, s) }))
         }
     }
+
+    internal fun adjustShown(over: Overlay?): AdjustHud? {
+        if (over == null) return null
+        val h = if (range?.first === over) rangeHud else fieldRun?.takeIf { it.over === over }?.sheet?.hud
+        return h?.takeIf { it.shown && !it.hiding }
+    }
+
+    internal fun adjustRects(h: AdjustHud): List<Pair<String, Rect>> =
+        h.rects(env.box).map { (part, r) -> part to Rect(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat()) }
+
+    internal fun adjustHit(h: AdjustHud, o: Offset): String? = h.part(o.x, o.y, env.box)
 
     @Composable
     private fun NpBackdropFeed() {

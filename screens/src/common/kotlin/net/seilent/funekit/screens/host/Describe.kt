@@ -6,14 +6,17 @@ import net.seilent.funekit.api.Down
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.pivotId
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.eachLine
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
+import net.seilent.funekit.px
 import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.PageId
@@ -21,8 +24,10 @@ import net.seilent.funekit.screens.music.PageModel
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
+import net.seilent.funekit.screens.music.nowplaying.NpPart
 import net.seilent.funekit.screens.music.nowplaying.NpSpot
 import net.seilent.funekit.screens.music.nowplaying.at
+import net.seilent.funekit.screens.music.nowplaying.holding
 import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.pivots
 import net.seilent.funekit.screens.settings.ArtBrowseId
@@ -51,6 +56,10 @@ const val LYRICS_NONE = "none"
 const val ART_NONE = "none"
 const val ART_TILE = "tile"
 const val ART_COVER = "cover"
+const val IDLE_AWAKE = "awake"
+const val IDLE_DIMMING = "dimming"
+const val IDLE_IDLE = "idle"
+const val IDLE_WAKING = "waking"
 const val OVERLAY_NONE = "none"
 const val LIBRARY_NONE = "none"
 const val LIBRARY_DOWN = "down"
@@ -81,8 +90,12 @@ class MusicRead(
     val npLyrics: String,
     val npArt: String,
     val npReady: Int,
+    val npIdle: String,
+    val npIdleAt: Long?,
+    val npStatus: Rect?,
     val volume: List<Part>,
     val volumeRest: Boolean,
+    val adjust: List<Part>,
     val overlay: String,
     val searchOpen: Boolean,
     val player: String,
@@ -190,8 +203,12 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         npLyrics = npLyricsWord(np),
         npArt = npArtWord(np),
         npReady = npReady.count(),
+        npIdle = npIdleWord(np, t),
+        npIdleAt = np.idleAt.takeIf { it >= 0 },
+        npStatus = if (page == MusicPage.NowPlaying && !npCovered) npStatusRect() else null,
         volume = if (vol) volSpots(t) else emptyList(),
         volumeRest = vol && hud.visible(t) && !hud.moving(t),
+        adjust = adjustSpots(over),
         overlay = over?.kind?.name?.lowercase() ?: OVERLAY_NONE,
         searchOpen = hubOf(top)?.search?.open == true || browseOf(top)?.query?.open == true,
         player = when {
@@ -233,6 +250,13 @@ private fun npArtWord(np: NowPlayingModel): String = when {
     np.shown.track == null -> ART_NONE
     np.shownArt == null -> ART_TILE
     else -> ART_COVER
+}
+
+private fun npIdleWord(np: NowPlayingModel, now: Long): String = when {
+    np.idle && np.idleDone(now) -> IDLE_IDLE
+    np.idle -> IDLE_DIMMING
+    np.idleDone(now) -> IDLE_AWAKE
+    else -> IDLE_WAKING
 }
 
 private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {
@@ -283,6 +307,19 @@ private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
     return out
 }
 
+private fun <S : Any> MusicHost<S>.npStatusRect(): Rect? {
+    val ink = npStatus ?: return null
+    val h = npHalves.holding(NpPart.Status)
+    val l = ink.line
+    val x = (h.x + npX).toFloat()
+    val y = (h.y - h.dy).toFloat()
+    val top = minOf(l.top, l.baseline - Metrics.ascent(l.textPx))
+    val bottom = maxOf(l.top + l.size, l.baseline + Metrics.descent(l.textPx))
+    val clip = Rect(x, h.y.toFloat(), x + h.g.s.widthPx, (h.y + h.clip).toFloat())
+    val r = clip.intersect(Rect(x + px(ink.box.left, ink.scale.stdPpu) + l.gap, y + top, x + l.right, y + bottom))
+    return r.takeIf { !it.isEmpty }
+}
+
 private fun <S : Any> MusicHost<S>.volSpots(now: Long): List<Part> {
     if (!hud.visible(now) || hud.closing(now)) return emptyList()
     val a = volArea
@@ -291,6 +328,15 @@ private fun <S : Any> MusicHost<S>.volSpots(now: Long): List<Part> {
     for ((part, r) in volRects(now)) {
         val e = area.intersect(r)
         if (!e.isEmpty && volHit(e.center, now) == part) out += Part("$VOLUME/${volumePart(part)}", e)
+    }
+    return out
+}
+
+private fun <S : Any> MusicHost<S>.adjustSpots(over: Overlay?): List<Part> {
+    val h = adjustShown(over) ?: return emptyList()
+    val out = ArrayList<Part>()
+    for ((part, r) in adjustRects(h)) {
+        if (!r.isEmpty && adjustHit(h, r.center) == part) out += Part("$ADJUST/$part", r)
     }
     return out
 }
