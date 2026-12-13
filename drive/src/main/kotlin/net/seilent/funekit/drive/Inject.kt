@@ -53,6 +53,10 @@ private const val NOT_REST = "not-rest"
 private const val HELD = "held"
 private const val NOT_HELD = "not-held"
 private const val EXPIRED = "expired"
+private const val NO_FINGER = "no-finger"
+private const val NOT_AIMED = "not-aimed"
+private const val STILL_DOWN = "still-down"
+private const val FREE_MS = 2000L
 
 private val KEYS = mapOf(
     "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
@@ -194,7 +198,7 @@ object Inject {
     private fun request(line: String): String {
         val verb = line.substringBefore(' ')
         val rest = line.substringAfter(' ', "").trim()
-        held?.let { if (verb == "do" || verb == "show") return json { name("err").value("$HELD ${it.seq}") } }
+        held?.let { if (verb == "do" || verb == "show" || verb == "free") return json { name("err").value("$HELD ${it.seq}") } }
         return when (verb) {
             "probe" -> probe()
             "call" -> {
@@ -205,6 +209,7 @@ object Inject {
             "key" -> key(rest)
             "show" -> show(rest)
             "lift" -> lift()
+            "free" -> free()
             else -> json { name("err").value("$UNKNOWN $verb") }
         }
     }
@@ -485,6 +490,42 @@ object Inject {
         }
         if (expired) return "$head\"err\":\"$EXPIRED\",\"events\":$ev,\"resolved\":$resolved}"
         return "$head\"events\":$ev,\"resolved\":$resolved}"
+    }
+
+    private fun free(): String {
+        val before = drive("state", null)
+        val st = parse(before)
+        val tail = ",\"before\":$before}"
+        (st["err"] as? String)?.let { return json { name("err").value(it) }.dropLast(1) + tail }
+        if (st["finger"] != true) return json { name("err").value(NO_FINGER) }.dropLast(1) + tail
+        val at = (st["live"] as? Map<*, *>)?.get("at") as? List<*>
+        val x = (at?.getOrNull(0) as? Number)?.toFloat()
+        val y = (at?.getOrNull(1) as? Number)?.toFloat()
+        if (x == null || y == null) return json { name("err").value(NOT_AIMED) }.dropLast(1) + tail
+        val sent = ArrayList<Sent>()
+        val fault = try {
+            synchronized(lock) {
+                if (closed) throw IllegalStateException("closed")
+                val t = SystemClock.uptimeMillis()
+                send(motion(t, t, MotionEvent.ACTION_CANCEL, x, y), 0)
+                sent += Sent(t, CANCEL, x, y)
+            }
+            null
+        } catch (e: Exception) {
+            text(e)
+        }
+        if (fault != null) return json { name("err").value("inject $fault") }.dropLast(1) + tail
+        val ev = "\"events\":${events(sent)}"
+        val after = try {
+            drive("wait", "finger=false $FREE_MS")
+        } catch (e: Exception) {
+            return json { name("err").value("wait ${text(e)}") }.dropLast(1) + ",$ev" + tail
+        }
+        val w = parse(after)
+        (w["err"] as? String)?.let { return json { name("err").value(it) }.dropLast(1) + ",$ev" + tail }
+        val body = "$ev,\"before\":$before,\"after\":$after}"
+        if (w["end"] == MET) return "{$body"
+        return json { name("err").value(STILL_DOWN) }.dropLast(1) + ",$body"
     }
 
     private fun sendKey(downAt: Long, t: Long, action: Int, code: Int) {

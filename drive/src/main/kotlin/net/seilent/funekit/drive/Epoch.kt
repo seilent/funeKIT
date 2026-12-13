@@ -76,4 +76,22 @@ internal fun state(c: Call, b: Bound): String = json {
         name("last").value(idle.last)
         uptime("returned", idle.returned)
     }
+    val a = b.host.arbiter
+    name("finger")
+    a?.finger?.let { value(it) } ?: nullValue()
+    name("live")
+    val r = Watch.lastLive
+    val on = a?.rootOnScreen
+    if (r == null || on == null) {
+        nullValue()
+    } else {
+        beginObject()
+        name("seq").value(r.seq)
+        name("at")
+        beginArray()
+        value((r.at.x + on.x).toDouble())
+        value((r.at.y + on.y).toDouble())
+        endArray()
+        endObject()
+    }
 }

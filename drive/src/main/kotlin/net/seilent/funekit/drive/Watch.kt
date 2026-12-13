@@ -38,6 +38,7 @@ internal object Watch : TouchWatch {
     private var armed: Aimed? = null
     private val aims = LinkedHashMap<Int, Aimed>()
     private val live = LinkedHashMap<Long, Aimed>()
+    internal val lastLive: Aimed? get() = live.values.lastOrNull()
     private val owned = LinkedHashMap<Pair<Long, Long>, Took>()
 
     private class Took(val r: Aimed?, val t: Long) {

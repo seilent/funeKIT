@@ -115,6 +115,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "volumeRest" -> eq((l.music?.volumeRest == true).toString())
         k == "volumeLinesRest" -> eq((l.music?.volumeLines?.rest == true).toString())
         k == "volumeSeek" -> eq((l.music?.volumeSeek == true).toString())
+        k == "finger" -> eq(h.arbiter?.finger?.toString())
         k == "library" -> eq(l.music?.library)
         k == SHOWN -> l.frame.let { f -> (f != null && shown(f, l.nodes, v)) to null }
         k == "returned>" -> h.idle?.returned?.takeIf { it != Long.MIN_VALUE }.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
