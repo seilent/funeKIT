@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.music.nowplaying
 
 import kotlinx.coroutines.flow.StateFlow
+import net.seilent.funekit.api.LyricSearch
 
 interface PhoneLyrics {
     val mode: StateFlow<Boolean>
@@ -14,4 +15,6 @@ interface PhoneLyrics {
     fun offsetMs(t: PhoneTrack): Int = 0
 
     fun offset(t: PhoneTrack): OffsetEdit? = null
+
+    fun search(t: PhoneTrack): LyricSearch? = null
 }

@@ -24,18 +24,18 @@ interface OffsetEdit {
     fun end()
 }
 
-class OffsetSheet(val edit: OffsetEdit) : FieldSheet {
+class OffsetSheet(val edit: OffsetEdit, private val search: (() -> Unit)? = null) : FieldSheet {
     override val hud = AdjustHud()
 
     override val title: String get() = TITLE
 
-    override val items: List<String> get() = listOf(ITEM)
+    override val items: List<String> get() = if (search == null) listOf(ITEM) else listOf(ITEM, SEARCH_LYRICS)
 
     fun value(): String = text(edit.shownMs)
 
-    override fun values(): List<String> = listOf(value())
+    override fun values(): List<String> = if (search == null) listOf(value()) else listOf(value(), "")
 
-    override fun mixed(): List<Boolean> = listOf(false)
+    override fun mixed(): List<Boolean> = if (search == null) listOf(false) else listOf(false, false)
 
     override fun field(): Int = if (edit.editing) 0 else -1
 
@@ -49,6 +49,10 @@ class OffsetSheet(val edit: OffsetEdit) : FieldSheet {
     }
 
     override fun press(i: Int): FieldPress {
+        if (i == 1) {
+            search?.invoke()
+            return FieldPress.None
+        }
         if (i == 0 && !edit.editing) edit.begin()
         return if (edit.editing) FieldPress.Field else FieldPress.None
     }

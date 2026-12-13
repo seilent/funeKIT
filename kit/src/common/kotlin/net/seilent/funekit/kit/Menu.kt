@@ -272,9 +272,9 @@ class Menu {
 
     internal val glowing: Boolean get() = !unglow
 
-    fun freeAt(first: Int) {
+    fun viewAt(first: Int, free: Boolean) {
         this.first = first
-        free = true
+        this.free = free
         bump()
     }
 

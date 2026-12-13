@@ -87,6 +87,10 @@ import net.seilent.funekit.api.Expired
 import net.seilent.funekit.api.FailFast
 import net.seilent.funekit.api.Kind as ApiKind
 import net.seilent.funekit.api.LibraryView
+import net.seilent.funekit.api.LyricFind
+import net.seilent.funekit.api.LyricHit
+import net.seilent.funekit.api.LyricPicked
+import net.seilent.funekit.api.LyricRound
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.NoSpace
@@ -203,6 +207,20 @@ import net.seilent.funekit.screens.music.nowplaying.NpAct
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
 import net.seilent.funekit.screens.music.nowplaying.speedFace
 import net.seilent.funekit.screens.music.nowplaying.LyricsForm
+import net.seilent.funekit.screens.music.nowplaying.NOTHING_FOUND
+import net.seilent.funekit.screens.music.nowplaying.NOT_CONNECTED
+import net.seilent.funekit.screens.music.nowplaying.NO_NETWORK
+import net.seilent.funekit.screens.music.nowplaying.PICK_ARTIST
+import net.seilent.funekit.screens.music.nowplaying.PICK_RESULTS
+import net.seilent.funekit.screens.music.nowplaying.PICK_TITLE
+import net.seilent.funekit.screens.music.nowplaying.PickStage
+import net.seilent.funekit.screens.music.nowplaying.PickStep
+import net.seilent.funekit.screens.music.nowplaying.RESULTS_MAX
+import net.seilent.funekit.screens.music.nowplaying.SEARCH_ITEMS
+import net.seilent.funekit.screens.music.nowplaying.SEARCH_LYRICS
+import net.seilent.funekit.screens.music.nowplaying.SEARCH_TYPED
+import net.seilent.funekit.screens.music.nowplaying.hitLine
+import net.seilent.funekit.screens.music.nowplaying.hitTime
 import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
 import net.seilent.funekit.screens.music.nowplaying.NoSynced
 import net.seilent.funekit.screens.music.nowplaying.NpFeed
@@ -298,6 +316,7 @@ import net.seilent.funekit.screens.settings.ArtPickId
 import net.seilent.funekit.screens.settings.ArtPickLayer
 import net.seilent.funekit.screens.settings.ArtPickModel
 import net.seilent.funekit.screens.settings.FieldPress
+import net.seilent.funekit.screens.settings.LOADING
 import net.seilent.funekit.screens.settings.FieldSheet
 import net.seilent.funekit.screens.settings.HeaderLook
 import net.seilent.funekit.screens.settings.RESCAN_HEADER
@@ -1067,6 +1086,7 @@ class MusicHost<S : Any> internal constructor(
         menuHost.act = act
         menuHost.hold = hold
         menuHost.scrim = scrim
+        menuHost.status = null
         val o = Overlay(if (form == MenuForm.Sheet) OverKind.Sheet else OverKind.Dlg)
         menuOvers.retainAll { it === stack.overlay }
         menuOvers += o
@@ -1126,7 +1146,7 @@ class MusicHost<S : Any> internal constructor(
         if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
         if (sheet.wrapLead) menu.wrapLead()
         frameMenu(menu, env.box)
-        if (free) menu.freeAt(first)
+        if (free) menu.viewAt(first, true)
         menuHost.act = pick
         return true
     }
@@ -2105,8 +2125,7 @@ class MusicHost<S : Any> internal constructor(
         val r = fieldRun
         if (r != null && r.over === o) {
             fieldRun = null
-            r.sheet.dismiss()
-            offsetSync(r)
+            runEnd(r)
         }
         edit?.takeIf { it.first === o }?.let { (_, m) ->
             m.endEdit()
@@ -2356,8 +2375,7 @@ class MusicHost<S : Any> internal constructor(
                 }
                 if (r.entry) return@collect
                 fieldRun = null
-                r.sheet.dismiss()
-                offsetSync(r)
+                runEnd(r)
             }
         }
         LaunchedEffect(stack) {
@@ -2890,6 +2908,10 @@ class MusicHost<S : Any> internal constructor(
                 stack.backed()
                 choiceBack(f)
             }
+            Kit.host.Back(f.pick.at != PickStep.None) {
+                stack.backed()
+                pickBack(f)
+            }
         }
         val bl = LocalBleed.current
         val ins = remember(bl) { Insets(bl.left, bl.top, bl.right, bl.bottom) }
@@ -2915,6 +2937,7 @@ class MusicHost<S : Any> internal constructor(
             onHold = menuHost.hold,
             onScrim = menuHost.scrim,
             bleed = ins,
+            onStatus = menuHost.status,
         )
     }
 
@@ -3256,7 +3279,11 @@ class MusicHost<S : Any> internal constructor(
         fieldEnd()
         val p = phone?.track
         val edit = (if (np.variant && p != null) app.phoneLyrics?.offset(p) else app.offset(track)) ?: return
-        fieldOpen(FieldRun(OffsetSheet(edit), null, { offsetOpen() == track }, track = track) { offsetGone(track) })
+        val search = if (np.variant && p != null) app.phoneLyrics?.search(p) else src?.lyrics?.search(track)
+        val row: (() -> Unit)? = if (search == null) null else ({ fieldRun?.let(::pickSearch) })
+        val r = FieldRun(OffsetSheet(edit, row), null, { offsetOpen() == track }, track = track) { offsetGone(track) }
+        r.pick.search = search
+        fieldOpen(r)
     }
 
     internal fun openFields(sheet: FieldSheet): Boolean {
@@ -3293,13 +3320,22 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun fieldCells(r: FieldRun, m: Menu = menuHost.menu) {
-        m.cells(r.sheet.values(), r.sheet.mixed(), r.sheet.field())
+        val p = r.pick
+        when (p.at) {
+            PickStep.None -> m.cells(r.sheet.values(), r.sheet.mixed(), r.sheet.field())
+            PickStep.Search -> {
+                m.splitRows(SEARCH_TYPED)
+                m.mixedValues(SEARCH_TYPED)
+                m.cells(listOf(p.title, p.artist, ""), SEARCH_ITEMS.map { false }, -1)
+            }
+            PickStep.Results -> m.cells(p.hits.map(::hitTime), p.hits.map { true }, -1)
+        }
     }
 
     private fun fieldSync(r: FieldRun) {
         r.live = r.sheet.field() >= 0
         if (!r.live) r.want = false
-        if (r.choice == null && !r.entry) fieldCells(r)
+        if (r.choice == null && !r.entry && r.pick.at == PickStep.None) fieldCells(r)
         offsetSync(r)
     }
 
@@ -3317,28 +3353,38 @@ class MusicHost<S : Any> internal constructor(
 
     private fun fieldMenu(r: FieldRun, at: Int) {
         val sheet = r.sheet
+        val search = r.pick.at == PickStep.Search
+        val items = if (search) SEARCH_ITEMS else sheet.items
         r.over = checkNotNull(
             openMenu(
-                MenuForm.Sheet, sheet.title, sheet.items, readOnly = false, mixedRow = -1, lead = 0, confirm = false,
+                MenuForm.Sheet, if (search) SEARCH_LYRICS else sheet.title, items, readOnly = false, mixedRow = -1, lead = 0, confirm = false,
                 act = { i -> fieldPick(r, i) },
+                keys = if (search) SEARCH_ITEMS else emptyList(),
                 setup = { m ->
                     fieldCells(r, m)
                     r.live = sheet.field() >= 0
-                    if (at >= 0) m.focus.set(at, sheet.items.size, now(), false)
+                    if (at >= 0) m.focus.set(at, items.size, now(), false)
                     offsetSync(r)
                 },
                 hold = { i -> fieldHold(r, i) },
-                scrim = { sheet.scrim().also { fieldSync(r) } },
+                scrim = { r.pick.at == PickStep.None && sheet.scrim().also { fieldSync(r) } },
             ),
         ) { "a field sheet opens on a free slot" }.also { it.back = { fieldEdge(r) } }
     }
 
     private fun fieldPick(r: FieldRun, i: Int): Boolean {
-        menuHost.menu.focus.set(i, r.sheet.items.size, now(), false)
-        if (r.live) {
-            r.sheet.pickLive(i)
-        } else {
-            when (val p = r.sheet.press(i)) {
+        if (r.pick.at == PickStep.Results && r.pick.storing) return false
+        val n = when (r.pick.at) {
+            PickStep.None -> r.sheet.items.size
+            PickStep.Search -> SEARCH_ITEMS.size
+            PickStep.Results -> r.pick.hits.size
+        }
+        menuHost.menu.focus.set(i, n, now(), false)
+        when {
+            r.pick.at == PickStep.Search -> searchPress(r, i)
+            r.pick.at == PickStep.Results -> pickStore(r, i)
+            r.live -> r.sheet.pickLive(i)
+            else -> when (val p = r.sheet.press(i)) {
                 FieldPress.Field -> r.want = true
                 is FieldPress.Choice -> fieldChoice(r, p.sheet, i)
                 FieldPress.None -> Unit
@@ -3408,6 +3454,10 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun fieldEdge(r: FieldRun): Boolean = when {
+        r.pick.at != PickStep.None -> {
+            pickBack(r)
+            true
+        }
         r.sheet.hud.shown -> true
         r.choice != null -> {
             choiceBack(r)
@@ -3438,7 +3488,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun fieldHold(r: FieldRun, i: Int): Boolean {
-        if (!r.sheet.typed(i)) return false
+        if (r.pick.at != PickStep.None || !r.sheet.typed(i)) return false
         fieldEntry(r, i)
         stack.cut()
         return fieldHeld(r, r.sheet.hold(i))
@@ -3487,9 +3537,186 @@ class MusicHost<S : Any> internal constructor(
         val r = fieldRun ?: return
         fieldRun = null
         val over = r.over
+        runEnd(r)
+        if (over != null && stack.overlay === over) stack.close()
+    }
+
+    private fun runEnd(r: FieldRun) {
         r.sheet.dismiss()
         offsetSync(r)
-        if (over != null && stack.overlay === over) stack.close()
+        r.pick.drop()
+    }
+
+    private fun pickSearch(r: FieldRun) {
+        val p = r.pick
+        p.title = byteCut(p.search?.title ?: np.shown.title, NAME_MAX)
+        p.artist = byteCut(p.search?.artist ?: np.shown.artist, NAME_MAX)
+        p.at = PickStep.Search
+        searchMenu(r, 0)
+    }
+
+    private fun searchMenu(r: FieldRun, at: Int) {
+        stack.swapMenu(r.over) { t ->
+            val menu = menuHost.menu
+            menu.open(MenuForm.Sheet, SEARCH_LYRICS, SEARCH_ITEMS, t, keys = SEARCH_ITEMS)
+            frameMenu(menu, env.box)
+            fieldCells(r, menu)
+            menu.focus.set(at, SEARCH_ITEMS.size, t, false)
+            menuHost.status = null
+        }
+    }
+
+    private fun searchPress(r: FieldRun, i: Int) {
+        val p = r.pick
+        val ask = when (i) {
+            0 -> TypedAsk(PICK_TITLE, p.title, true, "", "", 0, 1, NAME_MAX, { null }, { p.title = it }, reopen = true)
+            1 -> TypedAsk(PICK_ARTIST, p.artist, true, "", "", 0, 0, NAME_MAX, { null }, { p.artist = it }, reopen = true)
+            else -> {
+                if (p.title.isNotEmpty()) pickResults(r)
+                return
+            }
+        }
+        fieldEntry(r, i)
+        if (typed(ask) == null) fieldEnd()
+    }
+
+    private fun pickResults(r: FieldRun) {
+        val p = r.pick
+        p.drop()
+        p.at = PickStep.Results
+        p.hits = emptyList()
+        p.line = LOADING
+        p.focus = null
+        val gen = p.gen
+        stack.swapMenu(r.over) { t ->
+            if (p.gen != gen) return@swapMenu
+            resultsMenu(r, t)
+            pickRound(r)
+        }
+    }
+
+    private fun resultsMenu(r: FieldRun, t: Long) {
+        val p = r.pick
+        val menu = menuHost.menu
+        menu.open(MenuForm.Sheet, PICK_RESULTS, p.hits.map(::hitLine), t, keys = p.hits.indices.map { "$it" })
+        frameMenu(menu, env.box)
+        fieldCells(r, menu)
+        if (p.hits.isEmpty()) menu.status(p.line)
+        menu.focus.set(maxOf(0, p.hits.indexOfFirst { it.key == p.focus }), p.hits.size, t, false)
+        menuHost.status = if (p.hits.isEmpty() && p.line == NO_NETWORK) ({ pickRetry(r) }) else null
+    }
+
+    private fun pickShow(r: FieldRun) {
+        val o = r.over ?: return
+        if (stack.overlay !== o || o.closing) return
+        val menu = menuHost.menu
+        val first = menu.first
+        val free = menu.freeView
+        env.a.cancel()
+        resultsMenu(r, now())
+        menu.viewAt(first, free)
+    }
+
+    private fun pickRound(r: FieldRun) {
+        val p = r.pick
+        val s = p.search ?: return
+        val gen = p.gen
+        p.round = scope.launch(FailFast) {
+            val word = try {
+                s.search(p.title, p.artist).collect { f -> if (p.gen == gen) pickFind(r, f) }
+                null
+            } catch (e: Disconnected) {
+                app.log("lyric search: ${e.message}")
+                NOT_CONNECTED
+            } catch (e: Busy) {
+                app.log("lyric search: ${e.message}")
+                CARD_GONE
+            }
+            if (word != null && p.gen == gen) pickSet(r, p.hits, word)
+        }
+    }
+
+    private fun pickFind(r: FieldRun, f: LyricFind) {
+        val line = when (f.round) {
+            LyricRound.Loading -> LOADING
+            LyricRound.Done -> NOTHING_FOUND
+            LyricRound.Offline -> NO_NETWORK
+        }
+        pickSet(r, f.hits.filter { it.key !in r.pick.left }.take(RESULTS_MAX), line)
+    }
+
+    private fun pickSet(r: FieldRun, hits: List<LyricHit>, line: String) {
+        val p = r.pick
+        val same = hits.map { it.key } == p.hits.map { it.key } && (hits.isNotEmpty() || line == p.line)
+        val row = menuHost.menu.focus.row
+        val key = p.hits.getOrNull(row)?.key
+        p.focus = when {
+            key == null -> p.focus
+            hits.any { it.key == key } -> key
+            else -> hits.getOrNull(minOf(row, hits.lastIndex))?.key
+        }
+        p.hits = hits
+        p.line = line
+        if (!same) pickShow(r)
+    }
+
+    private fun pickStore(r: FieldRun, i: Int) {
+        val p = r.pick
+        val s = p.search ?: return
+        val hit = p.hits.getOrNull(i) ?: return
+        if (p.storing) return
+        p.focus = hit.key
+        p.cut()
+        if (p.line == LOADING) p.line = NOTHING_FOUND
+        p.storing = true
+        val gen = p.gen
+        p.store = scope.launch(FailFast) {
+            val d = act("lyric pick", READ) { s.store(hit) }
+            if (p.gen != gen) return@launch
+            p.storing = false
+            when (d) {
+                LyricPicked.Done -> fieldEnd()
+                LyricPicked.Empty -> {
+                    p.left += hit.key
+                    pickSet(r, p.hits.filter { it.key != hit.key }, p.line)
+                }
+                LyricPicked.Offline -> toast.show(now(), NO_NETWORK, np.shown.title)
+                is LyricPicked.Toast -> toast.show(now(), d.line, np.shown.title)
+                null -> Unit
+            }
+        }
+    }
+
+    private fun pickRetry(r: FieldRun) {
+        val p = r.pick
+        if (fieldRun !== r || p.at != PickStep.Results) return
+        p.drop()
+        p.line = LOADING
+        pickShow(r)
+        pickRound(r)
+    }
+
+    private fun pickBack(r: FieldRun) {
+        val p = r.pick
+        when (p.at) {
+            PickStep.Results -> {
+                p.drop()
+                p.at = PickStep.Search
+                searchMenu(r, SEARCH_ITEMS.lastIndex)
+            }
+            PickStep.Search -> stack.swapMenu(r.over) { t ->
+                p.at = PickStep.None
+                p.title = ""
+                p.artist = ""
+                val menu = menuHost.menu
+                menu.open(MenuForm.Sheet, r.sheet.title, r.sheet.items, t)
+                frameMenu(menu, env.box)
+                fieldCells(r, menu)
+                menu.focus.set(r.sheet.items.indexOf(SEARCH_LYRICS), r.sheet.items.size, t, false)
+                menuHost.status = null
+            }
+            PickStep.None -> Unit
+        }
     }
 
     @Composable
@@ -4216,6 +4443,7 @@ private class FieldRun(val sheet: FieldSheet, val owner: Any?, val reopens: () -
     var act: (Int) -> Boolean = { false }
     var hold: ((Int) -> Boolean)? = null
     var scrim: () -> Boolean = { false }
+    val pick = PickStage()
 }
 
 private class EqSheet(val closed: () -> Unit, val card: Boolean) {

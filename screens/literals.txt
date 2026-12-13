@@ -39,6 +39,7 @@ net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt COLS 2 fos player/ui/h
 net/seilent/funekit/screens/music/nowplaying/OffsetSheet.kt MAX_MS 60000 fos player/ui/lyroff.h:7 the offset's plus dims at +60000 ms and its minus at -60000 ms (kLyrOffsetMax, App::adjust_cols app.cpp:21696)
 net/seilent/funekit/screens/music/nowplaying/OffsetSheet.kt ENTRY_MAX 6 fos player/ui/app.cpp:8793 a typed lyrics offset holds 1 to 6 UTF-8 bytes (funeOS ui/app.cpp open_lyrics_keyboard)
 net/seilent/funekit/screens/music/nowplaying/OffsetSheet.kt DIGITS 5 fos player/ui/lyroff.cpp:10 a typed offset takes at most five digits after its minus (funeOS ui/lyroff.cpp lyr_offset_parse)
+net/seilent/funekit/screens/music/nowplaying/LyricPick.kt RESULTS_MAX 20 FB FB-lyrics-results the results list at most 20 hits, as the hand search lists
 net/seilent/funekit/screens/host/TypedEntry.kt NAME_MAX 64 fos player/ui/keyboard.h:23 a typed name takes the keyboard's default max of 64 UTF-8 bytes (funeOS ui/keyboard.h KbRequest, ui/app.cpp open_eq_rename :10690-10696, open_list_rename :10699-10716)
 net/seilent/funekit/screens/host/TypedEntry.kt ENTRY_MAX 8 fos player/ui/app.cpp:10785 a typed eq value holds 1 to 8 UTF-8 bytes (funeOS ui/app.cpp open_eq_value)
 net/seilent/funekit/screens/music/nowplaying/CoverBlur.kt RED 16 fos player/lib/art.cpp:834 the red byte of a packed pixel (RowOut::row, Grid::put :868)
