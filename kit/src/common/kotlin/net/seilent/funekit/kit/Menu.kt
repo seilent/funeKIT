@@ -449,6 +449,7 @@ class MenuRow(
     val sub: Word?,
     val values: List<Word>,
     val clipX: Int,
+    val valueX64: Int,
     val h: Int,
     val base: Int,
     val valueBase: Int,
@@ -566,6 +567,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         var cut = 0
         var vcut = 0
         var vcut2 = 0
+        var valueX64 = Int.MIN_VALUE
         val t64 = if (value != null && split) x64 + title64(item) else Int.MIN_VALUE
         if (t64 > pen64(clipX.toFloat())) {
             fun beside(w64: Int) = titleSplit(v, ::plain64, end64 - pen64((penCeil(w64) + gutter).toFloat()))
@@ -574,8 +576,9 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
             var at64 = xOf(two)
             val fits = t64 <= pen64((penFloor(at64) - gutter).toFloat())
             val tl = if (!fits && !line) titleSplit(item, ::item64) else emptyList()
+            var w64 = t64
             if (tl.size > 1) {
-                val w64 = x64 + max(title64(tl[0]), title64(tl[1]))
+                w64 = x64 + max(title64(tl[0]), title64(tl[1]))
                 two = beside(w64)
                 at64 = xOf(two)
                 cut = tl[0].length
@@ -598,9 +601,19 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
                 }
                 if (vcut2 > 0) clipX = penFloor(end64 - best) - gutter
             }
-            if (two.size > 1 && (fits || tl.size > 1) && vcut2 == 0) {
+            if (two.size > 1 && vcut2 == 0) {
                 vcut = two[0].length
                 clipX = penFloor(at64) - gutter
+            }
+            val from64 = pen64((penCeil(w64) + gutter).toFloat())
+            val start64 = when {
+                vcut2 > 0 -> Int.MAX_VALUE
+                vcut > 0 -> at64
+                else -> end64 - line64(v)
+            }
+            if (start64 < from64 && from64 < end64) {
+                valueX64 = from64
+                clipX = penCeil(w64)
             }
         }
         val swatch = i - menu.lead in menu.swatches.indices
@@ -647,6 +660,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
             if (parts && i < menu.lead && subText.isNotEmpty()) text(subText, Roles.listCount) else null,
             values,
             clipX,
+            valueX64,
             h,
             base,
             ((if (vcut > 0 && cut > 0) h else pitch) - values.size * box) / PAIR + Metrics.ascent(valuePx),
@@ -695,7 +709,13 @@ fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long
                     else -> menu.focus.rowAlpha(i, now, Tok.settingsValueFocused, Tok.settingsValueDim)
                 }
                 r.values.forEachIndexed { l, vw ->
-                    word(vw, penPx(end64 - pen64(vw.width)), (r.valueBase + l * box).toFloat(), if (i == menu.edit) accent else Ink.white, va)
+                    val vy = (r.valueBase + l * box).toFloat()
+                    val vc = if (i == menu.edit) accent else Ink.white
+                    if (r.valueX64 > Int.MIN_VALUE && pen64(vw.width) > end64 - r.valueX64) {
+                        clipRect(0f, -slot.top.toFloat(), w - ink.edge, size.height) { word(vw, penPx(r.valueX64), vy, vc, va) }
+                    } else {
+                        word(vw, penPx(end64 - pen64(vw.width)), vy, vc, va)
+                    }
                 }
             }
             val si = i - menu.lead
