@@ -234,8 +234,10 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
                 source.artWalk {
                     got = quietly { withContext(Dispatchers.IO) { listOf(largeArt(g.artSide, { pic = it }) { source.viewed { it.art(ref, g.artSide) } }) } }
                     if (got == null) {
-                        np.art = null
-                        np.artKey = null
+                        if (ref != np.artRef || np.art == null || np.artPhone) {
+                            np.art = null
+                            np.artKey = null
+                        }
                         np.artFor = track
                     }
                     got == null

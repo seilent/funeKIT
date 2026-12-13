@@ -248,8 +248,13 @@ class NowPlayingModel {
         queueRead = r
     }
 
-    fun sync(n: NpShown, now: Long) {
+    private fun show(n: NpShown) {
+        if (n.art != null && n.art == artRef && art != null && !artPhone && !variant) artFor = n.track
         shown = n
+    }
+
+    fun sync(n: NpShown, now: Long) {
+        show(n)
         val tg = slide.target
         if (tg != null && n.track == tg && slide.shownAt < 0) slide.shownAt = now
         else if (tg != null && n.track != tg && n.track != slide.start) slide = NpSlide()
@@ -260,7 +265,7 @@ class NowPlayingModel {
     fun changed(n: NpShown, now: Long) {
         val tg = slide.target
         if (tg != null && n.track == tg) {
-            shown = n
+            show(n)
             if (slide.shownAt < 0) slide.shownAt = now
             bump()
             return
@@ -279,7 +284,7 @@ class NowPlayingModel {
             slide.next = null
             slide.prev = null
         }
-        if (n != shown) shown = n
+        if (n != shown) show(n)
         bump()
     }
 
