@@ -6,6 +6,9 @@ class LyricChain(
     private val sources: LyricSources,
     private val lrclib: (Lrclib.Query) -> Lrclib.Found?,
     private val netease: ((Lrclib.Query) -> Lrclib.Found?)? = null,
+    private val plugins: Map<String, (Lrclib.Query) -> Lrclib.Found?> = emptyMap(),
+    private val syllable: Set<String> = emptySet(),
+    private val level: ((Lrclib.Found) -> Int)? = null,
     private val skip: (String) -> Boolean = { false },
 ) {
     sealed interface Outcome {
@@ -17,12 +20,20 @@ class LyricChain(
 
     data class Chain(val found: Lrclib.Found?, val outcome: Map<String, Outcome>)
 
+    private val upgrade: Set<String> = sources.ordered.filter { it in syllable && it in plugins && it != LyricSources.LRCLIB && it != LyricSources.NETEASE }.toSet()
+
+    private val rank: ((Lrclib.Found) -> Int)? = level.takeIf { upgrade.isNotEmpty() }
+
+    init {
+        require(upgrade.isEmpty() || level != null)
+    }
+
     fun get(q: Lrclib.Query): Chain {
         val outcome = LinkedHashMap<String, Outcome>()
-        var synced: Lrclib.Found? = null
-        var plain: Lrclib.Found? = null
+        var best: Lrclib.Found? = null
+        var held = -1
         for (id in sources.ordered) {
-            if (synced != null) {
+            if (best?.synced == true && (held >= TOP || id !in upgrade)) {
                 outcome[id] = Outcome.NotAsked
                 continue
             }
@@ -30,12 +41,16 @@ class LyricChain(
                 outcome[id] = Outcome.Skipped
                 continue
             }
-            val fetch = if (id == LyricSources.LRCLIB) lrclib else netease
+            val fetch = when (id) {
+                LyricSources.LRCLIB -> lrclib
+                LyricSources.NETEASE -> netease
+                else -> plugins[id]
+            }
             if (fetch == null) {
                 outcome[id] = Outcome.Skipped
                 continue
             }
-            val found = try {
+            val got = try {
                 fetch(q)
             } catch (e: LyricsFileException) {
                 throw e
@@ -44,8 +59,22 @@ class LyricChain(
                 continue
             }
             outcome[id] = Outcome.Answered
-            if (found?.synced == true) synced = found else if (found != null && plain == null) plain = found
+            val own = id == LyricSources.LRCLIB || id == LyricSources.NETEASE
+            val found = (if (own) got else got?.copy(source = id)) ?: continue
+            if (!found.synced) {
+                if (best == null) best = found
+                continue
+            }
+            val r = rank?.invoke(found) ?: 0
+            if (best?.synced != true || r > held) {
+                best = found
+                held = r
+            }
         }
-        return Chain(synced ?: plain, outcome)
+        return Chain(best, outcome)
+    }
+
+    private companion object {
+        const val TOP = 2
     }
 }

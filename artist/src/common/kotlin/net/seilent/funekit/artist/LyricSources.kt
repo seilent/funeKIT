@@ -4,6 +4,7 @@ data class LyricSources(
     val lrclib: Boolean = true,
     val netease: Boolean = false,
     val order: List<String> = ORDER,
+    val plugins: Map<String, Boolean> = emptyMap(),
 ) {
     val ordered: List<String>
         get() = order.filter { on(it) }
@@ -11,7 +12,7 @@ data class LyricSources(
     fun on(id: String): Boolean = when (id) {
         LRCLIB -> lrclib
         NETEASE -> netease
-        else -> false
+        else -> plugins[id] == true
     }
 
     fun moved(id: String, by: Int): LyricSources {
@@ -26,9 +27,9 @@ data class LyricSources(
         const val NETEASE = "netease"
         val ORDER = listOf(LRCLIB, NETEASE)
 
-        fun order(s: String?): List<String> {
-            val known = (s ?: "").split(',').map { it.trim() }.filter { it in ORDER }.distinct()
-            return known + ORDER.filter { it !in known }
+        fun order(s: String?, base: List<String> = ORDER): List<String> {
+            val known = (s ?: "").split(',').map { it.trim() }.filter { it in base }.distinct()
+            return known + base.filter { it !in known }
         }
     }
 }
