@@ -84,6 +84,7 @@ class MusicRead(
     val toast: List<String>,
     val toastTrack: Boolean,
     val volumeLines: PlateLines?,
+    val volumeSeek: Boolean,
 )
 
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
@@ -194,6 +195,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         toast = if (shown && !toast.isTrack) toastWords(listOf(toast.artist, toast.title)) else emptyList(),
         toastTrack = shown && toast.isTrack,
         volumeLines = if (vol) volLines(t) else null,
+        volumeSeek = vol && hud.pendingSeek() != null && volSeekDue(),
     )
 }
 

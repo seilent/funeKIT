@@ -1516,9 +1516,14 @@ class MusicHost<S : Any> internal constructor(
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.touched(now())
     }
 
+    internal fun volSeekDue(): Boolean {
+        val s = src ?: return false
+        return hud.seekMoved() && s.player.state.value.track == hud.seekTrack()
+    }
+
     private fun volSeek() {
         val s = src ?: return
-        if (!hud.seekMoved() || s.player.state.value.track != hud.seekTrack()) return
+        if (!volSeekDue()) return
         val ms = hud.seekTo
         seekTo(ms, s)
     }
