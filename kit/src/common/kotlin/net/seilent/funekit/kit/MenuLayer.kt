@@ -49,6 +49,7 @@ private const val PX_CENTRE = 0.5f
 
 const val SHEET_SCRIM = "sheet/scrim"
 const val SHEET_PANEL = "sheet/panel"
+const val SHEET_STATUS = "sheet/status"
 const val SHEET_TITLE = "sheet/title"
 
 fun sheetItemId(menu: Menu, i: Int): String = "sheet/item/" + when {
@@ -119,8 +120,9 @@ fun MenuOverlay(
     onHold: ((Int) -> Boolean)? = null,
     onScrim: () -> Boolean = { false },
     bleed: Insets = NO_BLEED,
+    onStatus: (() -> Unit)? = null,
 ) {
-    MenuOverlay(menu, overlay, s, a, now, onPick, onClose, layer, modifier, accent, accentOff, band, onHold, onScrim, bleed, seen = { _, _ -> })
+    MenuOverlay(menu, overlay, s, a, now, onPick, onClose, layer, modifier, accent, accentOff, band, onHold, onScrim, bleed, onStatus, seen = { _, _ -> })
 }
 
 @Composable
@@ -140,6 +142,7 @@ internal fun MenuOverlay(
     onHold: ((Int) -> Boolean)?,
     onScrim: () -> Boolean,
     bleed: Insets,
+    onStatus: (() -> Unit)?,
     seen: (State<Long>, DrawScope.() -> Unit) -> Unit,
 ) {
     val m = rememberTextMeasurer()
@@ -194,6 +197,10 @@ internal fun MenuOverlay(
             Box(Modifier.pxAt(Edges(0, menu.bottomPx - plan.panelH, s.widthPx, menu.bottomPx)).tapTarget(a, none, layer, name = { SHEET_PANEL }))
         } else {
             plan.titleRect?.let { Box(Modifier.pxAt(it).tapTarget(a, none, layer, name = { SHEET_TITLE })) }
+        }
+        if (ink.status != null) {
+            val retry = onStatus?.let { f -> Tap({ gate.down(overlay, now()) }, {}, { if (gate.passes(overlay, false)) f() }) } ?: none
+            Box(Modifier.pxAt(Edges(0, plan.top, s.widthPx, plan.top + plan.pitch)).tapTarget(a, retry, layer, name = { SHEET_STATUS }))
         }
         if (!menu.readOnly) for (slot in plan.rows) {
             val i = slot.i

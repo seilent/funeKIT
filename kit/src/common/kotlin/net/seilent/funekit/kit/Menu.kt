@@ -79,6 +79,8 @@ class Menu {
         private set
     var swatches: List<Color> = emptyList()
         private set
+    var status = ""
+        private set
     var pressed = -1
         private set
     var version by mutableIntStateOf(0)
@@ -168,6 +170,7 @@ class Menu {
         subs = emptyList()
         wrapLead = false
         swatches = emptyList()
+        status = ""
         pin = 0
         maxFirst = 0
         heldH = 0
@@ -231,6 +234,11 @@ class Menu {
 
     fun swatches(colors: List<Color>) {
         swatches = colors
+        change()
+    }
+
+    fun status(line: String) {
+        status = line
         change()
     }
 
@@ -405,6 +413,7 @@ class Menu {
         }
         val order = (0 until vis).map { if (it < pin) it else first + it - pin }
         var rowsH = order.sumOf { h[it] }
+        if (n == 0 && ink.status != null) rowsH = pitch
         if (form == MenuForm.Sheet && varied && maxFirst > (if (flow || readOnly) 0 else pin)) {
             if (heldH == 0) heldH = rowsH
             rowsH = max(rowsH, heldH)
@@ -465,6 +474,8 @@ class MenuInk(
     val parts: Boolean,
     val countPx: Int,
     val rows: List<MenuRow>,
+    val status: Word?,
+    val statusBase: Int,
 )
 
 fun MenuInk.swatch(r: MenuRow): Edges {
@@ -512,6 +523,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     val itemPx = rolePx(itemRole, s, s.ppu)
     val valuePx = rolePx(Roles.settingsValue, s, s.ppu)
     val countPx = rolePx(Roles.listCount, s, s.ppu)
+    val statusPx = rolePx(Roles.quickplayHint, s, s.ppu)
     val title = m.word(menu.title, titleRole, style(titleRole, s.stdPpu), fonts, density, covers, s.board.fontHanMinPx)
     val titleH = if (menu.title.isEmpty()) 0 else Metrics.ascent(titlePx) + Metrics.descent(titlePx)
     val parts = menu.wraps.isNotEmpty() || menu.subs.isNotEmpty() || menu.wrapLead
@@ -648,6 +660,8 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     return MenuInk(
         s.ppu, pitch, edge, title, titleH, Metrics.ascent(titlePx), Metrics.descent(titlePx),
         px(Tok.pivotBaseline, s.ppu), px(Tok.contentTop, s.ppu), w - edge, pin, parts, countPx, rows,
+        if (menu.status.isEmpty() || menu.items.isNotEmpty()) null else text(menu.status, Roles.quickplayHint),
+        (pitch - Metrics.ascent(statusPx) - Metrics.descent(statusPx)) / PAIR + Metrics.ascent(statusPx),
     )
 }
 
@@ -719,6 +733,11 @@ fun DrawScope.menu(menu: Menu, ink: MenuInk, plan: MenuPlan, s: Scale, now: Long
                     }
                 }
             }
+        }
+    }
+    ink.status?.let {
+        clipRect(0f, plan.top.toFloat(), w - ink.edge, (plan.top + plan.pitch).toFloat()) {
+            word(it, x, (plan.top + ink.statusBase).toFloat(), Ink.white, Roles.quickplayHint.alpha)
         }
     }
     menu.thumbBar(ink, plan, s)?.let { thumb(it, menu.fade.at(now)) }
