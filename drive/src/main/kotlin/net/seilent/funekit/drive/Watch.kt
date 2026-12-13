@@ -1,5 +1,6 @@
 package net.seilent.funekit.drive
 
+import android.os.SystemClock
 import android.util.JsonWriter
 import android.view.Choreographer
 import androidx.compose.ui.geometry.Offset
@@ -74,14 +75,15 @@ internal object Watch : TouchWatch {
     override fun seen(phase: TouchPhase, hit: Hit?, at: Offset, downAt: Long, uptime: Long) {
         val list = if (hit == null) Drive.bound?.host?.arbiter?.listName(at) else null
         val s = hitWord(hit, list)
-        Trace.add(phase.name.lowercase(), s, uptime)
+        val t = if (phase == TouchPhase.Cancel) SystemClock.uptimeMillis() else uptime
+        Trace.add(phase.name.lowercase(), s, t)
         when (phase) {
             TouchPhase.Down -> down(at, downAt)?.let { r ->
                 r.down = if (s == r.expect || hit == null) s else "$MISSED ${hitId(hit)}"
                 live[downAt] = r
                 while (live.size > KEEP) live.remove(live.keys.first())
             }
-            TouchPhase.Up, TouchPhase.Cancel -> live.remove(downAt)?.let { end(it, phase, uptime) }
+            TouchPhase.Up, TouchPhase.Cancel -> live.remove(downAt)?.let { end(it, phase, t) }
         }
     }
 
