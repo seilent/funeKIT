@@ -96,6 +96,7 @@ class Api(
     private val backoffMs: Long = 2000,
     private val maxRetryAfterMs: Long = 60_000,
     private val jitter: () -> Double = { 0.0 },
+    private val unread: Boolean = false,
 ) {
     constructor(
         http: Http,
@@ -106,7 +107,8 @@ class Api(
         backoffMs: Long = 2000,
         maxRetryAfterMs: Long = 60_000,
         jitter: () -> Double = { 0.0 },
-    ) : this(http, userAgent, PlainGate(limiter) { ms, _ -> sleep(ms) }, tries, backoffMs, maxRetryAfterMs, jitter)
+        unread: Boolean = false,
+    ) : this(http, userAgent, PlainGate(limiter) { ms, _ -> sleep(ms) }, tries, backoffMs, maxRetryAfterMs, jitter, unread)
 
     fun get(url: String, run: HttpRun?): Response? = send(url, run) { http.get(it, mapOf("User-Agent" to userAgent), run) }
 
@@ -141,6 +143,7 @@ class Api(
                     limiter.backoff(((after ?: (backoffMs shl attempt)) * (1.0 + jitter())).toLong())
                 }
                 r.code == 401 || r.code == 403 -> throw HttpDenied(r.code, u)
+                unread && r.code in 400..499 -> throw HttpUnread(r.code, u)
                 r.code in 100..499 -> return null
                 else -> throw IOException("http ${r.code}: $u")
             }
