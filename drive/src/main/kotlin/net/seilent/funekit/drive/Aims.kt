@@ -14,6 +14,8 @@ import kotlin.math.abs
 
 internal const val AFTER = "after="
 internal const val AT = "at="
+private const val HOLD = "hold="
+private const val END = "end="
 internal const val NOT_SHOWN = "not-shown"
 internal const val SYSTEM_GESTURE = "system-gesture"
 internal const val IME = "ime"
@@ -24,6 +26,7 @@ private const val NO_FREE = "no-free"
 private const val NOT_DISPLAY_0 = "not-display-0"
 private const val EXCLUDED = "excluded"
 private const val NO_FOCUS = "no-focus"
+private const val OWN_HOLD = "own-hold"
 private const val TAP = "tap"
 private const val LONG = "long"
 private const val PRESS = "press"
@@ -45,6 +48,7 @@ private const val SWIPE_MS = 400L
 private const val SWIPE_TIMES = 3f
 private const val FLING_MS = 100L
 private const val HOLD_MS = 100L
+private const val HOLD_MAX_MS = 10_000L
 private const val SHOW_SPAN = 0.4f
 private const val MS_PER_S = 1000f
 private const val STEP_U = 8f
@@ -67,11 +71,15 @@ internal object Aims {
         val form = t.getOrNull(1) ?: throw Refusal("$UNKNOWN form")
         var after: Int? = null
         var at: Long? = null
+        var hold: Long? = null
+        var end: String? = null
         val args = ArrayList<String>()
         for (w in t.drop(2)) {
             when {
                 w.startsWith(AFTER) -> after = w.removePrefix(AFTER).toIntOrNull() ?: throw Refusal("$UNKNOWN $w")
                 w.startsWith(AT) -> at = w.removePrefix(AT).toLongOrNull() ?: throw Refusal("$UNKNOWN $w")
+                w.startsWith(HOLD) -> hold = w.removePrefix(HOLD).toLongOrNull()?.also { if (it !in 1..HOLD_MAX_MS) throw Refusal(BAD_BOUND) } ?: throw Refusal("$UNKNOWN $w")
+                w.startsWith(END) -> end = w.removePrefix(END).takeIf { it == UP || it == CANCEL } ?: throw Refusal("$UNKNOWN $w")
                 else -> args += w
             }
         }
@@ -80,6 +88,8 @@ internal object Aims {
         val edge = where.startsWith(EDGE)
         val free = where == FREE || where.startsWith("$FREE:")
         if (form == SHOW && (edge || free)) throw Refusal("$UNKNOWN $form")
+        if (hold != null && (form != SWIPE && form != PRESS || edge)) throw Refusal("$UNKNOWN $HOLD")
+        if (end != null && hold == null) throw Refusal("$UNKNOWN $END")
         if (away(b)) throw Refusal(AWAY)
         val root = b.window.root ?: throw Refusal(NOT_SHOWN)
         if (!root.hasWindowFocus()) throw Refusal(NO_FOCUS)
@@ -98,6 +108,7 @@ internal object Aims {
         val a = arbiterOf(b)
         val off = a?.rootOnScreen ?: Offset.Zero
         val wins = ownCounts(b)
+        if (hold != null && wins) throw Refusal(OWN_HOLD)
         val hosted = b.host.ownTop() || b.host.hostOverlay()
         kitOver(b)?.let { throw Refusal("$NOT_HIT $where $COVERED $it") }
         val plan = when {
@@ -115,7 +126,7 @@ internal object Aims {
                 val dir = args.getOrNull(0) ?: inward(where)
                 val u = args.getOrNull(1)?.let { it.toFloatOrNull() ?: throw Refusal("$UNKNOWN $it") } ?: (Tok.gesture_swipe * SWIPE_TIMES)
                 val ms = args.getOrNull(2)?.let { it.toLongOrNull()?.takeIf { v -> v > 0 } ?: throw Refusal("$UNKNOWN $it") } ?: SWIPE_MS
-                drag(plan.p, inside(f, plan.p, vec(dir, px(u, ppu()).toFloat())), ms, 0L)
+                drag(plan.p, inside(f, plan.p, vec(dir, px(u, ppu()).toFloat())), ms, if (hold != null) SAMPLE_MS else 0L)
             }
             FLING -> {
                 val dir = args.getOrNull(0) ?: inward(where)
@@ -133,6 +144,7 @@ internal object Aims {
             name("display").value(display)
             name("at")
             at?.let { value(it) } ?: nullValue()
+            hold?.let { name("hold").value(it) }
             name("points")
             beginArray()
             for (p in pts) {
@@ -147,7 +159,7 @@ internal object Aims {
             name("expect")
             beginObject()
             name("down").value(plan.expect)
-            name("end").value(if (edge) CANCEL else UP)
+            name("end").value(end ?: if (edge) CANCEL else UP)
             endObject()
             name("rest").value(rest)
             epoch(c)

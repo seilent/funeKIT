@@ -50,6 +50,9 @@ private const val MET = "met"
 private const val SHOWN = "shown"
 private const val MAX = "max"
 private const val NOT_REST = "not-rest"
+private const val HELD = "held"
+private const val NOT_HELD = "not-held"
+private const val EXPIRED = "expired"
 
 private val KEYS = mapOf(
     "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
@@ -70,12 +73,20 @@ private class Open(val downAt: Long, var x: Float, var y: Float, val display: In
 
 private class Sent(val t: Long, val a: String, val x: Float, val y: Float)
 
+private class Held(val seq: Int, val x: Float, val y: Float, val until: Long) {
+    val fired = ArrayList<Sent>()
+    var expired = false
+    var fault: String? = null
+}
+
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi", "SoonBlockedPrivateApi", "BlockedPrivateApi")
 object Inject {
     private val lock = Any()
     private val missing = ArrayList<String>()
     private val token = Binder()
     private var open: Open? = null
+    private var held: Held? = null
+    private var dead: Thread? = null
     private var closed = false
     private var provider: Any? = null
     private var callMethod: Method? = null
@@ -183,6 +194,7 @@ object Inject {
     private fun request(line: String): String {
         val verb = line.substringBefore(' ')
         val rest = line.substringAfter(' ', "").trim()
+        held?.let { if (verb == "do" || verb == "show") return json { name("err").value("$HELD ${it.seq}") } }
         return when (verb) {
             "probe" -> probe()
             "call" -> {
@@ -192,6 +204,7 @@ object Inject {
             "do" -> gesture(rest)
             "key" -> key(rest)
             "show" -> show(rest)
+            "lift" -> lift()
             else -> json { name("err").value("$UNKNOWN $verb") }
         }
     }
@@ -316,9 +329,9 @@ object Inject {
 
     private fun points(raw: Any?): List<List<Any?>> = (raw as? List<*>).orEmpty().map { (it as? List<*>).orEmpty() }
 
-    private fun stroke(points: List<List<Any?>>, display: Int, at: Long?, sent: MutableList<Sent>) {
+    private fun stroke(points: List<List<Any?>>, display: Int, at: Long?, sent: MutableList<Sent>, keep: Boolean): Sent? {
         val t0 = maxOf(SystemClock.uptimeMillis(), at ?: 0L)
-        for (p in points) {
+        for ((i, p) in points.withIndex()) {
             val a = p.getOrNull(1) as? String ?: throw IllegalStateException("point action")
             val action = when (a) {
                 DOWN -> MotionEvent.ACTION_DOWN
@@ -330,6 +343,10 @@ object Inject {
             val x = (p.getOrNull(2) as? Number)?.toFloat() ?: throw IllegalStateException("point x")
             val y = (p.getOrNull(3) as? Number)?.toFloat() ?: throw IllegalStateException("point y")
             until(t)
+            if (keep && i == points.lastIndex) {
+                if (action != MotionEvent.ACTION_UP) throw IllegalStateException("point $a")
+                return Sent(t, a, x, y)
+            }
             synchronized(lock) {
                 if (closed) throw IllegalStateException("closed")
                 send(motion(t0, t, action, x, y), display)
@@ -344,11 +361,12 @@ object Inject {
             }
             sent += Sent(t, a, x, y)
         }
+        return null
     }
 
-    private fun cancelOpen(sent: MutableList<Sent>?) {
+    private fun cancelOpen(sent: MutableList<Sent>?): String? {
         synchronized(lock) {
-            val o = open ?: return
+            val o = open ?: return null
             open = null
             val t = SystemClock.uptimeMillis()
             try {
@@ -356,8 +374,10 @@ object Inject {
                 sent?.add(Sent(t, CANCEL, o.x, o.y))
             } catch (e: Exception) {
                 System.err.println(text(e))
+                return text(e)
             }
         }
+        return null
     }
 
     private fun gesture(words: String): String {
@@ -369,32 +389,102 @@ object Inject {
         if (aim["err"] != null || seq == null) return "{\"aim\":$aimRaw}"
         val display = (aim["display"] as? Number)?.toInt() ?: 0
         val rest = (aim["rest"] as? Number)?.toLong() ?: 0L
+        val hold = (aim["hold"] as? Number)?.toLong()
         val sent = ArrayList<Sent>()
+        var kept: Held? = null
         val fault = try {
-            stroke(points(aim["points"]), display, at, sent)
+            val up = stroke(points(aim["points"]), display, at, sent, hold != null)
+            if (hold != null) kept = keep(seq, up ?: throw IllegalStateException("point action"), hold)
             null
         } catch (e: Exception) {
             text(e)
         } finally {
-            cancelOpen(sent)
+            if (kept == null) cancelOpen(sent)
         }
-        val events = sent.joinToString(",", "[", "]") { s ->
-            json {
-                name("t").value(s.t)
-                name("a").value(s.a)
-                name("x").value(s.x.toDouble())
-                name("y").value(s.y.toDouble())
-            }
-        }
-        val head = "{\"aim\":$aimRaw,\"events\":$events,"
+        val head = "{\"aim\":$aimRaw,\"events\":${events(sent)},"
         if (fault != null) return head + json { name("err").value("inject $fault") }.substring(1)
+        val gap = sent.firstOrNull { it.a == DOWN }?.let { it.t - rest }
+        kept?.let { return "$head\"gap\":${gap ?: "null"},\"held\":{\"seq\":${it.seq},\"until\":${it.until}}}" }
         val resolved = try {
             drive("resolved", "$seq $RESOLVE_MS")
         } catch (e: Exception) {
             return head + json { name("err").value("resolve ${text(e)}") }.substring(1)
         }
-        val gap = sent.firstOrNull { it.a == DOWN }?.let { it.t - rest }
         return "$head\"gap\":${gap ?: "null"},\"resolved\":$resolved}"
+    }
+
+    private fun events(sent: List<Sent>): String = sent.joinToString(",", "[", "]") { s ->
+        json {
+            name("t").value(s.t)
+            name("a").value(s.a)
+            name("x").value(s.x.toDouble())
+            name("y").value(s.y.toDouble())
+        }
+    }
+
+    private fun keep(seq: Int, up: Sent, hold: Long): Held {
+        val h = Held(seq, up.x, up.y, up.t + hold)
+        synchronized(lock) {
+            if (closed) throw IllegalStateException("closed")
+            held = h
+            dead = Thread { expire(h) }.also {
+                it.isDaemon = true
+                it.start()
+            }
+        }
+        return h
+    }
+
+    private fun expire(h: Held) {
+        try {
+            until(h.until)
+        } catch (e: InterruptedException) {
+            return
+        }
+        synchronized(lock) {
+            if (held !== h || closed) return
+            h.fault = cancelOpen(h.fired)
+            h.expired = true
+        }
+    }
+
+    private fun lift(): String {
+        val h = held ?: return json { name("err").value(NOT_HELD) }
+        val sent = ArrayList<Sent>()
+        var expired = false
+        val fault = synchronized(lock) {
+            if (closed) throw IllegalStateException("closed")
+            dead?.interrupt()
+            dead = null
+            held = null
+            expired = h.expired
+            if (expired) {
+                null
+            } else {
+                try {
+                    val o = open ?: throw IllegalStateException("closed")
+                    val t = SystemClock.uptimeMillis()
+                    send(motion(o.downAt, t, MotionEvent.ACTION_UP, h.x, h.y), o.display)
+                    open = null
+                    sent += Sent(t, UP, h.x, h.y)
+                    null
+                } catch (e: Exception) {
+                    text(e)
+                }
+            }
+        }
+        if (fault != null) cancelOpen(sent)
+        val head = "{\"seq\":${h.seq},"
+        if (fault != null) return "$head\"events\":${events(sent)}," + json { name("err").value("inject $fault") }.substring(1)
+        val ev = events(if (expired) h.fired else sent)
+        h.fault?.let { return "$head\"events\":$ev," + json { name("err").value("$EXPIRED inject $it") }.substring(1) }
+        val resolved = try {
+            drive("resolved", "${h.seq} $RESOLVE_MS")
+        } catch (e: Exception) {
+            return "$head\"events\":$ev," + json { name("err").value("resolve ${text(e)}") }.substring(1)
+        }
+        if (expired) return "$head\"err\":\"$EXPIRED\",\"events\":$ev,\"resolved\":$resolved}"
+        return "$head\"events\":$ev,\"resolved\":$resolved}"
     }
 
     private fun sendKey(downAt: Long, t: Long, action: Int, code: Int) {
@@ -510,6 +600,7 @@ object Inject {
         synchronized(lock) {
             if (closed) return
             closed = true
+            dead?.interrupt()
         }
         cancelOpen(null)
         if (provider == null) return
