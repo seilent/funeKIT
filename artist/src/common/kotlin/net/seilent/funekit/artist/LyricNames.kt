@@ -12,10 +12,12 @@ object LyricNames {
     const val SPACE = "\\t-\\r \\u0085\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000"
     const val S = "[$SPACE]"
     private const val END = "(?![\\p{L}\\p{M}\\p{N}\\p{Pc}])"
+    private const val START = "(?<![${Names.LATIN}])"
+    private const val NAME_MAX = 512
     private val tails = listOf(
-        Regex("(?i)$S*[-(（﴾/]*$S*covered$S+by$END.*$"),
+        Regex("(?i)$S*(?:[-(（﴾/]+$S*)?${START}covered$S+by$END.*$"),
         Regex("(?i)$S*[(（]$S*cover$S*[)）]"),
-        Regex("(?i)$S*[(（]?$S*(?:feat\\.?|ft\\.)$S*[^)）]*[)）]?$S*$"),
+        Regex("(?i)$S*(?:[(（\\[【［]$S*)?$START(?:feat(?:uring)?(?![${Names.LATIN}])|ft\\.)[^)）]*(?:[)）]$S*)?$"),
     )
     private val separator = Regex("$S+/$S+|／|$S+-$S+")
     private val bareCover = Regex("(?i)(cover|カバー|歌ってみた)($S.*)?")
@@ -27,9 +29,9 @@ object LyricNames {
     private val hash = Regex("[#＃]($HASHCHAR+)")
     private val bar = Regex("[｜|│]")
     private val fullCovered = Regex("(?i)$S+(?:full|フル)(?=$S*covered$S+by)")
-    private val version = Regex("(?i)$S*[(（\\[【]?$S*(?<![${Names.LATIN}])(?:full|フル|short|ショート|tv)$S*(?:ver(?:sion)?\\.?|size|サイズ|バージョン)$S*[)）\\]】]?")
+    private val version = Regex("(?i)$S*(?:[(（\\[【]$S*)?(?<![${Names.LATIN}])(?:full|フル|short|ショート|tv)$S*(?:ver(?:sion)?\\.?|size|サイズ|バージョン)$S*[)）\\]】]?")
     private val mvTail = Regex("(?i)$S+(?:mv|m/v|music$S+video)$S*$")
-    private val coverBracket = Regex("(?i)[(（\\[【〖][^)）\\]】〗]*(?:カバー|cover|歌ってみた)[^)）\\]】〗]*[)）\\]】〗](?:$S+by$S.*$)?")
+    private val coverBracket = Regex("(?i)[(（\\[【〖](?=[^)）\\]】〗]*(?:カバー|cover|歌ってみた))[^)）\\]】〗]*[)）\\]】〗](?:$S+by$S.*$)?")
     private val brackets = Regex("[(（\\[【《〈<〖][^)）\\]】》〉>〗]*[)）\\]】》〉>〗]")
     private val kanaWord = Regex("(?:(?<![\\u30A0-\\u30FF])カバー|を歌ってみた|歌ってみた)$AFTER")
     private val coverWord = Regex("(?i)(?<![${Names.LATIN}])cover$AFTER")
@@ -39,6 +41,7 @@ object LyricNames {
     data class Clean(val title: String, val artist: String?, val tags: List<String>)
 
     fun split(title: String, artist: String): Pair<String, String>? {
+        if (title.length > NAME_MAX) return null
         val parts = separator.split(tails(title))
         if (parts.size < 2) return null
         val left = parts[0].trim(::edge)
@@ -50,6 +53,7 @@ object LyricNames {
     }
 
     fun clean(title: String, artist: String): Clean {
+        if (title.length > NAME_MAX) return Clean(title.trim(), null, emptyList())
         var t = math(title)
         var found = emptyList<String>()
         hashRun.find(t)?.let { m ->
@@ -79,6 +83,7 @@ object LyricNames {
     fun fold(s: String): String = s.lowercase().replace("'", "").replace(mark, " ").replace(space, " ").trim()
 
     fun tails(s: String): String {
+        if (s.length > NAME_MAX) return s.trim().trim(::edge)
         var t = s
         for (r in tails) t = r.replace(t, " ").trim().trim(::edge).ifEmpty { t }
         return t.trim(::edge)
