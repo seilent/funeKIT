@@ -18,11 +18,11 @@ object Lrc {
     private const val DOT = '.'.code
     private const val BAD = 0xFFFD
     private const val PARSE_CAP = 96 shl 10
-    private const val SYL_MAX = 256
+    internal const val SYL_MAX = 256
     private const val SYL_COST = 16
     private const val LINE_COST = 128
     private const val ROLE_COST = 96
-    private val ROLE_TAGS = listOf("[ro:]" to RoleKind.Translit, "[tr:]" to RoleKind.Translation, "[bg:]" to RoleKind.Background)
+    internal val ROLE_TAGS = listOf("[ro:]" to RoleKind.Translit, "[tr:]" to RoleKind.Translation, "[bg:]" to RoleKind.Background)
 
     enum class Have { None, Synced, Plain }
 
