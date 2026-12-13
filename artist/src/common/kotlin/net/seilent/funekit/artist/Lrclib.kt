@@ -35,7 +35,7 @@ class Lrclib(
             val miss = "${q.key}.miss"
             store.read(miss)?.let { m ->
                 val lines = m.lines()
-                if (lines.getOrNull(1) == CLEANED && clock() - (lines[0].trim().toLongOrNull() ?: 0) in 0 until MISS_MS) {
+                if (lines.getOrNull(1) == LOOKUP && clock() - (lines[0].trim().toLongOrNull() ?: 0) in 0 until MISS_MS) {
                     return store.read(txt)?.let { Found(it, false) }
                 }
             }
@@ -49,7 +49,7 @@ class Lrclib(
             when {
                 found == null -> {
                     store.delete(txt)
-                    store.save(miss, "${clock()}\n$CLEANED")
+                    store.save(miss, "${clock()}\n$LOOKUP")
                 }
                 found.synced -> {
                     store.save("${q.key}.lrc", found.text)
@@ -58,7 +58,7 @@ class Lrclib(
                 }
                 else -> {
                     store.save(txt, found.text)
-                    store.save(miss, "${clock()}\n$CLEANED")
+                    store.save(miss, "${clock()}\n$LOOKUP")
                 }
             }
             return found
@@ -113,11 +113,11 @@ class Lrclib(
     companion object {
         const val BASE = "https://lrclib.net/api/get"
         const val MISS_MS = 7L * 24 * 3600 * 1000
+        const val LOOKUP = "cleaned=4"
         private const val SEARCH = "https://lrclib.net/api/search"
         private const val INTERVAL_MS = 1000L
         private const val JITTER = 0.3
         private const val TRIES = 6
-        private const val CLEANED = "cleaned=4"
         private const val CLEAN_QUERIES = 3
 
         private fun hash(s: String) = Host.sys.digest(Digest.SHA256, s.encodeToByteArray()).take(12).joinToString("") { it.hex2() }
