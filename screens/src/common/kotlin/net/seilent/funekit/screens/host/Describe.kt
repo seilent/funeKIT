@@ -99,6 +99,9 @@ class MusicRead(
     val npIdle: String,
     val npIdleAt: Long?,
     val npStatus: Rect?,
+    val npArtistY: Int?,
+    val npAlbumY: Int?,
+    val npFromY: Int?,
     val saverGround: String?,
     val volume: List<Part>,
     val volumeRest: Boolean,
@@ -201,6 +204,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val shown = toast.visible(t)
     val over = if (stackSet) stack.overlay else null
     val vol = over?.kind == OverKind.Volume
+    val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown()) npHalves.holding(NpPart.Top) else null
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -213,6 +217,9 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         npIdle = npIdleWord(np, t),
         npIdleAt = np.idleAt.takeIf { it >= 0 },
         npStatus = if (page == MusicPage.NowPlaying && !npCovered) npStatusRect() else null,
+        npArtistY = half?.let { it.y - it.dy + it.g.artistY },
+        npAlbumY = half?.let { it.y - it.dy + it.g.albumY },
+        npFromY = half?.takeIf { np.variant }?.let { it.y - it.dy + it.g.fromY },
         saverGround = saverGroundWord(),
         volume = if (vol) volSpots(t) else emptyList(),
         volumeRest = vol && hud.visible(t) && !hud.moving(t),
