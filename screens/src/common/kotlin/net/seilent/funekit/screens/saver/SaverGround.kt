@@ -36,6 +36,10 @@ private val CONTENT_MS = Tok.motion_npWakeContent.toLong()
 
 private enum class GLeg { None, Content, Landing }
 
+internal enum class GroundShown { Bg, Cover, Photo, Blur }
+
+private fun shownOf(p: NpPicture): GroundShown = if (p.whole) GroundShown.Cover else GroundShown.Photo
+
 private class SaverSource {
     private var pic: NpPicture? = null
     private var w = 0
@@ -291,6 +295,26 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     fun pairF(now: Long): Int {
         if (!paired || laidAt < 0) return 0
         return if (FADE > 0) ((now - laidAt) * NP_OPAQUE / FADE).coerceIn(0L, NP_OPAQUE.toLong()).toInt() else NP_OPAQUE
+    }
+
+    fun shown(e: SaverScenes, now: Long): GroundShown {
+        val l = laid
+        return when {
+            laidGround == null || groundA(e, now) < NP_OPAQUE -> GroundShown.Bg
+            l == null || (paired && pairF(now) >= NP_OPAQUE) -> GroundShown.Blur
+            else -> shownOf(l)
+        }
+    }
+
+    fun stagedShown(now: Long, t16: Long, blur: Boolean, photo: Boolean): GroundShown {
+        val a = NP_OPAQUE - t16Parts(now - t16).content
+        val l = laid
+        return when {
+            blur -> if (a < NP_OPAQUE) GroundShown.Photo else if (frame != null) GroundShown.Blur else GroundShown.Bg
+            laidGround == null || (!photo && a < NP_OPAQUE) -> GroundShown.Bg
+            l == null -> GroundShown.Blur
+            else -> shownOf(l)
+        }
     }
 
     fun moving(e: SaverScenes, now: Long): Boolean {

@@ -30,6 +30,7 @@ import net.seilent.funekit.screens.music.nowplaying.at
 import net.seilent.funekit.screens.music.nowplaying.holding
 import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.pivots
+import net.seilent.funekit.screens.saver.GroundShown
 import net.seilent.funekit.screens.settings.ArtBrowseId
 import net.seilent.funekit.screens.settings.ArtPickId
 import net.seilent.funekit.screens.settings.RescanId
@@ -56,6 +57,11 @@ const val LYRICS_NONE = "none"
 const val ART_NONE = "none"
 const val ART_TILE = "tile"
 const val ART_COVER = "cover"
+const val GROUND_BG = "bg"
+const val GROUND_COVER = "cover"
+const val GROUND_PHOTO = "photo"
+const val GROUND_BLUR = "blur"
+const val GROUND_MV = "mv"
 const val IDLE_AWAKE = "awake"
 const val IDLE_DIMMING = "dimming"
 const val IDLE_IDLE = "idle"
@@ -93,6 +99,7 @@ class MusicRead(
     val npIdle: String,
     val npIdleAt: Long?,
     val npStatus: Rect?,
+    val saverGround: String?,
     val volume: List<Part>,
     val volumeRest: Boolean,
     val adjust: List<Part>,
@@ -206,6 +213,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         npIdle = npIdleWord(np, t),
         npIdleAt = np.idleAt.takeIf { it >= 0 },
         npStatus = if (page == MusicPage.NowPlaying && !npCovered) npStatusRect() else null,
+        saverGround = saverGroundWord(),
         volume = if (vol) volSpots(t) else emptyList(),
         volumeRest = vol && hud.visible(t) && !hud.moving(t),
         adjust = adjustSpots(over),
@@ -257,6 +265,23 @@ private fun npIdleWord(np: NowPlayingModel, now: Long): String = when {
     np.idle -> IDLE_DIMMING
     np.idleDone(now) -> IDLE_AWAKE
     else -> IDLE_WAKING
+}
+
+private fun <S : Any> MusicHost<S>.saverGroundWord(): String? {
+    val r = saver
+    val e = r.scenes
+    val g = r.ground
+    if (!r.up || r.hiding || e == null || g == null) return null
+    if (e.mvOn || e.mvOnly) return GROUND_MV
+    val t16 = r.t16At
+    if (t16 < 0 && e.progress(r.tick) < 1f) return null
+    val shown = if (t16 >= 0) g.stagedShown(r.tick, t16, r.gate?.value?.blur == true && saverPhoto() != null, r.t16Photo) else g.shown(e, r.tick)
+    return when (shown) {
+        GroundShown.Bg -> GROUND_BG
+        GroundShown.Cover -> GROUND_COVER
+        GroundShown.Photo -> GROUND_PHOTO
+        GroundShown.Blur -> GROUND_BLUR
+    }
 }
 
 private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {

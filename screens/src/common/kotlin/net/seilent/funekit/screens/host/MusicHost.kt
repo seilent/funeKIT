@@ -4185,7 +4185,7 @@ class MusicHost<S : Any> internal constructor(
         np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt,
     )
 
-    private fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
+    internal fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
 
     private fun saverPageZoom(): Float {
         val e = saver.scenes
