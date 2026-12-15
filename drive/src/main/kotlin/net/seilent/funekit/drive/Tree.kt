@@ -271,6 +271,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("npHasTrack").value(m?.npHasTrack == true)
         name("npLyrics").value(m?.npLyrics)
         name("npArt").value(m?.npArt)
+        name("saverGround").value(m?.saverGround)
         name("npReady").value(m?.npReady)
         name("npIdle").value(m?.npIdle)
         name("npIdleAt").value(m?.npIdleAt)
@@ -278,6 +279,10 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("npStatus")
         val status = m?.npStatus
         if (status == null || on == null) nullValue() else rect(status.translate(on))
+        fun onY(y: Int?): Double? = if (y == null || on == null) null else (y + on.y).toDouble()
+        name("npArtistY").value(onY(m?.npArtistY))
+        name("npAlbumY").value(onY(m?.npAlbumY))
+        name("npFromY").value(onY(m?.npFromY))
         name("volumeRest").value(m?.volumeRest == true)
         name("volumeLines")
         val lines = m?.volumeLines
