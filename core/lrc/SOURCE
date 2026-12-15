@@ -1,4 +1,4 @@
-from funeOS v0.5.3.1
+from funeOS v0.6.0
 player/lib/lrc.cpp b25a9b433356d614603ad3babeb7a81f377814072d4da5c22106dbb380b022d9
-player/lib/lrc.h d713a19d924873c268cb692bbb7c8c6ca5f3e26a1f0fe00de9f4e8d12b62c8d7
-player/lib/util.cpp 08d3bc187cacb8627d708c81a2c14e5d32d2ce173578e435817df63745b1e529
+player/lib/lrc.h 5e9695ad5bd7377bb10d870034a9535d5126f78acc6f41a983748085f467bf51
+player/lib/util.cpp 50cd1aece73d6a61e86de0d9cdf9788519d0e7d8cea09d02809e2680cfa366f7
