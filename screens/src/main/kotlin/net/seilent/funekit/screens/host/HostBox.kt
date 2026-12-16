@@ -61,12 +61,20 @@ fun rememberFits(widthPx: Int, heightPx: Int, headerDrop: Int): Fits {
     }
 }
 
+private fun growOf(bleed: Bleed, kept: Bleed, np: Scale, w: Int) = Bleed(
+    if (np.left == 0) maxOf(0, bleed.left - kept.left) else 0,
+    maxOf(0, bleed.top - kept.top),
+    if (np.left + np.widthPx == w) maxOf(0, bleed.right - kept.right) else 0,
+    maxOf(0, bleed.bottom - kept.bottom),
+)
+
 @Composable
 fun HostBox(
     modifier: Modifier = Modifier,
     edges: () -> Bleed,
     scene: () -> Bleed = edges,
     headerDrop: Int = 0,
+    saver: () -> Bleed = scene,
     content: @Composable (fits: Fits, bleed: Bleed, split: NpSplit?) -> Unit,
 ) {
     val fold = (LocalActivity.current as? ComponentActivity)?.let { rememberPosture(it).value }
@@ -80,20 +88,17 @@ fun HostBox(
     BoxWithConstraints(Modifier.fillMaxSize().then(modifier).hostGround().then(inset)) {
         val bleed = edges()
         val kept = scene()
+        val saverKept = saver()
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val fits = rememberFits(w, h, headerDrop)
         val at = fold?.let { Fold(it.top - bleed.top, it.bottom - bleed.top) }
         val split = remember(w, h, at) { at?.let { NpSplit.of(fits.window, Nav.None, it, fits.page.scale.left) } }
         val np = fits.np.scale
-        val grow = Bleed(
-            if (np.left == 0) maxOf(0, bleed.left - kept.left) else 0,
-            maxOf(0, bleed.top - kept.top),
-            if (np.left + np.widthPx == w) maxOf(0, bleed.right - kept.right) else 0,
-            maxOf(0, bleed.bottom - kept.bottom),
-        )
+        val grow = growOf(bleed, kept, np, w)
+        val saverGrow = growOf(bleed, saverKept, np, w)
         FuneTheme(fits.boxPage.scale) {
-            CompositionLocalProvider(LocalFit provides fits.boxPage, LocalBleed provides fits.boxPage.bleed(bleed), LocalScene provides grow) {
+            CompositionLocalProvider(LocalFit provides fits.boxPage, LocalBleed provides fits.boxPage.bleed(bleed), LocalScene provides grow, LocalSaverScene provides saverGrow) {
                 content(fits, bleed, split)
             }
         }

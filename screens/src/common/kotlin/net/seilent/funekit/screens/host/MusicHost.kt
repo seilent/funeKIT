@@ -508,6 +508,7 @@ class MusicHost<S : Any> internal constructor(
     private var navGround by mutableStateOf(navGround0)
     private var split by mutableStateOf(split0)
     private var grow by mutableStateOf(Bleed())
+    private var saverGrow by mutableStateOf(Bleed())
     private var sceneTail by mutableStateOf(false)
     private var groundSeen by mutableStateOf(false to false)
     private val sceneNow = derivedStateOf { saverShown || sceneTail }
@@ -620,8 +621,10 @@ class MusicHost<S : Any> internal constructor(
         settingsRead: Map<SettingsId, List<SettingPivot>>,
         eqRead: Map<EqId, List<RowPivot<EqLine>>>,
         grow: Bleed,
+        saverGrow: Bleed,
     ) {
         this.grow = grow
+        this.saverGrow = saverGrow
         this.app = app
         lyricsStyle = app.lyricsStyle
         noSynced = app.noSynced
@@ -3093,7 +3096,7 @@ class MusicHost<S : Any> internal constructor(
     private fun NpBackdropFeed() {
         val shown = saverShown
         val cover = np.lyricsView && np.lyrics.shown(np.variant) || (saver.up && saver.scenes?.mvOn != true && !app.backdropWanted(np.shown.track))
-        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, grow) { id, same ->
+        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, if (saver.up) saverGrow else grow) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
@@ -4042,7 +4045,7 @@ class MusicHost<S : Any> internal constructor(
         val box = env.box
         val sp = split
         val s = env.np
-        val g = grow
+        val g = saverGrow
         val f = remember(b, g, box, sp, s) { mvFrame(b, g, box, sp, s) }
         val work = np.workContext
         val worker = remember(work) {
@@ -4217,7 +4220,7 @@ class MusicHost<S : Any> internal constructor(
                     saver.soon = t >= from
                     saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
-                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow)
+                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, saverGrow)
                     val p = saverPhoto()
                     val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
                     val at = if (t < from) from else due
@@ -4242,7 +4245,7 @@ class MusicHost<S : Any> internal constructor(
         val e = parts.e
         val ground = parts.ground
         val phone by app.phone.collectAsState()
-        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow)
+        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, saverGrow)
         MvPieces(r, parts, false)
         LaunchedEffect(this) {
             var was: Boolean? = null
@@ -4310,7 +4313,7 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
         MvCanvas(r, e, modifier = rate)
-        val g = grow
+        val g = saverGrow
         Canvas(
             Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) }.then(rate),
@@ -4445,7 +4448,7 @@ fun <S : Any> rememberMusicHost(
         np.lyrics.held = held
         onDispose { if (np.lyrics.held === held) np.lyrics.held = { null } }
     }
-    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current)
+    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current, LocalSaverScene.current)
     return host
 }
 

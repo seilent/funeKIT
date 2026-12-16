@@ -13,6 +13,8 @@ val LocalBleed = staticCompositionLocalOf { Bleed() }
 
 val LocalScene = staticCompositionLocalOf { Bleed() }
 
+internal val LocalSaverScene = staticCompositionLocalOf { Bleed() }
+
 fun Modifier.bleed(b: Bleed) = layout { m, c ->
     require(c.hasBoundedWidth && c.hasBoundedHeight)
     val p = m.measure(Constraints.fixed(c.maxWidth + b.left + b.right, c.maxHeight + b.top + b.bottom))
