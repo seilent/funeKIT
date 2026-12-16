@@ -114,6 +114,8 @@ internal class SaverRun {
         private set
     var zoom: SaverZoom? by mutableStateOf(null, referentialEqualityPolicy())
         private set
+    var zoomIlude = false
+        private set
     private val eaten = HashSet<Int>()
     private val held = HashSet<Int>()
     private var tap = NO_TAP
@@ -183,6 +185,7 @@ internal class SaverRun {
         if (!rests) s.mvRest(now)
         land(now, keep)
         if (rests) return
+        zoomIlude = t16 < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
         zoom = w
         full = true
         poke()

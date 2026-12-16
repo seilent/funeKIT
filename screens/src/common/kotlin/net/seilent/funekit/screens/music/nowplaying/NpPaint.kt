@@ -586,6 +586,8 @@ class NpPaint(
         return Edges(r.x0 + h.x, r.y0 + y, r.x1 + h.x, r.y1 + y)
     }
 
+    internal var corner: () -> IntOffset = { IntOffset.Zero }
+
     private val fade = Paint()
     private var bandsLayer: GraphicsLayer? = null
     private var bandsOwner: Any? = null
@@ -593,6 +595,7 @@ class NpPaint(
     private var bandsFrom = -1L
     private var bandsKey: Any? = null
     private var bandsSize = IntSize.Zero
+    private var bandsCorner = IntOffset.Zero
 
     private var rolesAt = Long.MIN_VALUE
     private var rolesRev = -1
@@ -695,20 +698,22 @@ class NpPaint(
     }
 
     fun DrawScope.npBands(owner: Any?, at: Long, from: Long, fresh: Boolean, now: Long, layer: GraphicsLayer) {
-        val s = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        val k = corner()
+        val s = IntSize(size.width.roundToInt() + k.x, size.height.roundToInt() + k.y)
         if (s.width <= 0 || s.height <= 0) return
-        val held = bandsLayer != null && bandsOwner === owner && bandsAt == at && bandsFrom == from && bandsSize == s
+        val held = bandsLayer != null && bandsOwner === owner && bandsAt == at && bandsFrom == from && bandsSize == s && bandsCorner == k
         if (held && !fresh) return
         val key = NpViewKey(m.shown, m.phone?.playing ?: m.state.playing, m.variant)
         if (held && bandsKey == key) return
         layer.compositingStrategy = CompositingStrategy.Offscreen
-        layer.record(s) { page(now, null) { it - NpPart.Status } }
+        layer.record(s) { translate(k.x.toFloat(), k.y.toFloat()) { page(now, null) { it - NpPart.Status } } }
         bandsLayer = layer
         bandsOwner = owner
         bandsAt = at
         bandsFrom = from
         bandsKey = key
         bandsSize = s
+        bandsCorner = k
     }
 
     fun dropBands() {
@@ -720,13 +725,15 @@ class NpPaint(
     fun DrawScope.npBandZoom(band: NpWakeBand, a: Float, zoom: (NpLayout) -> NpZoom) {
         val lay = bandsLayer
         if (a <= 0f || lay == null) return
+        val k = bandsCorner
+        val open = k.x > 0 || k.y > 0
         for ((h, _) in halves) {
             val shown = h.parts - NpPart.Status
             if (shown.isEmpty()) continue
             val r = h.g.wakeBands[band] ?: continue
             if (r.w <= 0 || r.h <= 0) continue
             val z = zoom(h.g)
-            val at = Offset(-h.x.toFloat(), -(h.y - h.dy).toFloat())
+            val at = Offset(-h.x.toFloat() - k.x, -(h.y - h.dy).toFloat() - k.y)
             val blit: DrawScope.(NpRect) -> Unit = { c ->
                 zoomed(null, z.k, z.x, z.y) {
                     clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
@@ -740,7 +747,14 @@ class NpPaint(
                     clipRect(0f, h.dy.toFloat(), h.g.s.widthPx.toFloat(), (h.clip + h.dy).toFloat(), ClipOp.Difference) { blit(c) }
                 }
             }
-            npHalf(h) { blit(r) }
+            if (h.flat && open) {
+                val c = NpRect(if (r.x0 <= 0 && k.x > 0) -k.x else r.x0, if (r.y0 <= 0 && k.y > 0) -k.y else r.y0, r.x1, r.y1)
+                val x0 = z.x + (c.x0 - z.x) * z.k
+                val y0 = z.y + (c.y0 - z.y) * z.k
+                clipRect(if (k.x > 0) maxOf(x0, -k.x.toFloat()) else x0, if (k.y > 0) maxOf(y0, -k.y.toFloat()) else y0, z.x + (c.x1 - z.x) * z.k, z.y + (c.y1 - z.y) * z.k) { blit(c) }
+            } else {
+                npHalf(h) { blit(r) }
+            }
         }
     }
 
@@ -778,12 +792,14 @@ class NpPaint(
         rows: Boolean? = null,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
+        val o = corner()
+        val open = o.x > 0 || o.y > 0
         for ((h, k) in halves) {
             val shown = parts(h.parts)
             if (shown.isEmpty()) continue
             val r = if (clip == null) null else clip(h) ?: continue
             if (r != null && (r.w <= 0 || r.h <= 0)) continue
-            val whole = !h.flat && NpPart.Back in shown
+            val whole = (!h.flat || open) && NpPart.Back in shown
             val inHalf = if (whole) shown - NpPart.Back else shown
             val body: DrawScope.(Boolean) -> Unit = { ring ->
                 val lyr = !ring && m.lyricsShown()
@@ -807,7 +823,11 @@ class NpPaint(
                 val z = zoom?.invoke(h.g)
                 if (z == null) cut() else zoomed(rec, z.k, z.x, z.y, cut)
             }
-            if (whole) translate(h.x.toFloat(), (h.y - h.dy).toFloat()) { body(true) }
+            if (whole) {
+                translate(h.x.toFloat(), (h.y - h.dy).toFloat()) {
+                    if (h.flat) clipRect(-o.x.toFloat(), -o.y.toFloat(), size.width, size.height) { body(true) } else body(true)
+                }
+            }
             if (inHalf.isNotEmpty()) npHalf(h) { body(false) }
         }
     }

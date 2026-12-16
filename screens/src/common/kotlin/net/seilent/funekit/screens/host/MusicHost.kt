@@ -4306,7 +4306,19 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         val b = backdrop
-        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) {
+            npPaint { false }.apply {
+                corner = {
+                    val on = if (r.zoom != null) {
+                        r.zoomIlude
+                    } else {
+                        val st = r.scenes?.stage(r.tick)
+                        r.t16At < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
+                    }
+                    if (on) IntOffset(saverGrow.left, saverGrow.top) else IntOffset.Zero
+                }
+            }
+        }
         val bands = rememberGraphicsLayer()
         DisposableEffect(paint) { onDispose { paint.dropBands() } }
         LaunchedEffect(paint) {
