@@ -4185,7 +4185,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
         saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
-        np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt,
+        np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt, saver.scenes,
     )
 
     internal fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
@@ -4241,7 +4241,7 @@ class MusicHost<S : Any> internal constructor(
         val r = saver
         SideEffect { r.gate = gate }
         val s = env.np
-        val parts = rememberSaverParts(r, s, env.fonts, np.workContext, scope, np, ::saverPhoto, ::now, { d -> skipBy(d, src) }, { d, held -> seekKey(d, held) })
+        val parts = rememberSaverParts(r, s, env.fonts, np.workContext, scope, np, ::saverPhoto, ::now, { d -> skipBy(d, src) }, { d, held -> seekKey(d, held) }, grow = saverGrow)
         val e = parts.e
         val ground = parts.ground
         val phone by app.phone.collectAsState()

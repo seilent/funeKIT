@@ -81,9 +81,12 @@ internal fun rememberSaverParts(
     now: () -> Long,
     onSkip: (Int) -> Unit = {},
     onSeek: (Int, () -> Boolean) -> Unit = { _, _ -> },
+    grow: Bleed = Bleed(),
 ): SaverParts {
     val text = remember(fonts, s.board.fontHanMinPx) { Kit.host.saverGlyphs(fonts, s.board.fontHanMinPx) }
-    val e = remember(s.board, s.stdPpu, s.widthPx, s.heightPx, text) { SaverScenes(s.board, s.stdPpu, s.widthPx, s.heightPx, text) }
+    val w = s.widthPx + grow.left + grow.right
+    val h = s.heightPx + grow.top + grow.bottom
+    val e = remember(s.board, s.stdPpu, w, h, text) { SaverScenes(s.board, s.stdPpu, w, h, text) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
     val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
     val store = remember { SaverFrames(r::poke) }
@@ -265,9 +268,9 @@ internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer:
         if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
         return
     }
-    inset(grow.left.toFloat(), grow.top.toFloat(), grow.right.toFloat(), grow.bottom.toFloat()) {
-        if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) clipRect { saverLanes(p.e, t, null) }
-    }
+    var ilude = false
+    inset(grow.left.toFloat(), grow.top.toFloat(), grow.right.toFloat(), grow.bottom.toFloat()) { ilude = iludeOps(paint, p.e, p.e.stage(t), t, null, layer) }
+    if (!ilude) clipRect { saverLanes(p.e, t, null) }
 }
 
 @Composable
