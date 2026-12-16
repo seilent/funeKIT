@@ -16,7 +16,7 @@ private const val MS_PER_S = 1000f
 internal val RETURN_MS = (Tok.settings_npReturn * MS_PER_S).toLong()
 
 class IdleClock(now0: Long) {
-    var last = now0
+    var last by mutableLongStateOf(now0)
         private set
     var returned by mutableLongStateOf(Long.MIN_VALUE)
         private set

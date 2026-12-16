@@ -3914,6 +3914,8 @@ class MusicHost<S : Any> internal constructor(
 
     val sceneShown: Boolean get() = sceneNow.value
 
+    val saverSoon: Boolean get() = saver.soon
+
     fun mvEntries(track: Long): LongArray? = saver.scenes?.takeIf { saver.words.track(it) == track }?.mv?.entries()
 
     internal val npCovered: Boolean get() = saver.full
@@ -4186,6 +4188,7 @@ class MusicHost<S : Any> internal constructor(
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
         saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
         np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt, saver.scenes,
+        if (saver.soon) c.last else null,
     )
 
     internal fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
