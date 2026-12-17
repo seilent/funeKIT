@@ -189,11 +189,17 @@ object CoverBlur {
         return pack(ch(RED), ch(GREEN), ch(0))
     }
 
-    fun image(image: ImageBitmap, bw: Int, bh: Int, s: Scale): ImageBitmap? {
+    fun image(image: ImageBitmap, bw: Int, bh: Int, s: Scale): ImageBitmap? = blurred(pixels(image), image.width, image.height, bw, bh, s)
+
+    internal fun pixels(image: ImageBitmap): IntArray {
         val src = IntArray(image.width * image.height)
         image.readPixels(src)
         for (i in src.indices) src[i] = overTile(src[i])
-        val g = cover(src, image.width, image.height, bw, bh, s) ?: return null
+        return src
+    }
+
+    internal fun blurred(src: IntArray, w: Int, h: Int, bw: Int, bh: Int, s: Scale): ImageBitmap? {
+        val g = cover(src, w, h, bw, bh, s) ?: return null
         for (i in g.px.indices) g.px[i] = g.px[i] or (BYTE shl ALPHA)
         val raster = Kit.host.raster
         return raster.compose(raster.fromArgb(g.px, g.w, g.h))

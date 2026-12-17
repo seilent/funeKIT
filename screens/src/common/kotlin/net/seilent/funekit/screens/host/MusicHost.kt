@@ -512,6 +512,7 @@ class MusicHost<S : Any> internal constructor(
     private var sceneTail by mutableStateOf(false)
     private var groundSeen by mutableStateOf(false to false)
     private var coverAsked = false
+    private val saverCover = SaverCover()
     private val sceneNow = derivedStateOf { saverShown || sceneTail }
     private var scaleAt: List<Any> = scaleKey(env.page)
     private var splitAt: NpSplit? = split
@@ -3099,7 +3100,7 @@ class MusicHost<S : Any> internal constructor(
         val asked = saver.up && !saver.hiding && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
         val cover = np.lyricsShown() || asked
         val drop = coverAsked && !asked
-        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up || drop }, if (saver.up) saverGrow else grow) { id, same ->
+        val pending = NpCoverGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up || drop }, grow, if (saver.up) saverGrow else grow, saverCover) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
@@ -4253,6 +4254,7 @@ class MusicHost<S : Any> internal constructor(
         val parts = rememberSaverParts(r, s, env.fonts, np.workContext, scope, np, ::saverPhoto, ::now, { d -> skipBy(d, src) }, { d, held -> seekKey(d, held) }, grow = saverGrow)
         val e = parts.e
         val ground = parts.ground
+        SideEffect { ground.cover = saverCover::of }
         val phone by app.phone.collectAsState()
         SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, saverGrow)
         MvPieces(r, parts, false)

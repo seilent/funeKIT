@@ -92,6 +92,8 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     var frame: NpPicture? = null
         private set
 
+    var cover: (NpPicture) -> NpPicture = { it }
+
     val laidGround: NpPicture? get() = laid ?: frame
 
     val paired: Boolean get() = laid != null && frame != null
@@ -133,7 +135,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         val show = sync(e)
         if (stale && !wasStale) drop()
         wasStale = stale
-        val shown = b.shown
+        val shown = b.shown?.let(cover)
         val p = if (stale) null else shown
         val f = if (stale) null else made
         if (!blur || shown == null || shown.whole) {
