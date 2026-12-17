@@ -204,7 +204,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             return last
         }
         if (ls != null) {
-            val top = next(px(Tok.npBackRingY + Tok.npBackRing, p))
+            val top = next(backClip.y1)
             val ring = next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p))
             val title = albumCut(ls).coerceIn(top, ring)
             val next = nextCut().coerceIn(title, ring)
@@ -221,7 +221,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
         }
         val e = intArrayOf(
             0,
-            next(px(Tok.npBackRingY + Tok.npBackRing, p)),
+            next(backClip.y1),
             next(artY),
             next(bar.y1),
             next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p)),
