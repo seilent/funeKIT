@@ -4326,7 +4326,7 @@ class MusicHost<S : Any> internal constructor(
                         val st = r.scenes?.stage(r.tick)
                         r.t16At < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
                     }
-                    if (on) IntOffset(saverGrow.left, saverGrow.top) else IntOffset.Zero
+                    if (on) IntOffset(if (env.npX == 0) saverGrow.left else 0, saverGrow.top) else IntOffset.Zero
                 }
             }
         }
@@ -4505,9 +4505,11 @@ private class AdjustDown {
 }
 
 private fun mvFrame(b: Bleed, g: Bleed, box: Scale, split: NpSplit?, np: Scale): MvFrame {
-    val x = b.left - g.left
+    val l = maxOf(0, g.left - (np.left - box.left))
+    val r = maxOf(0, g.right - (box.left + box.widthPx - np.left - np.widthPx))
+    val x = b.left - l
     val y = b.top - g.top
-    val w = box.widthPx + g.left + g.right
+    val w = box.widthPx + l + r
     val u = split?.upper?.g?.s ?: return MvFrame(x, y, w, box.heightPx + g.top + g.bottom, np.stdPpu, np.board)
     return MvFrame(x, y, w, u.heightPx + g.top, u.stdPpu, u.board)
 }

@@ -68,13 +68,26 @@ private fun growOf(bleed: Bleed, kept: Bleed, np: Scale, w: Int) = Bleed(
     maxOf(0, bleed.bottom - kept.bottom),
 )
 
+private fun spanOf(bleed: Bleed, kept: Bleed, scene: Bleed, np: Scale, w: Int): Bleed {
+    require(np.left != 0 || maxOf(0, bleed.left - kept.left) >= maxOf(0, bleed.left - scene.left)) { "saver rect keeps out more than scene on the left" }
+    require(np.left + np.widthPx != w || maxOf(0, bleed.right - kept.right) >= maxOf(0, bleed.right - scene.right)) { "saver rect keeps out more than scene on the right" }
+    require(maxOf(0, bleed.top - kept.top) >= maxOf(0, bleed.top - scene.top)) { "saver rect keeps out more than scene at the top" }
+    require(maxOf(0, bleed.bottom - kept.bottom) >= maxOf(0, bleed.bottom - scene.bottom)) { "saver rect keeps out more than scene at the bottom" }
+    return Bleed(
+        np.left + maxOf(0, bleed.left - kept.left),
+        maxOf(0, bleed.top - kept.top),
+        w - np.left - np.widthPx + maxOf(0, bleed.right - kept.right),
+        maxOf(0, bleed.bottom - kept.bottom),
+    )
+}
+
 @Composable
 fun HostBox(
     modifier: Modifier = Modifier,
     edges: () -> Bleed,
     scene: () -> Bleed = edges,
     headerDrop: Int = 0,
-    saver: () -> Bleed = scene,
+    saver: (() -> Bleed)? = null,
     content: @Composable (fits: Fits, bleed: Bleed, split: NpSplit?) -> Unit,
 ) {
     val fold = (LocalActivity.current as? ComponentActivity)?.let { rememberPosture(it).value }
@@ -88,7 +101,7 @@ fun HostBox(
     BoxWithConstraints(Modifier.fillMaxSize().then(modifier).hostGround().then(inset)) {
         val bleed = edges()
         val kept = scene()
-        val saverKept = saver()
+        val saverKept = saver?.invoke()
         val w = constraints.maxWidth
         val h = constraints.maxHeight
         val fits = rememberFits(w, h, headerDrop)
@@ -96,7 +109,7 @@ fun HostBox(
         val split = remember(w, h, at) { at?.let { NpSplit.of(fits.window, Nav.None, it, fits.page.scale.left) } }
         val np = fits.np.scale
         val grow = growOf(bleed, kept, np, w)
-        val saverGrow = growOf(bleed, saverKept, np, w)
+        val saverGrow = saverKept?.let { spanOf(bleed, it, kept, np, w) } ?: grow
         FuneTheme(fits.boxPage.scale) {
             CompositionLocalProvider(LocalFit provides fits.boxPage, LocalBleed provides fits.boxPage.bleed(bleed), LocalScene provides grow, LocalSaverScene provides saverGrow) {
                 content(fits, bleed, split)

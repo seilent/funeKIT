@@ -31,3 +31,4 @@ FB-lyrics-disconnected pending a search the host cannot reach shows not connecte
 FB-lyrics-hand pending a pick holds the results sheet until the host answers: done closes every sheet, a hit with no synced lyric leaves the list and the focus stays on its row, or moves to the hit above when the last hit left, absent at v0.5.3.1
 FB-lyrics-offline pending a pick the host answers with no network toasts no network over the track title and keeps the results, absent at v0.5.3.1
 FB-lyrics-toast pending a pick the host answers with a line toasts that line over the track title and keeps the results, absent at v0.5.3.1
+FB-saver-strips pending the saver spans the box's width beside a centred now playing column when the host states a saver rect, where funeOS's screen has no side strips
