@@ -511,6 +511,7 @@ class MusicHost<S : Any> internal constructor(
     private var saverGrow by mutableStateOf(Bleed())
     private var sceneTail by mutableStateOf(false)
     private var groundSeen by mutableStateOf(false to false)
+    private var coverAsked = false
     private val sceneNow = derivedStateOf { saverShown || sceneTail }
     private var scaleAt: List<Any> = scaleKey(env.page)
     private var splitAt: NpSplit? = split
@@ -3095,13 +3096,18 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     private fun NpBackdropFeed() {
         val shown = saverShown
-        val cover = np.lyricsView && np.lyrics.shown(np.variant) || (saver.up && saver.scenes?.mvOn != true && !app.backdropWanted(np.shown.track))
-        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up }, if (saver.up) saverGrow else grow) { id, same ->
+        val asked = saver.up && !saver.hiding && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
+        val cover = np.lyricsShown() || asked
+        val drop = coverAsked && !asked
+        val pending = NpGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up || drop }, if (saver.up) saverGrow else grow) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
         }
-        SideEffect { groundSeen = shown to pending }
+        SideEffect {
+            groundSeen = shown to pending
+            coverAsked = asked
+        }
         LaunchedEffect(backdrop) {
             try {
                 snapshotFlow { saverShown to groundSeen }.collect { (scene, seen) ->

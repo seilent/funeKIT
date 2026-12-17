@@ -243,7 +243,7 @@ internal fun SaverLaneFeeds(
 
 internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo: NpPicture?, blur: Boolean, staged: Boolean, art: Boolean, current: (NpPicture) -> Boolean) {
     val shown = backdrop.shown
-    ground.feed(e, t, backdrop, store.of(photo), blur, staged, e.startAt >= 0 && shown != null && !current(shown))
+    ground.feed(e, t, backdrop, store.of(photo), blur, staged, e.startAt >= 0 && shown != null && !r.hiding && !current(shown))
     e.step(t)
     ground.step(e, t, r.hiding)
     r.npReady(t, art)
