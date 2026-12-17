@@ -3,6 +3,7 @@ package net.seilent.funekit.screens.saver
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import net.seilent.funekit.fxInt
@@ -15,6 +16,7 @@ import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.saver.t16Parts
 import net.seilent.funekit.kit.saver.wakeLeg
+import net.seilent.funekit.screens.host.Bleed
 import net.seilent.funekit.screens.music.nowplaying.NpBackdrop
 import net.seilent.funekit.screens.music.nowplaying.NpLayerTo
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
@@ -25,6 +27,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal const val GROUND_LEAD_MS = 500L
+
+internal val CANVAS = Bleed()
 
 private const val BANDS = 2
 
@@ -70,10 +74,12 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var scope: DrawScope? = null
     private var n = 0
     private var src: NpPicture? = null
+    private var srcOwn = false
     private var fsrc: NpPicture? = null
     private var srcSet = false
     private var byFrame = false
     private var laid: NpPicture? = null
+    private var laidOwn = false
     private var latched: NpPicture? = null
     private var sharp = false
     private var stepped = false
@@ -115,9 +121,10 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         return show
     }
 
-    private fun set(p: NpPicture?) {
+    private fun set(p: NpPicture?, own: Boolean) {
         if (srcSet && !byFrame && src === p) return
         src = p
+        srcOwn = own
         fsrc = null
         srcSet = true
         byFrame = false
@@ -127,6 +134,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         if (srcSet && byFrame && fsrc === f) return
         fsrc = f
         src = null
+        srcOwn = false
         srcSet = true
         byFrame = true
     }
@@ -135,15 +143,17 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         val show = sync(e)
         if (stale && !wasStale) drop()
         wasStale = stale
-        val shown = b.shown?.let(cover)
+        val raw = b.shown
+        val shown = raw?.let(cover)
+        val own = shown != null && shown !== raw
         val p = if (stale) null else shown
         val f = if (stale) null else made
         if (!blur || shown == null || shown.whole) {
-            set(p)
+            set(p, own && p != null)
             return
         }
         if (e.startAt >= 0 && frame == null && (f == null || e.stage(now) != SaverStage.Black)) {
-            set(p)
+            set(p, own && p != null)
         } else if (f != null && !(staged && !show && frame !== f)) {
             setFrame(f)
         } else if (f == null && (show || stale)) {
@@ -176,6 +186,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         }
         if (paired && pairF(now) >= NP_OPAQUE) {
             laid = null
+            laidOwn = false
             latched = null
             sharp = false
         }
@@ -187,6 +198,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             val f = fsrc
             if (laid == null || !sharp || f == null) {
                 laid = null
+                laidOwn = false
                 latched = null
                 sharp = false
             }
@@ -196,6 +208,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         }
         frame = null
         laid = src
+        laidOwn = srcOwn
         latched = src
         sharp = false
         bandN = -1
@@ -222,6 +235,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         }
         frame = null
         laid = b
+        laidOwn = srcOwn
         sharp = true
         laidAt = now
         grounded(e, now)
@@ -238,9 +252,11 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
 
     private fun drop() {
         laid = null
+        laidOwn = false
         frame = null
         latched = null
         src = null
+        srcOwn = false
         fsrc = null
         srcSet = false
         sharp = false
@@ -252,9 +268,11 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
 
     fun release() {
         laid = null
+        laidOwn = false
         frame = null
         latched = null
         src = null
+        srcOwn = false
         fsrc = null
         srcSet = false
         stepped = false
@@ -355,27 +373,36 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
 
     private fun sourceOf(p: NpPicture): SaverSource = if (p === frame) frameSrc else laidSrc
 
-    private fun DrawScope.shaded(p: NpPicture, a: Int) {
-        val src = sourceOf(p).of(p, size.width.roundToInt(), size.height.roundToInt()) ?: return
+    private fun DrawScope.into(r: Bleed, block: DrawScope.() -> Unit) {
+        if (r == CANVAS) block() else inset(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), block)
+    }
+
+    private fun DrawScope.shaded(p: NpPicture, a: Int, inner: Bleed) {
+        val r = if (laidOwn && p === laid) CANVAS else inner
+        val src = sourceOf(p).of(p, size.width.roundToInt() - r.left - r.right, size.height.roundToInt() - r.top - r.bottom) ?: return
         faded(a) {
             drawRect(Ink.bg)
-            npLayer(p.image, src, 1f)
-            drawRect(npShade)
+            into(r) {
+                npLayer(p.image, src, 1f)
+                drawRect(npShade)
+            }
         }
     }
 
-    private fun DrawScope.backdrop(b: NpBackdrop, now: Long, a: Int) {
+    private fun DrawScope.backdrop(b: NpBackdrop, now: Long, a: Int, inner: Bleed) {
         faded(a) {
             drawRect(Ink.bg)
-            n = 0
-            scope = this
-            b.each(now, this@SaverGround)
-            scope = null
-            if (n > 0) drawRect(npShade)
+            into(inner) {
+                n = 0
+                scope = this
+                b.each(now, this@SaverGround)
+                scope = null
+                if (n > 0) drawRect(npShade)
+            }
         }
     }
 
-    private fun DrawScope.ops(e: SaverScenes, b: NpBackdrop?, now: Long, fv: Int) {
+    private fun DrawScope.ops(e: SaverScenes, b: NpBackdrop?, now: Long, fv: Int, inner: Bleed) {
         val g = laidGround ?: return
         val pair = paired
         val bd = fv >= 0 && !pair
@@ -384,48 +411,48 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         val a1 = under(ga, f)
         val a2 = over(ga, f)
         if (a1 > 0) {
-            if (bd && b != null) backdrop(b, now, a1) else shaded(g, a1)
+            if (bd && b != null) backdrop(b, now, a1, inner) else shaded(g, a1, inner)
         }
         val fr = frame
-        if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2)
+        if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2, inner)
     }
 
-    fun DrawScope.ground(e: SaverScenes, now: Long) {
+    fun DrawScope.ground(e: SaverScenes, now: Long, inner: Bleed = CANVAS) {
         val st = e.stage(now)
         val scene = st == SaverStage.Scene || st == SaverStage.Whoosh || st == SaverStage.Gap
         val g = laidGround
         val ga = groundA(e, now)
         val f = pairF(now)
         if (g != null && under(ga, f) >= NP_OPAQUE && over(ga, f) <= 0) {
-            shaded(g, NP_OPAQUE)
+            shaded(g, NP_OPAQUE, inner)
             return
         }
         drawRect(if (scene || g != null) Ink.bg else Ink.black)
-        ops(e, null, now, -1)
+        ops(e, null, now, -1, inner)
     }
 
-    fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean) {
+    fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean, inner: Bleed = CANVAS) {
         drawRect(Ink.bg)
         val content = t16Parts(now - t16).content
         if (blur) {
-            if (b.shown != null) backdrop(b, now, NP_OPAQUE)
+            if (b.shown != null) backdrop(b, now, NP_OPAQUE, inner)
             val a = NP_OPAQUE - content
             val fr = frame
-            if (a > 0) if (fr != null) shaded(fr, a) else drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat())
+            if (a > 0) if (fr != null) shaded(fr, a, inner) else drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat())
             return
         }
         val g = laidGround ?: return
         val a = if (photo) NP_OPAQUE else NP_OPAQUE - content
-        if (a > 0) shaded(g, a)
+        if (a > 0) shaded(g, a, inner)
     }
 
-    fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int) {
+    fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int, inner: Bleed = CANVAS) {
         if (!w.keep || groundA(e, now) <= 0) return
         if (!w.blur) {
-            ops(e, b, now, -1)
+            ops(e, b, now, -1, inner)
             return
         }
-        ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE))
+        ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE), inner)
     }
 }
 

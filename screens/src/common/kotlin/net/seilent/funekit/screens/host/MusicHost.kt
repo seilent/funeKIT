@@ -4230,7 +4230,7 @@ class MusicHost<S : Any> internal constructor(
                     saver.soon = t >= from
                     saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
-                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, saverGrow)
+                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow)
                     val p = saverPhoto()
                     val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
                     val at = if (t < from) from else due
@@ -4256,7 +4256,7 @@ class MusicHost<S : Any> internal constructor(
         val ground = parts.ground
         SideEffect { ground.cover = saverCover::of }
         val phone by app.phone.collectAsState()
-        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, saverGrow)
+        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow)
         MvPieces(r, parts, false)
         LaunchedEffect(this) {
             var was: Boolean? = null
@@ -4337,6 +4337,7 @@ class MusicHost<S : Any> internal constructor(
         }
         MvCanvas(r, e, modifier = rate)
         val g = saverGrow
+        val d = remember(g, grow) { innerOf(g, grow) }
         Canvas(
             Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) }.then(rate),
@@ -4347,18 +4348,18 @@ class MusicHost<S : Any> internal constructor(
             if (z != null) {
                 if (!e.mvResting) {
                     drawRect(Ink.bg)
-                    with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t)) }
+                    with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t), d) }
                 }
                 inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { wakeOps(paint, z, t, bands) }
                 return@Canvas
             }
             if (t16 >= 0) {
-                with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo) }
+                with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo, d) }
                 inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { npZoomOps(paint, t16Parts(t - t16), t - t16, t) }
                 return@Canvas
             }
             if (e.mvOn) return@Canvas
-            saverScene(parts, paint, t, bands, g)
+            saverScene(parts, paint, t, bands, g, d)
         }
     }
 
@@ -4510,6 +4511,13 @@ private fun mvFrame(b: Bleed, g: Bleed, box: Scale, split: NpSplit?, np: Scale):
     val u = split?.upper?.g?.s ?: return MvFrame(x, y, w, box.heightPx + g.top + g.bottom, np.stdPpu, np.board)
     return MvFrame(x, y, w, u.heightPx + g.top, u.stdPpu, u.board)
 }
+
+private fun innerOf(saver: Bleed, page: Bleed) = Bleed(
+    maxOf(0, saver.left - page.left),
+    maxOf(0, saver.top - page.top),
+    maxOf(0, saver.right - page.right),
+    maxOf(0, saver.bottom - page.bottom),
+)
 
 private fun sceneOrigin(s: Scale, g: Bleed): TransformOrigin {
     val c = Rect(-g.left.toFloat(), -g.top.toFloat(), (s.widthPx + g.right).toFloat(), (s.heightPx + g.bottom).toFloat()).center

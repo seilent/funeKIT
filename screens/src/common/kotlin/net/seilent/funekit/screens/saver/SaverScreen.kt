@@ -262,8 +262,8 @@ internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): B
     return true
 }
 
-internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null) {
-    with(p.ground) { ground(p.e, t) }
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null, inner: Bleed = CANVAS) {
+    with(p.ground) { ground(p.e, t, inner) }
     if (grow == null) {
         if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
         return
