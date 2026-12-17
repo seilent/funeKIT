@@ -120,6 +120,7 @@ object Entry {
         "trace" -> Trace.call(c, words)
         "aim" -> Aims.aim(c, b, words)
         "resolved" -> Watch.resolved(c, words)
+        "saver" -> saverPin(c, b, words)
         else -> err(c, "$UNKNOWN $method")
     }
 

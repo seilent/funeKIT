@@ -121,6 +121,8 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "np" -> eq(if (l.music?.page == NP_ID) OPEN else CLOSED)
         k == "npArt" -> eq(l.music?.npArt)
         k == "saverGround" -> eq(l.music?.saverGround)
+        k == "saverScene" -> eq(l.music?.saverScene)
+        k == "saverStage" -> eq(l.music?.saverStage)
         k == "npIdle" -> eq(l.music?.npIdle)
         k == "npLyrics" -> eq(l.music?.npLyrics)
         k == "player" -> eq(l.music?.player)
@@ -142,6 +144,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == SHOWN -> l.frame.let { f -> (f != null && shown(f, l.nodes, v)) to null }
         k == "returned>" -> h.idle?.returned?.takeIf { it != Long.MIN_VALUE }.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k == "last>" -> h.idle?.last.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
+        k == "saverSceneMs>" -> l.music?.saverSceneMs.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k.startsWith(VALUE) -> {
             val id = k.removePrefix(VALUE)
             eq(l.music?.rows?.firstOrNull { it.id == id }?.value ?: b.own().firstOrNull { it.id == id }?.value)

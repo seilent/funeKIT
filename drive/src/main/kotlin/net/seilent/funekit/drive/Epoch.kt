@@ -7,6 +7,7 @@ import java.io.StringWriter
 internal const val PROTO = 1
 internal const val SHELL_UID = 2000
 internal const val NO_HOST = "no-host"
+internal const val NO_SAVER = "no-saver"
 internal const val GONE = "gone"
 internal const val BUSY = "busy"
 internal const val AWAY = "away"
