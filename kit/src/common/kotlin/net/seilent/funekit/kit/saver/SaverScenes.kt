@@ -148,6 +148,8 @@ class SaverScenes(
     var shownAt = -1L
         internal set
     val sceneStart: Long get() = sceneAt
+    val current: SaverScene? get() = if (lanes.isEmpty()) null else scene
+    val pinned: SaverScene? get() = SaverScene.entries.getOrNull(pin)
     var cuts = 0
         private set
     internal var firstAt = -1L
@@ -249,6 +251,7 @@ class SaverScenes(
 
     fun hide(now: Long) {
         if (!shown) return
+        pin = -1
         for (l in lanes) if (!laneIn(l, now)) l.skip = true
         shown = false
         hideAt = now
@@ -262,6 +265,7 @@ class SaverScenes(
         lay?.drop()
         glyphs.drop()
         mv?.drop()
+        if (shown) pin = -1
         shown = false
         hideAt = -1
         fade.set(0)
@@ -496,8 +500,10 @@ class SaverScenes(
 
     fun outAt(): Long = if (holdAt < 0) NEVER else holdAt + npHold
 
-    fun pinNext(scene: SaverScene) {
-        pin = scene.ordinal
+    fun pinNext(scene: SaverScene?) {
+        val p = scene?.ordinal ?: -1
+        if (p == pin) return
+        pin = p
         gen++
     }
 

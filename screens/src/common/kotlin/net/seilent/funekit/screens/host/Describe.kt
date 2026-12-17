@@ -14,6 +14,8 @@ import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.eachLine
+import net.seilent.funekit.kit.saver.SaverScene
+import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.px
@@ -114,6 +116,11 @@ class MusicRead(
     val toastTrack: Boolean,
     val volumeLines: PlateLines?,
     val volumeSeek: Boolean,
+    val saverScene: String?,
+    val saverStage: String?,
+    val saverSceneAt: Long?,
+    val saverSceneMs: Long?,
+    val saverPin: String?,
 )
 
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
@@ -205,6 +212,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val over = if (stackSet) stack.overlay else null
     val vol = over?.kind == OverKind.Volume
     val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown()) npHalves.holding(NpPart.Top) else null
+    val live = saverLive()
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -236,10 +244,17 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         toastTrack = shown && toast.isTrack,
         volumeLines = if (vol) volLines(t) else null,
         volumeSeek = vol && hud.pendingSeek() != null && volSeekDue(),
+        saverScene = live?.current?.name,
+        saverStage = live?.stage(saver.tick)?.name?.lowercase(),
+        saverSceneAt = live?.sceneStart,
+        saverSceneMs = live?.let { saver.tick - it.sceneStart },
+        saverPin = saver.scenes?.pinned?.name,
     )
 }
 
 fun MusicHost<*>.entryIs(text: String): Boolean? = entry?.takeIf { stackSet && stack.overlay === it.over && !it.over.closing }?.let { it.text == text }
+
+fun MusicHost<*>.saverPinner(): ((SaverScene?) -> Unit)? = saver.scenes?.let { it::pinNext }
 
 fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i, l -> if (l.isEmpty()) null else if (i == 0) TOAST_LINE else TOAST_TITLE }
 
@@ -272,6 +287,14 @@ private fun npIdleWord(np: NowPlayingModel, now: Long): String = when {
     np.idle -> IDLE_DIMMING
     np.idleDone(now) -> IDLE_AWAKE
     else -> IDLE_WAKING
+}
+
+private fun MusicHost<*>.saverLive(): SaverScenes? {
+    val r = saver
+    val e = r.scenes
+    if (!r.up || r.hiding || e == null || r.ground == null) return null
+    if (e.mvOn || e.mvOnly) return null
+    return e
 }
 
 private fun <S : Any> MusicHost<S>.saverGroundWord(): String? {
