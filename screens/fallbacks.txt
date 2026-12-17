@@ -32,3 +32,4 @@ FB-lyrics-hand pending a pick holds the results sheet until the host answers: do
 FB-lyrics-offline pending a pick the host answers with no network toasts no network over the track title and keeps the results, absent at v0.5.3.1
 FB-lyrics-toast pending a pick the host answers with a line toasts that line over the track title and keeps the results, absent at v0.5.3.1
 FB-saver-strips pending the saver spans the box's width beside a centred now playing column when the host states a saver rect, where funeOS's screen has no side strips
+FB-saver-fill pending the saver fills its canvas around now playing's photo with the album art's cover blur, where funeOS draws the photo over its whole screen

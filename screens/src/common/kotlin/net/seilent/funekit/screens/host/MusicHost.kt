@@ -3100,7 +3100,8 @@ class MusicHost<S : Any> internal constructor(
         val asked = saver.up && !saver.hiding && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
         val cover = np.lyricsShown() || asked
         val drop = coverAsked && !asked
-        val pending = NpCoverGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up || drop }, grow, if (saver.up) saverGrow else grow, saverCover) { id, same ->
+        val behind = saverGrow != grow && (saver.up || saver.soon) && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && app.backdropWanted(np.shown.track) && np.artFor == np.shown.track
+        val pending = NpCoverGround(backdrop, cover, np.art?.takeIf { !np.artPhone }, np.artId, app.backdrop, npGeo.s, np.workContext, ::now, { same -> same || saver.up || drop }, grow, if (saver.up || behind) saverGrow else grow, saverCover, behind) { id, same ->
             npSongArt = id != null
             npCoverShown = id
             if (id != null && !same) app.npSongArtShown()
@@ -4254,7 +4255,10 @@ class MusicHost<S : Any> internal constructor(
         val parts = rememberSaverParts(r, s, env.fonts, np.workContext, scope, np, ::saverPhoto, ::now, { d -> skipBy(d, src) }, { d, held -> seekKey(d, held) }, grow = saverGrow)
         val e = parts.e
         val ground = parts.ground
-        SideEffect { ground.cover = saverCover::of }
+        SideEffect {
+            ground.cover = saverCover::of
+            ground.behind = { saverCover.behind }
+        }
         val phone by app.phone.collectAsState()
         SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow)
         MvPieces(r, parts, false)
@@ -4279,6 +4283,9 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(this, idle) {
             val c = idle ?: return@LaunchedEffect
             saverArm(c)
+        }
+        LaunchedEffect(this) {
+            snapshotFlow { saverCover.behind }.drop(1).collect { r.poke() }
         }
         Screens.host.KeepAwake(keepScreenOn)
         Kit.host.Back(r.up && !r.hiding && !r.session && stack.overlay?.kind != OverKind.Volume) {

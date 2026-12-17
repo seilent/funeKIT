@@ -2,9 +2,11 @@ package net.seilent.funekit.screens.host
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -41,7 +43,7 @@ fun NpGround(
     cut: (same: Boolean) -> Boolean,
     grow: Bleed = Bleed(),
     onShown: (id: Any?, same: Boolean) -> Unit = { _, _ -> },
-): Boolean = NpCoverGround(b, cover, art, artId, backdrop, scale, work, now, cut, grow, grow, null, onShown)
+): Boolean = NpCoverGround(b, cover, art, artId, backdrop, scale, work, now, cut, grow, grow, null, false, onShown)
 
 @Composable
 internal fun NpCoverGround(
@@ -57,14 +59,15 @@ internal fun NpCoverGround(
     grow: Bleed,
     saverGrow: Bleed,
     covers: SaverCover?,
+    under: Boolean,
     onShown: (id: Any?, same: Boolean) -> Unit,
 ): Boolean {
     val pic by backdrop.collectAsState()
     var blurred by remember { mutableStateOf<Blurred?>(null) }
     var showing by remember { mutableStateOf<Any?>(null) }
     var applied by remember { mutableStateOf<NpPicture?>(null) }
-    LaunchedEffect(art, cover, scale, grow, saverGrow) {
-        if (!cover || art == null || blurred?.of(art, scale, grow, saverGrow) == true) return@LaunchedEffect
+    LaunchedEffect(art, cover, under, scale, grow, saverGrow) {
+        if (!cover && !under || art == null || blurred?.of(art, scale, grow, saverGrow, cover) == true) return@LaunchedEffect
         fun w(g: Bleed): Int = scale.widthPx + g.left + g.right
         fun h(g: Bleed): Int = scale.heightPx + g.top + g.bottom
         val prev = blurred
@@ -72,8 +75,8 @@ internal fun NpCoverGround(
         val keepSaver = prev?.takeIf { it.art === art && it.scale == scale && w(it.saverGrow) == w(saverGrow) && h(it.saverGrow) == h(saverGrow) }?.saver
         val same = w(saverGrow) == w(grow) && h(saverGrow) == h(grow)
         val (page, saver) = withContext(work) {
-            val src = if (keepPage == null || saverGrow != grow && !same && keepSaver == null) CoverBlur.pixels(art) else null
-            val page = keepPage ?: src?.let { CoverBlur.blurred(it, art.width, art.height, w(grow), h(grow), scale) }?.let { NpPicture(it, whole = true) }
+            val src = if (cover && keepPage == null || saverGrow != grow && !same && keepSaver == null) CoverBlur.pixels(art) else null
+            val page = keepPage ?: if (cover) src?.let { CoverBlur.blurred(it, art.width, art.height, w(grow), h(grow), scale) }?.let { NpPicture(it, whole = true) } else null
             ensureActive()
             val saver = when {
                 saverGrow == grow -> null
@@ -82,9 +85,9 @@ internal fun NpCoverGround(
             }
             page to saver
         }
-        blurred = Blurred(art, scale, grow, page, artId, saverGrow, saver)
+        blurred = Blurred(art, scale, grow, page, artId, saverGrow, saver, cover || keepPage != null)
     }
-    val done = blurred?.takeIf { it.of(art, scale, grow, saverGrow) }
+    val done = blurred?.takeIf { it.of(art, scale, grow, saverGrow, cover) }
     val wait = cover && art != null && done == null
     val want = (if (cover) done?.picture else null) ?: pic
     LaunchedEffect(want, wait) {
@@ -98,6 +101,7 @@ internal fun NpCoverGround(
         applied = want
         onShown(id, same)
     }
+    SideEffect { covers?.behind = done?.takeIf { under }?.saver }
     return wait || want != applied
 }
 
@@ -149,6 +153,7 @@ internal class SaverCover {
         private set
     var saver: NpPicture? = null
         private set
+    var behind: NpPicture? by mutableStateOf<NpPicture?>(null, referentialEqualityPolicy())
 
     fun shown(page: NpPicture?, saver: NpPicture?) {
         this.page = page
@@ -158,6 +163,6 @@ internal class SaverCover {
     fun of(p: NpPicture): NpPicture = if (p === page) saver ?: p else p
 }
 
-private class Blurred(val art: ImageBitmap, val scale: Scale, val grow: Bleed, val picture: NpPicture?, val artId: Any?, val saverGrow: Bleed, val saver: NpPicture?) {
-    fun of(a: ImageBitmap?, s: Scale, g: Bleed, sg: Bleed): Boolean = art === a && scale == s && grow == g && (sg == g || saverGrow == sg)
+private class Blurred(val art: ImageBitmap, val scale: Scale, val grow: Bleed, val picture: NpPicture?, val artId: Any?, val saverGrow: Bleed, val saver: NpPicture?, val paged: Boolean) {
+    fun of(a: ImageBitmap?, s: Scale, g: Bleed, sg: Bleed, c: Boolean): Boolean = art === a && scale == s && grow == g && (sg == g || saverGrow == sg) && (paged || !c)
 }
