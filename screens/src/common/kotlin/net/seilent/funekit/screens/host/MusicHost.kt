@@ -299,6 +299,7 @@ import net.seilent.funekit.screens.saver.SAVER_HZ
 import net.seilent.funekit.screens.saver.SaverRun
 import net.seilent.funekit.screens.saver.frame
 import net.seilent.funekit.screens.saver.gateArms
+import net.seilent.funekit.screens.saver.iludeAt
 import net.seilent.funekit.screens.saver.keeps
 import net.seilent.funekit.screens.saver.npZoomOps
 import net.seilent.funekit.screens.saver.offRefuses
@@ -4328,12 +4329,7 @@ class MusicHost<S : Any> internal constructor(
         val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) {
             npPaint { false }.apply {
                 corner = {
-                    val on = if (r.zoom != null) {
-                        r.zoomIlude
-                    } else {
-                        val st = r.scenes?.stage(r.tick)
-                        r.t16At < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
-                    }
+                    val on = if (r.zoom != null) r.zoomIlude else iludeAt(r.scenes?.stage(r.tick), r.t16At)
                     if (on) IntOffset(if (env.npX == 0) saverGrow.left else 0, saverGrow.top) else IntOffset.Zero
                 }
             }

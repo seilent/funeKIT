@@ -185,7 +185,7 @@ internal class SaverRun {
         if (!rests) s.mvRest(now)
         land(now, keep)
         if (rests) return
-        zoomIlude = t16 < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
+        zoomIlude = iludeAt(st, t16)
         zoom = w
         full = true
         poke()
@@ -302,3 +302,5 @@ internal class SaverRun {
         }
     }
 }
+
+internal fun iludeAt(st: SaverStage?, t16: Long): Boolean = t16 < 0 && (st == SaverStage.In || st == SaverStage.Hold || st == SaverStage.Out)
