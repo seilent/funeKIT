@@ -15,6 +15,7 @@ import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.eachLine
 import net.seilent.funekit.kit.saver.SaverScenes
+import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.px
@@ -210,7 +211,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val shown = toast.visible(t)
     val over = if (stackSet) stack.overlay else null
     val vol = over?.kind == OverKind.Volume
-    val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown()) npHalves.holding(NpPart.Top) else null
+    val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown() && stackSet && stack.phase == Phase.Rest) npHalves.holding(NpPart.Top) else null
     val live = saverLive()
     val drawn = live?.takeIf { it.current != null && it.startAt < 0 }
     return MusicRead(
