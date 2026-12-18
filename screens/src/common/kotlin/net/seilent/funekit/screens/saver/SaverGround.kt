@@ -458,15 +458,17 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     }
 
     private fun DrawScope.carried(f: SaverFrame, r: Bleed) {
-        drawRect(Ink.bg)
         val t = f.texels
         val img = f.picture.image
         val sx = (size.width - r.left - r.right) / (img.width - t.left - t.right)
         val sy = (size.height - r.top - r.bottom) / (img.height - t.top - t.bottom)
+        val x0 = r.left - t.left * sx
+        val y0 = r.top - t.top * sy
+        if (x0 > 0f || y0 > 0f || x0 + img.width * sx < size.width || y0 + img.height * sy < size.height) drawRect(Ink.bg)
         val s = IntSize(img.width, img.height)
         clipRect {
             withTransform({
-                translate(r.left - t.left * sx, r.top - t.top * sy)
+                translate(x0, y0)
                 scale(sx, sy, Offset.Zero)
             }) {
                 drawImage(img, IntOffset.Zero, s, IntOffset.Zero, s)
