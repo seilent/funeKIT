@@ -3102,6 +3102,7 @@ class MusicHost<S : Any> internal constructor(
         val cover = np.lyricsShown() || asked
         val drop = coverAsked && !asked
         val behind = saverGrow != grow && (saver.up || saver.soon) && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && app.backdropWanted(np.shown.track) && np.artFor == np.shown.track
+        val pre = !asked && saver.soon && !saver.up && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
         val pending = NpCoverGround(
             b = backdrop,
             cover = cover,
@@ -3113,9 +3114,10 @@ class MusicHost<S : Any> internal constructor(
             now = ::now,
             cut = { same -> same || saver.up || drop },
             grow = grow,
-            saverGrow = if (saver.up || behind) saverGrow else grow,
+            saverGrow = if (saver.up || behind || pre) saverGrow else grow,
             covers = saverCover,
             under = behind,
+            pre = pre,
         ) { id, same ->
             npSongArt = id != null
             npCoverShown = id
