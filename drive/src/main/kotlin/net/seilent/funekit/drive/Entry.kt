@@ -37,7 +37,7 @@ object Entry {
         if (!busy.compareAndSet(false, true)) return reply(err(Call(uid, null), BUSY))
         try {
             val words = arg.orEmpty().trim()
-            val job = main.async { answer(uid, method, words) }
+            val job = main.async { answer(uid, pid, method, words) }
             var gone = false
             val r = try {
                 runBlocking {
@@ -66,7 +66,7 @@ object Entry {
         }
     }
 
-    private fun alive(pid: Int): Boolean = try {
+    internal fun alive(pid: Int): Boolean = try {
         Os.kill(pid, 0)
         true
     } catch (e: ErrnoException) {
@@ -85,9 +85,9 @@ object Entry {
         return n?.coerceIn(0L, MAX_WAIT) ?: CALL_MS
     }
 
-    private suspend fun answer(uid: Int, method: String, words: String): String {
+    private suspend fun answer(uid: Int, pid: Int, method: String, words: String): String {
         val b = Drive.bound
-        val c = Call(uid, b)
+        val c = Call(uid, b, pid)
         if (b == null) return err(c, NO_HOST)
         Drive.nextStep()
         return try {
