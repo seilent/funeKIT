@@ -2,8 +2,10 @@ package net.seilent.funekit.drive
 
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val RING = 4096
 private const val EVENT_CHARS = 64
@@ -65,7 +67,15 @@ internal object Trace {
         dropped = 0
         job = (Drive.main ?: throw Refusal(NO_HOST)).launch {
             var was: TraceLook? = null
-            var last: Long? = null
+            launch {
+                var last: Long? = null
+                while (true) {
+                    val l = Drive.bound?.host?.idle?.last
+                    if (l != null && l != last) add("last", l.toString(), SystemClock.uptimeMillis())
+                    last = l
+                    withTimeoutOrNull(TICK_MS) { withFrameMillis { } }
+                }
+            }
             snapshotFlow { look(Drive.bound) }.collect { now ->
                 val t = SystemClock.uptimeMillis()
                 val p = was
@@ -79,9 +89,6 @@ internal object Trace {
                 } else if (p != null) {
                     add(NO_HOST, "", t)
                 }
-                val l = Drive.bound?.host?.idle?.last
-                if (l != null && l != last) add("last", l.toString(), t)
-                last = l
                 was = now
             }
         }
