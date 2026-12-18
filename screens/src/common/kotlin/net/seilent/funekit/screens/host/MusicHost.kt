@@ -4479,7 +4479,7 @@ fun <S : Any> rememberMusicHost(
         np.lyrics.held = held
         onDispose { if (np.lyrics.held === held) np.lyrics.held = { null } }
     }
-    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current, LocalSaverScene.current)
+    host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current, LocalSaverScene.current ?: LocalScene.current)
     return host
 }
 
