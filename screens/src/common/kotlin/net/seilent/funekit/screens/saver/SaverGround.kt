@@ -34,7 +34,7 @@ import kotlin.math.roundToInt
 
 internal const val GROUND_LEAD_MS = 500L
 
-internal val CANVAS = Bleed()
+internal val NO_INSET = Bleed()
 
 private const val BANDS = 2
 
@@ -54,16 +54,16 @@ private class SaverSource {
     private var pic: NpPicture? = null
     private var w = 0
     private var h = 0
-    private var texels = CANVAS
+    private var texels = NO_INSET
     private var src: Pair<IntOffset, IntSize>? = null
 
-    fun of(p: NpPicture, w: Int, h: Int, texels: Bleed = CANVAS): Pair<IntOffset, IntSize>? {
+    fun of(p: NpPicture, w: Int, h: Int, texels: Bleed = NO_INSET): Pair<IntOffset, IntSize>? {
         if (p !== pic || w != this.w || h != this.h || texels != this.texels) {
             pic = p
             this.w = w
             this.h = h
             this.texels = texels
-            src = if (texels == CANVAS) {
+            src = if (texels == NO_INSET) {
                 npSource(p, w, h)
             } else {
                 IntOffset(texels.left, texels.top) to IntSize(p.image.width - texels.left - texels.right, p.image.height - texels.top - texels.bottom)
@@ -90,7 +90,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var src: NpPicture? = null
     private var srcOwn = false
     private var fsrc: NpPicture? = null
-    private var fsrcTexels = CANVAS
+    private var fsrcTexels = NO_INSET
     private var srcSet = false
     private var byFrame = false
     private var laid: NpPicture? = null
@@ -112,7 +112,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var srcBehind: NpPicture? = null
     private var groundBehind: NpPicture? = null
     private var behindAt = -1L
-    private var frameTexels = CANVAS
+    private var frameTexels = NO_INSET
     private var shadeBrush: Brush? = null
     private var shadeTop = 0f
     private var shadeBottom = 0f
@@ -152,7 +152,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         src = p
         srcOwn = own
         fsrc = null
-        fsrcTexels = CANVAS
+        fsrcTexels = NO_INSET
         srcSet = true
         byFrame = false
     }
@@ -181,12 +181,12 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         } else if (e.startAt >= 0 && frame == null && (f == null || e.stage(now) != SaverStage.Black)) {
             set(p, own && p != null)
         } else if (f != null && !(staged && !show && frame !== f)) {
-            setFrame(f, made?.texels ?: CANVAS)
+            setFrame(f, made?.texels ?: NO_INSET)
         } else if (f == null && (show || stale)) {
-            setFrame(null, CANVAS)
+            setFrame(null, NO_INSET)
         } else if (byFrame && fsrc !== frame && fsrc !== f) {
             fsrc = null
-            fsrcTexels = CANVAS
+            fsrcTexels = NO_INSET
         }
         val fed = if (byFrame) fsrc else src
         srcBehind = if (fed != null && (byFrame || !srcOwn)) behind() else null
@@ -247,7 +247,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             return
         }
         frame = null
-        frameTexels = CANVAS
+        frameTexels = NO_INSET
         laid = src
         laidOwn = srcOwn
         latched = src
@@ -277,7 +277,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             latched = b
         }
         frame = null
-        frameTexels = CANVAS
+        frameTexels = NO_INSET
         laid = b
         laidOwn = srcOwn
         if (srcBehind != null) latch(was, srcBehind, now)
@@ -299,12 +299,12 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         laid = null
         laidOwn = false
         frame = null
-        frameTexels = CANVAS
+        frameTexels = NO_INSET
         latched = null
         src = null
         srcOwn = false
         fsrc = null
-        fsrcTexels = CANVAS
+        fsrcTexels = NO_INSET
         srcSet = false
         sharp = false
         leg = GLeg.None
@@ -321,12 +321,12 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         laid = null
         laidOwn = false
         frame = null
-        frameTexels = CANVAS
+        frameTexels = NO_INSET
         latched = null
         src = null
         srcOwn = false
         fsrc = null
-        fsrcTexels = CANVAS
+        fsrcTexels = NO_INSET
         srcSet = false
         stepped = false
         sharp = false
@@ -436,7 +436,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private fun sourceOf(p: NpPicture): SaverSource = if (p === frame) frameSrc else laidSrc
 
     private fun DrawScope.into(r: Bleed, block: DrawScope.() -> Unit) {
-        if (r == CANVAS) block() else inset(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), block)
+        if (r == NO_INSET) block() else inset(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), block)
     }
 
     private fun shadeIn(top: Float, bottom: Float, height: Float): Brush {
@@ -470,13 +470,13 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     }
 
     private fun DrawScope.shaded(p: NpPicture, a: Int, inner: Bleed, fill: Int, carry: Boolean) {
-        val r = if (laidOwn && p === laid) CANVAS else inner
-        if (carry && p === frame && r != CANVAS && frameTexels != CANVAS) {
+        val r = if (laidOwn && p === laid) NO_INSET else inner
+        if (carry && p === frame && r != NO_INSET && frameTexels != NO_INSET) {
             faded(a) { carried(p, r) }
             return
         }
-        val src = sourceOf(p).of(p, size.width.roundToInt() - r.left - r.right, size.height.roundToInt() - r.top - r.bottom, if (p === frame) frameTexels else CANVAS) ?: return
-        val u = groundBehind?.takeIf { r != CANVAS && fill > 0 }
+        val src = sourceOf(p).of(p, size.width.roundToInt() - r.left - r.right, size.height.roundToInt() - r.top - r.bottom, if (p === frame) frameTexels else NO_INSET) ?: return
+        val u = groundBehind?.takeIf { r != NO_INSET && fill > 0 }
         val us = if (u != null) behindSrc.of(u, size.width.roundToInt(), size.height.roundToInt()) else null
         faded(a) {
             drawRect(Ink.bg)
@@ -495,7 +495,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     }
 
     private fun DrawScope.backdrop(b: NpBackdrop, now: Long, a: Int, inner: Bleed, fill: Int) {
-        val u = groundBehind?.takeIf { inner != CANVAS && fill > 0 }
+        val u = groundBehind?.takeIf { inner != NO_INSET && fill > 0 }
         val us = if (u != null) behindSrc.of(u, size.width.roundToInt(), size.height.roundToInt()) else null
         faded(a) {
             drawRect(Ink.bg)
@@ -531,7 +531,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2, inner, fill, carry)
     }
 
-    fun DrawScope.ground(e: SaverScenes, now: Long, inner: Bleed = CANVAS) {
+    fun DrawScope.ground(e: SaverScenes, now: Long, inner: Bleed = NO_INSET) {
         val st = e.stage(now)
         val scene = st == SaverStage.Scene || st == SaverStage.Whoosh || st == SaverStage.Gap
         val g = laidGround
@@ -545,7 +545,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         ops(e, null, now, -1, inner, join(now), true)
     }
 
-    fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean, inner: Bleed = CANVAS) {
+    fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean, inner: Bleed = NO_INSET) {
         drawRect(Ink.bg)
         val content = t16Parts(now - t16).content
         val fill = (NP_OPAQUE - content) * join(now) / NP_OPAQUE
@@ -561,7 +561,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         if (a > 0) shaded(g, a, inner, if (photo) fill else join(now), true)
     }
 
-    fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int, inner: Bleed = CANVAS) {
+    fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int, inner: Bleed = NO_INSET) {
         if (!w.keep || groundA(e, now) <= 0) return
         if (!w.blur) {
             ops(e, b, now, -1, inner, 0, false)

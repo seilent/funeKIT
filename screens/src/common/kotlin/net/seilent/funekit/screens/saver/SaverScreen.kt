@@ -126,7 +126,7 @@ internal fun rememberSaverParts(
     return remember(e, text, tiles, ground, store, lay) { SaverParts(e, text, tiles, ground, store, lay) }
 }
 
-internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean, grow: Bleed = Bleed(), pad: Bleed = CANVAS) {
+internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Boolean, grow: Bleed = Bleed(), pad: Bleed = NO_INSET) {
     val f = r.store ?: return
     val g = r.gate?.value
     val shown = r.up && !r.hiding
@@ -149,7 +149,7 @@ internal fun SaverFeeds(
     mvDue: () -> Boolean = { false },
     mvKnown: () -> Boolean = { true },
     grow: Bleed = Bleed(),
-    pad: Bleed = CANVAS,
+    pad: Bleed = NO_INSET,
 ) {
     SaverTrackFeeds(r, p, gate, np, now, mvDue, mvKnown)
     SaverLaneFeeds(r, p, gate, np, backdrop, src, phoneArt, s, log, grow, pad)
@@ -218,7 +218,7 @@ internal fun SaverLaneFeeds(
     s: Scale,
     log: (String) -> Unit,
     grow: Bleed = Bleed(),
-    pad: Bleed = CANVAS,
+    pad: Bleed = NO_INSET,
 ) {
     val e = p.e
     var generation by remember(src) { mutableLongStateOf(0L) }
@@ -265,7 +265,7 @@ internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): B
     return true
 }
 
-internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null, inner: Bleed = CANVAS) {
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null, inner: Bleed = NO_INSET) {
     with(p.ground) { ground(p.e, t, inner) }
     if (grow == null) {
         if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
