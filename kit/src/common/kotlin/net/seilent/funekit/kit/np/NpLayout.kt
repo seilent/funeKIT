@@ -67,6 +67,8 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
     val artistY: Int = px(if (ls != null) ls.npArtistYLand + dy else b.npArtistY - lift, p)
     val albumY: Int = px(if (ls != null) ls.npAlbumYLand + dy else b.npAlbumY, p)
     val fromY: Int = px(if (ls != null) ls.npFromBaselineLand + dy else b.npFromBaseline - lift, p)
+    private val artistTop: Int = artistY - Metrics.ascent(rolePx(Roles.npViewArtist, s, p))
+    private val fromTop: Int = fromY - Metrics.ascent(rolePx(Roles.sectionLabel, s, p))
 
     val artSide: Int = px(artU, p)
     val artX: Int = px(artXU, p)
@@ -195,7 +197,12 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
     private val columnU: Float = (artXU + artU + textXU) / HALF
     private val columnX: Int = px(columnU, p)
 
-    val wakeBands: Map<NpWakeBand, NpRect> = run {
+    private val linesBands: Map<NpWakeBand, NpRect> = bandsOf(artistTop)
+    private val fromBands: Map<NpWakeBand, NpRect> = bandsOf(min(artistTop, fromTop))
+
+    fun wakeBands(variant: Boolean): Map<NpWakeBand, NpRect> = if (variant) fromBands else linesBands
+
+    private fun bandsOf(lineTop: Int): Map<NpWakeBand, NpRect> {
         val w = s.widthPx
         val h = s.heightPx
         var last = 0
@@ -204,12 +211,12 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             return last
         }
         if (ls != null) {
-            val top = next(backClip.y1)
+            val top = next(min(backClip.y1, lineTop))
             val ring = next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p))
             val title = albumCut(ls).coerceIn(top, ring)
             val next = nextCut().coerceIn(title, ring)
             val times = bar.y1.coerceIn(top, ring)
-            return@run mapOf(
+            return mapOf(
                 NpWakeBand.Top to NpRect(0, 0, w, top),
                 NpWakeBand.Text to NpRect(columnX, top, w, title),
                 NpWakeBand.Art to NpRect(0, top, columnX, times),
@@ -221,7 +228,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
         }
         val e = intArrayOf(
             0,
-            next(backClip.y1),
+            next(min(backClip.y1, lineTop)),
             next(artY),
             next(bar.y1),
             next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p)),
@@ -229,7 +236,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p)),
             next(h),
         )
-        NpWakeBand.entries.associateWith { NpRect(0, e[it.ordinal], w, e[it.ordinal + 1]) }
+        return NpWakeBand.entries.associateWith { NpRect(0, e[it.ordinal], w, e[it.ordinal + 1]) }
     }
 
     fun partRects(variant: Boolean, lyrics: Boolean): Map<Part, NpRect> {

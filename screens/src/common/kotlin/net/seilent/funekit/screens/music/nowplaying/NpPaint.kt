@@ -730,7 +730,7 @@ class NpPaint(
         for ((h, _) in halves) {
             val shown = h.parts - NpPart.Status
             if (shown.isEmpty()) continue
-            val r = h.g.wakeBands[band] ?: continue
+            val r = h.g.wakeBands(m.variant)[band] ?: continue
             if (r.w <= 0 || r.h <= 0) continue
             val z = zoom(h.g)
             val at = Offset(-h.x.toFloat() - k.x, -(h.y - h.dy).toFloat() - k.y)
