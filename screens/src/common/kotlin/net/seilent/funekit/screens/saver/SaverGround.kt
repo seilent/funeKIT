@@ -443,37 +443,33 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             return
         }
         val src = sourceOf(p).of(p, size.width.roundToInt() - r.left - r.right, size.height.roundToInt() - r.top - r.bottom, fr?.texels ?: NO_INSET) ?: return
-        val u = groundBehind?.takeIf { r != NO_INSET && fill > 0 }
-        val us = if (u != null) behindSrc.of(u, size.width.roundToInt(), size.height.roundToInt()) else null
         faded(a) {
             drawRect(Ink.bg)
-            if (u != null && us != null) {
-                faded(fill, fillPaint) {
-                    npLayer(u.image, us, 1f)
-                    drawRect(npShade)
-                }
-            }
+            val filled = fillBeside(r, fill)
             into(r) {
-                if (u != null && us != null) drawRect(Ink.bg)
+                if (filled) drawRect(Ink.bg)
                 npLayer(p.image, src, 1f)
                 drawRect(npShade)
             }
         }
     }
 
+    private fun DrawScope.fillBeside(inner: Bleed, fill: Int): Boolean {
+        val u = groundBehind?.takeIf { inner != NO_INSET && fill > 0 } ?: return false
+        val us = behindSrc.of(u, size.width.roundToInt(), size.height.roundToInt()) ?: return false
+        faded(fill, fillPaint) {
+            npLayer(u.image, us, 1f)
+            drawRect(npShade)
+        }
+        return true
+    }
+
     private fun DrawScope.backdrop(b: NpBackdrop, now: Long, a: Int, inner: Bleed, fill: Int) {
-        val u = groundBehind?.takeIf { inner != NO_INSET && fill > 0 }
-        val us = if (u != null) behindSrc.of(u, size.width.roundToInt(), size.height.roundToInt()) else null
         faded(a) {
             drawRect(Ink.bg)
-            if (u != null && us != null) {
-                faded(fill, fillPaint) {
-                    npLayer(u.image, us, 1f)
-                    drawRect(npShade)
-                }
-            }
+            val filled = fillBeside(inner, fill)
             into(inner) {
-                if (u != null && us != null) drawRect(Ink.bg)
+                if (filled) drawRect(Ink.bg)
                 n = 0
                 scope = this
                 b.each(now, this@SaverGround)
