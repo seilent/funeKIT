@@ -108,6 +108,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var cuts = 0
     private var cutSeen = false
     private var wasStale = false
+    private var showDue = false
     private var bandOf: NpPicture? = null
     private var bandN = -1
     private var bandAt = Long.MIN_VALUE
@@ -130,7 +131,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
 
     val frame: NpPicture? get() = framed?.picture
 
-    var cover: (NpPicture) -> NpPicture = { it }
+    var cover: (NpPicture) -> NpPicture? = { it }
 
     var behind: () -> NpPicture? = { null }
 
@@ -172,11 +173,16 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     }
 
     fun feed(e: SaverScenes, now: Long, b: NpBackdrop, made: SaverFrame?, blur: Boolean, staged: Boolean, stale: Boolean) {
-        val show = sync(e)
+        val show = sync(e) || showDue
+        showDue = false
         if (stale && !wasStale) drop()
         wasStale = stale
         val raw = b.shown
         val shown = raw?.let(cover)
+        if (raw != null && shown == null && !stale) {
+            showDue = show
+            return
+        }
         val own = shown != null && shown !== raw
         val p = if (stale) null else shown
         val f = if (stale) null else made

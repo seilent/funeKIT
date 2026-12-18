@@ -94,7 +94,7 @@ internal fun NpCoverGround(
     val want = (if (cover) done?.picture else null) ?: pic
     LaunchedEffect(want, wait) {
         if (wait) return@LaunchedEffect
-        covers?.shown(want, done?.takeIf { saverGrow != grow && want != null && want === it.picture }?.saver)
+        covers?.shown(want, done?.takeIf { saverGrow != grow && want != null && want === it.picture }?.saver, scale.widthPx + saverGrow.left + saverGrow.right, scale.heightPx + saverGrow.top + saverGrow.bottom)
         val id = done?.takeIf { want != null && it.picture === want }?.artId
         val t = now()
         val same = id != null && id === showing
@@ -156,13 +156,24 @@ internal class SaverCover {
     var saver: NpPicture? = null
         private set
     var behind: NpPicture? by mutableStateOf<NpPicture?>(null, referentialEqualityPolicy())
+    private var wantW = -1
+    private var wantH = -1
+    private var builtW = -1
+    private var builtH = -1
 
-    fun shown(page: NpPicture?, saver: NpPicture?) {
-        this.page = page
-        this.saver = saver
+    fun want(w: Int, h: Int) {
+        wantW = w
+        wantH = h
     }
 
-    fun of(p: NpPicture): NpPicture = if (p === page) saver ?: p else p
+    fun shown(page: NpPicture?, saver: NpPicture?, w: Int, h: Int) {
+        this.page = page
+        this.saver = saver
+        builtW = w
+        builtH = h
+    }
+
+    fun of(p: NpPicture): NpPicture? = if (p !== page) p else if (saver != null && (builtW != wantW || builtH != wantH)) null else saver ?: p
 }
 
 private class Blurred(val art: ImageBitmap, val scale: Scale, val grow: Bleed, val picture: NpPicture?, val artId: Any?, val saverGrow: Bleed, val saver: NpPicture?, val paged: Boolean) {

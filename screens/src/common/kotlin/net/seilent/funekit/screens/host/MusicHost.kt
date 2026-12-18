@@ -3124,6 +3124,7 @@ class MusicHost<S : Any> internal constructor(
             if (id != null && !same) app.npSongArtShown()
         }
         SideEffect {
+            saverCover.want(npGeo.s.widthPx + saverGrow.left + saverGrow.right, npGeo.s.heightPx + saverGrow.top + saverGrow.bottom)
             groundSeen = shown to pending
             coverAsked = asked
         }
