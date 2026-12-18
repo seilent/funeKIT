@@ -59,8 +59,8 @@ internal fun DrawScope.npZoomOps(p: NpPaint, q: NpParts, e: Long, now: Long) {
 }
 
 internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long): NpZoom {
-    if (b == NpWakeBand.Title || b == NpWakeBand.Next) {
-        return NpZoom(fxU(z.scale(b, now)), px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
+    if (b == NpWakeBand.Title || b == NpWakeBand.Next || g.landscape && !z.back && b == NpWakeBand.Text) {
+        return NpZoom(fxU(z.scale(NpWakeBand.Title, now)), px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
     }
     if (b == NpWakeBand.Art) return NpZoom(fxU(z.scale(b, now)), midX(g), artY(g))
     val back = z.back
