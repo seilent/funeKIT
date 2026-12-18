@@ -4,6 +4,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.kit.saver.SaverScene
+import net.seilent.funekit.kit.saver.SaverStage
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.screens.host.MusicRead
 import net.seilent.funekit.screens.host.entryIs
@@ -87,7 +89,15 @@ private fun parse(words: String): Ask {
     }
     if (conds.isEmpty() && after == null) throw Refusal("$UNKNOWN wait")
     if (bound > MAX_WAIT) throw Refusal(BAD_BOUND)
+    conds.firstOrNull { !fits(it.key, it.value) }?.let { throw Refusal("$UNKNOWN ${it.key}${if (it.key.endsWith('>')) "" else "="}${it.value}") }
     return Ask(conds, after, bound)
+}
+
+private fun fits(k: String, v: String): Boolean = when {
+    k.endsWith('>') -> v.toLongOrNull() != null
+    k == "saverScene" -> SaverScene.entries.any { it.name == v }
+    k == "saverStage" -> SaverStage.entries.any { it.name.lowercase() == v }
+    else -> true
 }
 
 private class WaitLook(private val b: Bound) {
