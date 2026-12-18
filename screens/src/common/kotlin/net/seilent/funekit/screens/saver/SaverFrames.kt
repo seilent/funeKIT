@@ -16,7 +16,7 @@ import kotlin.coroutines.CoroutineContext
 
 private const val OPAQUE = 0xFF000000.toInt()
 
-internal class SaverFrame(val picture: NpPicture, val texels: Bleed)
+internal class SaverFrame(val picture: NpPicture, val texels: Bleed, val pad: Bleed)
 
 internal fun saverFrame(p: NpPicture, w: Int, h: Int, pad: Bleed, s: Scale): SaverFrame? {
     val (at, size) = npSource(p, w, h) ?: return null
@@ -42,7 +42,7 @@ internal fun saverFrame(p: NpPicture, w: Int, h: Int, pad: Bleed, s: Scale): Sav
     CoverBlur.blur(out, pw, ph, CoverBlur.radius(CoverBlur.sigma(s)))
     for (i in out.indices) out[i] = out[i] or OPAQUE
     val raster = Kit.host.raster
-    return SaverFrame(NpPicture(raster.compose(raster.fromArgb(out, pw, ph)), whole = true), Bleed(pl, pt, pr, pb))
+    return SaverFrame(NpPicture(raster.compose(raster.fromArgb(out, pw, ph)), whole = true), Bleed(pl, pt, pr, pb), pad)
 }
 
 internal class SaverFrames(private val onMade: () -> Unit, private val build: (NpPicture, Int, Int, Bleed, Scale) -> SaverFrame? = ::saverFrame) : SynchronizedObject() {
