@@ -748,10 +748,7 @@ class NpPaint(
                 }
             }
             if (h.flat && open) {
-                val c = NpRect(if (r.x0 <= 0 && k.x > 0) -k.x else r.x0, if (r.y0 <= 0 && k.y > 0) -k.y else r.y0, r.x1, r.y1)
-                val x0 = z.x + (c.x0 - z.x) * z.k
-                val y0 = z.y + (c.y0 - z.y) * z.k
-                clipRect(if (k.x > 0) maxOf(x0, -k.x.toFloat()) else x0, if (k.y > 0) maxOf(y0, -k.y.toFloat()) else y0, z.x + (c.x1 - z.x) * z.k, z.y + (c.y1 - z.y) * z.k) { blit(c) }
+                blit(NpRect(if (r.x0 <= 0 && k.x > 0) -k.x else r.x0, if (r.y0 <= 0 && k.y > 0) -k.y else r.y0, r.x1, r.y1))
             } else {
                 npHalf(h) { blit(r) }
             }
@@ -825,7 +822,7 @@ class NpPaint(
             }
             if (whole) {
                 translate(h.x.toFloat(), (h.y - h.dy).toFloat()) {
-                    if (h.flat) clipRect(-o.x.toFloat(), -o.y.toFloat(), size.width, size.height) { body(true) } else body(true)
+                    body(true)
                 }
             }
             if (inHalf.isNotEmpty()) npHalf(h) { body(false) }
