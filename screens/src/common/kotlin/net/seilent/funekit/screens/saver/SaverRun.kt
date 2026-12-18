@@ -91,7 +91,15 @@ internal class SaverRun {
     var landedAt by mutableLongStateOf(Long.MIN_VALUE)
         private set
     var gate: State<SaverGate>? by mutableStateOf(null, referentialEqualityPolicy())
-    var tick by mutableLongStateOf(0L)
+    private var tickNow by mutableLongStateOf(0L)
+    var tickWas = 0L
+        private set
+    var tick: Long
+        get() = tickNow
+        set(v) {
+            if (v != tickNow) tickWas = tickNow
+            tickNow = v
+        }
     var playing by mutableStateOf(false)
     val frames = Channel<Unit>(Channel.CONFLATED)
     var scenes: SaverScenes? by mutableStateOf(null, referentialEqualityPolicy())
@@ -126,6 +134,7 @@ internal class SaverRun {
     fun show(now: Long, seed: Long, staged: Boolean, photoShown: Boolean) {
         val s = scenes ?: return
         wakeLand()
+        ground?.forget()
         s.show(now, seed)
         hiding = false
         t16At = if (staged) now else -1

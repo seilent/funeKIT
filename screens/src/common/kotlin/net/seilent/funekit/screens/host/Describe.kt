@@ -302,9 +302,8 @@ private fun <S : Any> MusicHost<S>.saverGroundWord(): String? {
     if (!r.up || r.hiding || e == null || g == null) return null
     if (e.mvOn || e.mvOnly) return GROUND_MV
     val t16 = r.t16At
-    if (t16 < 0 && e.progress(r.tick) < 1f) return null
-    val shown = if (t16 >= 0) g.stagedShown(r.tick, t16, r.gate?.value?.blur == true && saverPhoto() != null, r.t16Photo) else g.shown(e, r.tick)
-    return when (shown) {
+    if (t16 < 0 && e.progress(r.tick) < 1f || g.drawnAt != r.tick && g.drawnAt != r.tickWas) return null
+    return when (g.drawnWord) {
         GroundShown.Bg -> GROUND_BG
         GroundShown.Cover -> GROUND_COVER
         GroundShown.Photo -> GROUND_PHOTO
