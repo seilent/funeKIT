@@ -213,6 +213,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val vol = over?.kind == OverKind.Volume
     val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown()) npHalves.holding(NpPart.Top) else null
     val live = saverLive()
+    val drawn = live?.takeIf { it.current != null && it.startAt < 0 }
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -244,10 +245,10 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         toastTrack = shown && toast.isTrack,
         volumeLines = if (vol) volLines(t) else null,
         volumeSeek = vol && hud.pendingSeek() != null && volSeekDue(),
-        saverScene = live?.current?.name,
+        saverScene = drawn?.current?.name,
         saverStage = live?.stage(saver.tick)?.name?.lowercase(),
-        saverSceneAt = live?.sceneStart,
-        saverSceneMs = live?.let { saver.tick - it.sceneStart },
+        saverSceneAt = drawn?.sceneStart,
+        saverSceneMs = drawn?.let { saver.tick - it.sceneStart },
         saverPin = saver.scenes?.pinned?.name,
     )
 }
