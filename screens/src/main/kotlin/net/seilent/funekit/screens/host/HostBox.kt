@@ -69,8 +69,8 @@ private fun growOf(bleed: Bleed, kept: Bleed, np: Scale, w: Int) = Bleed(
 )
 
 private fun spanOf(bleed: Bleed, kept: Bleed, scene: Bleed, np: Scale, w: Int): Bleed {
-    require(np.left != 0 || maxOf(0, bleed.left - kept.left) >= maxOf(0, bleed.left - scene.left)) { "saver rect keeps out more than scene on the left" }
-    require(np.left + np.widthPx != w || maxOf(0, bleed.right - kept.right) >= maxOf(0, bleed.right - scene.right)) { "saver rect keeps out more than scene on the right" }
+    require(maxOf(0, bleed.left - kept.left) >= maxOf(0, bleed.left - scene.left)) { "saver rect keeps out more than scene on the left" }
+    require(maxOf(0, bleed.right - kept.right) >= maxOf(0, bleed.right - scene.right)) { "saver rect keeps out more than scene on the right" }
     require(maxOf(0, bleed.top - kept.top) >= maxOf(0, bleed.top - scene.top)) { "saver rect keeps out more than scene at the top" }
     require(maxOf(0, bleed.bottom - kept.bottom) >= maxOf(0, bleed.bottom - scene.bottom)) { "saver rect keeps out more than scene at the bottom" }
     return Bleed(
