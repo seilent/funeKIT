@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.saver
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -115,6 +116,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private var behindAt = -1L
     private var behindWas: NpPicture? = null
     private var wasA = 0
+    private var layerRect = Rect.Zero
     private var shadeBrush: Brush? = null
     private var shadeTop = 0f
     private var shadeBottom = 0f
@@ -420,20 +422,26 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         if (src != null) d.npLayer(p.image, src, alpha)
     }
 
-    private fun DrawScope.faded(a: Int, paint: Paint = fade, block: DrawScope.() -> Unit) {
+    private inline fun DrawScope.faded(a: Int, paint: Paint = fade, block: DrawScope.() -> Unit) {
         if (a >= NP_OPAQUE) {
             block()
             return
         }
         paint.alpha = a / NP_OPAQUE.toFloat()
-        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+        drawContext.canvas.saveLayer(layerOf(size), paint)
         block()
         drawContext.canvas.restore()
     }
 
+    private fun layerOf(s: Size): Rect {
+        val r = layerRect
+        if (r.width == s.width && r.height == s.height) return r
+        return Rect(0f, 0f, s.width, s.height).also { layerRect = it }
+    }
+
     private fun sourceOf(p: NpPicture): SaverSource = if (p === frame) frameSrc else laidSrc
 
-    private fun DrawScope.into(r: Bleed, block: DrawScope.() -> Unit) {
+    private inline fun DrawScope.into(r: Bleed, block: DrawScope.() -> Unit) {
         if (r == NO_INSET) block() else inset(r.left.toFloat(), r.top.toFloat(), r.right.toFloat(), r.bottom.toFloat(), block)
     }
 
