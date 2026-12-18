@@ -314,33 +314,16 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         srcBehind = null
         groundBehind = null
         behindAt = -1
-        behindSrc.drop()
-    }
-
-    fun release() {
-        laid = null
-        laidOwn = false
-        frame = null
-        frameTexels = NO_INSET
-        latched = null
-        src = null
-        srcOwn = false
-        fsrc = null
-        fsrcTexels = NO_INSET
-        srcSet = false
-        stepped = false
-        sharp = false
-        leg = GLeg.None
-        legAt = -1
-        laidAt = -1
-        bandN = -1
-        srcBehind = null
-        groundBehind = null
-        behindAt = -1
         laidSrc.drop()
         frameSrc.drop()
         behindSrc.drop()
         for (s in sources) s.drop()
+    }
+
+    fun release() {
+        drop()
+        stepped = false
+        laidAt = -1
     }
 
     fun keep(e: SaverScenes, now: Long) {
