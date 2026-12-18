@@ -586,7 +586,7 @@ class NpPaint(
         return Edges(r.x0 + h.x, r.y0 + y, r.x1 + h.x, r.y1 + y)
     }
 
-    internal var corner: () -> IntOffset = { IntOffset.Zero }
+    internal var corner: IntOffset = IntOffset.Zero
 
     private val fade = Paint()
     private var bandsLayer: GraphicsLayer? = null
@@ -698,7 +698,7 @@ class NpPaint(
     }
 
     fun DrawScope.npBands(owner: Any?, at: Long, from: Long, fresh: Boolean, now: Long, layer: GraphicsLayer) {
-        val k = corner()
+        val k = corner
         val s = IntSize(size.width.roundToInt() + k.x, size.height.roundToInt() + k.y)
         if (s.width <= 0 || s.height <= 0) return
         val held = bandsLayer != null && bandsOwner === owner && bandsAt == at && bandsFrom == from && bandsSize == s && bandsCorner == k
@@ -792,7 +792,7 @@ class NpPaint(
         rows: Boolean? = null,
         parts: (Set<NpPart>) -> Set<NpPart>,
     ) {
-        val o = corner()
+        val o = corner
         val open = o.x > 0 || o.y > 0
         for ((h, k) in halves) {
             val shown = parts(h.parts)

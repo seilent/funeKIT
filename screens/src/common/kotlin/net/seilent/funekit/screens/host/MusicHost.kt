@@ -4326,14 +4326,7 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         val b = backdrop
-        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) {
-            npPaint { false }.apply {
-                corner = {
-                    val on = if (r.zoom != null) r.zoomIlude else iludeAt(r.scenes?.stage(r.tick), r.t16At)
-                    if (on) IntOffset(if (env.npX == 0) saverGrow.left else 0, saverGrow.top) else IntOffset.Zero
-                }
-            }
-        }
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
         val bands = rememberGraphicsLayer()
         DisposableEffect(paint) { onDispose { paint.dropBands() } }
         LaunchedEffect(paint) {
@@ -4348,6 +4341,8 @@ class MusicHost<S : Any> internal constructor(
             val t = r.tick
             val z = r.zoom
             val t16 = r.t16At
+            val on = if (z != null) r.zoomIlude else iludeAt(e.stage(t), t16)
+            paint.corner = if (on) IntOffset(if (env.npX == 0) g.left else 0, g.top) else IntOffset.Zero
             if (z != null) {
                 if (!e.mvResting) {
                     drawRect(Ink.bg)
