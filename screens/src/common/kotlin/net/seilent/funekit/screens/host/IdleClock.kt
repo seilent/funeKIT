@@ -3,6 +3,7 @@ package net.seilent.funekit.screens.host
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -16,8 +17,11 @@ private const val MS_PER_S = 1000f
 internal val RETURN_MS = (Tok.settings_npReturn * MS_PER_S).toLong()
 
 class IdleClock(now0: Long) {
-    var last by mutableLongStateOf(now0)
+    var last = now0
         private set
+    internal var leadStamps by mutableIntStateOf(0)
+        private set
+    internal var leading = false
     var returned by mutableLongStateOf(Long.MIN_VALUE)
         private set
     var held by mutableStateOf(false)
@@ -73,6 +77,7 @@ class IdleClock(now0: Long) {
     fun stamp(now: Long) {
         last = now
         spent = false
+        if (leading) leadStamps++
     }
 
     internal fun returnedAt(now: Long) {

@@ -4214,7 +4214,7 @@ class MusicHost<S : Any> internal constructor(
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
         saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
         np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt, saver.scenes,
-        if (saver.soon) c.last else null,
+        if (saver.soon) c.leadStamps else null,
     )
 
     internal fun saverPhoto(): NpPicture? = backdrop.shown?.takeIf { !it.whole }
@@ -4232,6 +4232,7 @@ class MusicHost<S : Any> internal constructor(
                 val g = saver.gate?.value
                 if (!saverArmed(c, g) || g == null) {
                     late = -1
+                    c.leading = false
                     saver.soon = false
                     saver.groundSoon = false
                     snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
@@ -4243,6 +4244,7 @@ class MusicHost<S : Any> internal constructor(
                 val t = now()
                 if (offRefuses(g, c.last, due, keepScreenOn)) {
                     late = -1
+                    c.leading = false
                     saver.soon = false
                     saver.groundSoon = false
                     snapshotFlow { saverInputs(c) }.drop(1).first()
@@ -4256,6 +4258,7 @@ class MusicHost<S : Any> internal constructor(
                 val soonAt = due - GROUND_LEAD_MS
                 if (t < due) {
                     saver.soon = t >= from
+                    c.leading = saver.soon
                     saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
                     if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow, innerOf(saverGrow, grow))
@@ -4266,10 +4269,12 @@ class MusicHost<S : Any> internal constructor(
                     continue
                 }
                 late = -1
+                c.leading = false
                 saver.showAt(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L && !np.variantFading(t), backdrop, saverPhoto(), g.blur)
                 snapshotFlow { saver.up }.first { !it }
             }
         } finally {
+            c.leading = false
             saver.soon = false
             saver.groundSoon = false
         }
