@@ -191,8 +191,6 @@ object CoverBlur {
         return pack(ch(RED), ch(GREEN), ch(0))
     }
 
-    fun image(image: ImageBitmap, bw: Int, bh: Int, s: Scale): ImageBitmap? = blurred(pixels(image), image.width, image.height, bw, bh, s)
-
     internal fun pixels(image: ImageBitmap): IntArray {
         val src = IntArray(image.width * image.height)
         image.readPixels(src)
