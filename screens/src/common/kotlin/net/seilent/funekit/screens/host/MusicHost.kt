@@ -4231,7 +4231,7 @@ class MusicHost<S : Any> internal constructor(
                     saver.soon = t >= from
                     saver.groundSoon = t >= soonAt
                     if (t >= from) saver.lay?.ahead(t, due)
-                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow)
+                    if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow, innerOf(saverGrow, grow))
                     val p = saverPhoto()
                     val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
                     val at = if (t < from) from else due
@@ -4260,7 +4260,8 @@ class MusicHost<S : Any> internal constructor(
             ground.behind = { saverCover.behind }
         }
         val phone by app.phone.collectAsState()
-        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow)
+        val d = remember(saverGrow, grow) { innerOf(saverGrow, grow) }
+        SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow, d)
         MvPieces(r, parts, false)
         LaunchedEffect(this) {
             var was: Boolean? = null
@@ -4344,7 +4345,6 @@ class MusicHost<S : Any> internal constructor(
         }
         MvCanvas(r, e, modifier = rate)
         val g = saverGrow
-        val d = remember(g, grow) { innerOf(g, grow) }
         Canvas(
             Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) }.then(rate),

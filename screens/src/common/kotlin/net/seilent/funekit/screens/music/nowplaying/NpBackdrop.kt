@@ -161,6 +161,28 @@ internal val npShade: Brush
         )
     }
 
+internal fun npShadeIn(top: Float, bottom: Float, height: Float): Brush {
+    val rh = bottom - top
+    val p0 = Tok.backdrop_stop0_pos
+    val p1 = Tok.backdrop_stop1_pos
+    val p2 = Tok.backdrop_stop2_pos
+    val a0 = Tok.backdrop_stop0_alpha
+    val a1 = Tok.backdrop_stop1_alpha
+    val a2 = Tok.backdrop_stop2_alpha
+    val y0 = ((top + p0 * rh) / height).coerceIn(0f, 1f)
+    val y1 = ((top + p1 * rh) / height).coerceIn(y0, 1f)
+    val y2 = ((top + p2 * rh) / height).coerceIn(y1, 1f)
+    val first = a0 + (a1 - a0) * (-top / rh - p0) / (p1 - p0)
+    val last = a1 + (a2 - a1) * ((height - top) / rh - p1) / (p2 - p1)
+    return Brush.verticalGradient(
+        0f to Ink.bg.copy(alpha = first.coerceIn(0f, 1f)),
+        y0 to Ink.bg.copy(alpha = a0),
+        y1 to Ink.bg.copy(alpha = a1),
+        y2 to Ink.bg.copy(alpha = a2),
+        1f to Ink.bg.copy(alpha = last.coerceIn(0f, 1f)),
+    )
+}
+
 internal fun npSource(p: NpPicture, w: Int, h: Int): Pair<IntOffset, IntSize>? =
     if (p.whole) IntOffset.Zero to IntSize(p.image.width, p.image.height) else npCrop(p.image.width, p.image.height, w, h, p.focus)
 

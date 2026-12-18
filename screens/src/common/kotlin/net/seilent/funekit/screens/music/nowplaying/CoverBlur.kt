@@ -165,7 +165,7 @@ object CoverBlur {
         }
     }
 
-    fun cover(src: IntArray, w: Int, h: Int, bw: Int, bh: Int, s: Scale): Grid? {
+    internal fun sample(src: IntArray, w: Int, h: Int, bw: Int, bh: Int): Grid? {
         if (w <= 0 || h <= 0 || bw <= 0 || bh <= 0) return null
         val g = grid(bw, bh)
         val gw = g[0]
@@ -178,9 +178,11 @@ object CoverBlur {
             if (c[0] <= 0 || c[1] <= 0) return null
             bilinear(src, w, (w - c[0]) / TWO, (h - c[1]) / TWO, c[0], c[1], gw, gh)
         }
-        blur(px, gw, gh, radius(sigma(s)))
         return Grid(gw, gh, px)
     }
+
+    fun cover(src: IntArray, w: Int, h: Int, bw: Int, bh: Int, s: Scale): Grid? =
+        sample(src, w, h, bw, bh)?.also { blur(it.px, it.w, it.h, radius(sigma(s))) }
 
     fun overTile(argb: Int): Int {
         val a = argb ushr ALPHA and BYTE

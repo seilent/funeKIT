@@ -139,7 +139,7 @@ internal class SaverRun {
         val e = scenes
         val g = ground
         if (e != null && g != null) {
-            g.feed(e, now, backdrop, store?.of(photo), blur, false, false)
+            g.feed(e, now, backdrop, store?.frameOf(photo), blur, false, false)
             g.step(e, now, false)
         }
         tick = now
