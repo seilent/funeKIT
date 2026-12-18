@@ -481,11 +481,11 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         drawRect(shadeIn(r.top.toFloat(), size.height - r.bottom, size.height))
     }
 
-    private fun DrawScope.shaded(p: NpPicture, a: Int, inner: Bleed, fill: Int, carry: Boolean, now: Long) {
+    private fun DrawScope.shaded(p: NpPicture, a: Int, inner: Bleed, fill: Int, now: Long) {
         val l = laid
         val r = if (l != null && l.own && p === l.picture) NO_INSET else inner
         val fr = framed?.takeIf { it.picture === p }
-        if (carry && fr != null && r != NO_INSET && fr.texels != NO_INSET) {
+        if (fr != null && r != NO_INSET && fr.texels != NO_INSET) {
             faded(a) { carried(fr, r) }
             return
         }
@@ -541,7 +541,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         }
     }
 
-    private fun DrawScope.ops(e: SaverScenes, b: NpBackdrop?, now: Long, fv: Int, inner: Bleed, fill: Int, carry: Boolean) {
+    private fun DrawScope.ops(e: SaverScenes, b: NpBackdrop?, now: Long, fv: Int, inner: Bleed, fill: Int) {
         val g = laidGround ?: return
         val pair = paired
         val bd = fv >= 0 && !pair
@@ -550,10 +550,10 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         val a1 = under(ga, f)
         val a2 = over(ga, f)
         if (a1 > 0) {
-            if (bd && b != null) backdrop(b, now, a1, inner, fill) else shaded(g, a1, inner, fill, carry, now)
+            if (bd && b != null) backdrop(b, now, a1, inner, fill) else shaded(g, a1, inner, fill, now)
         }
         val fr = frame
-        if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2, inner, fill, carry, now)
+        if ((pair || bd) && a2 > 0 && fr != null) shaded(fr, a2, inner, fill, now)
     }
 
     fun DrawScope.ground(e: SaverScenes, now: Long, inner: Bleed = NO_INSET) {
@@ -563,11 +563,11 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         val ga = groundA(e, now)
         val f = pairF(now)
         if (g != null && under(ga, f) >= NP_OPAQUE && over(ga, f) <= 0) {
-            shaded(g, NP_OPAQUE, inner, NP_OPAQUE, true, now)
+            shaded(g, NP_OPAQUE, inner, NP_OPAQUE, now)
             return
         }
         drawRect(if (scene || g != null) Ink.bg else Ink.black)
-        ops(e, null, now, -1, inner, NP_OPAQUE, true)
+        ops(e, null, now, -1, inner, NP_OPAQUE)
     }
 
     fun DrawScope.staged(b: NpBackdrop, now: Long, t16: Long, blur: Boolean, photo: Boolean, inner: Bleed = NO_INSET) {
@@ -578,21 +578,21 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             val fr = frame
             if (b.shown != null) backdrop(b, now, NP_OPAQUE, inner, 0)
             val a = NP_OPAQUE - content
-            if (a > 0) if (fr != null) shaded(fr, a, inner, fill, true, now) else drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat())
+            if (a > 0) if (fr != null) shaded(fr, a, inner, fill, now) else drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat())
             return
         }
         val g = laidGround ?: return
         val a = if (photo) NP_OPAQUE else NP_OPAQUE - content
-        if (a > 0) shaded(g, a, inner, if (photo) fill else NP_OPAQUE, true, now)
+        if (a > 0) shaded(g, a, inner, if (photo) fill else NP_OPAQUE, now)
     }
 
     fun DrawScope.wake(e: SaverScenes, b: NpBackdrop, now: Long, w: SaverWakeGround, art: Int, inner: Bleed = NO_INSET) {
         if (!w.keep || groundA(e, now) <= 0) return
         if (!w.blur) {
-            ops(e, b, now, -1, inner, 0, false)
+            ops(e, b, now, -1, inner, NP_OPAQUE)
             return
         }
-        ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE), inner, 0, false)
+        ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE), inner, 0)
     }
 }
 
