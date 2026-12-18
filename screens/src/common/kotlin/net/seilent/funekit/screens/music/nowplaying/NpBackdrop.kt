@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas as ImageCanvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -174,13 +175,25 @@ internal fun npShadeIn(top: Float, bottom: Float, height: Float): Brush {
     val y2 = ((top + p2 * rh) / height).coerceIn(y1, 1f)
     val first = a0 + (a1 - a0) * (-top / rh - p0) / (p1 - p0)
     val last = a1 + (a2 - a1) * ((height - top) / rh - p1) / (p2 - p1)
-    return Brush.verticalGradient(
-        0f to Ink.bg.copy(alpha = first.coerceIn(0f, 1f)),
-        y0 to Ink.bg.copy(alpha = a0),
-        y1 to Ink.bg.copy(alpha = a1),
-        y2 to Ink.bg.copy(alpha = a2),
-        1f to Ink.bg.copy(alpha = last.coerceIn(0f, 1f)),
-    )
+    val stops = ArrayList<Pair<Float, Color>>()
+    if (first in 0f..1f) {
+        stops += 0f to Ink.bg.copy(alpha = first)
+    } else {
+        val b = first.coerceIn(0f, 1f)
+        stops += 0f to Ink.bg.copy(alpha = b)
+        stops += ((top + (p0 + (b - a0) * (p1 - p0) / (a1 - a0)) * rh) / height).coerceIn(0f, y0) to Ink.bg.copy(alpha = b)
+    }
+    stops += y0 to Ink.bg.copy(alpha = a0)
+    stops += y1 to Ink.bg.copy(alpha = a1)
+    stops += y2 to Ink.bg.copy(alpha = a2)
+    if (last in 0f..1f) {
+        stops += 1f to Ink.bg.copy(alpha = last)
+    } else {
+        val b = last.coerceIn(0f, 1f)
+        stops += ((top + (p1 + (b - a1) * (p2 - p1) / (a2 - a1)) * rh) / height).coerceIn(y2, 1f) to Ink.bg.copy(alpha = b)
+        stops += 1f to Ink.bg.copy(alpha = b)
+    }
+    return Brush.verticalGradient(*stops.toTypedArray())
 }
 
 internal fun npSource(p: NpPicture, w: Int, h: Int): Pair<IntOffset, IntSize>? =
