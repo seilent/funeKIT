@@ -392,13 +392,15 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     }
 
     fun moving(e: SaverScenes, now: Long): Boolean {
-        if (behindAt >= 0 && now - behindAt < FADE) return true
+        if (behindAt >= 0 && now - behindAt < FADE && fillRead()) return true
         if (paired && pairF(now) < NP_OPAQUE) return true
         if (leg == GLeg.Landing) return now - legAt < BACKDROP_FADE
         if (leg != GLeg.Content) return false
         val z = if (legAt >= 0) legAt else if (e.startAt >= 0 && e.lightAt >= 0) e.npZoom() else -1
         return z >= 0 && now < z + CONTENT_DELAY + CONTENT_MS
     }
+
+    private fun fillRead(): Boolean = laid != null || framed?.texels == NO_INSET
 
     private fun under(g: Int, f: Int): Int {
         val fg = f * g
