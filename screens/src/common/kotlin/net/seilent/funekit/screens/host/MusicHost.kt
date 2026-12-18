@@ -4226,24 +4226,33 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private suspend fun saverArm(c: IdleClock) {
+        var late = -1L
         try {
             while (true) {
                 val g = saver.gate?.value
                 if (!saverArmed(c, g) || g == null) {
+                    late = -1
                     saver.soon = false
                     saver.groundSoon = false
                     snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
                     continue
                 }
-                val due = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
+                val d0 = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
+                if (late <= d0) late = -1
+                val due = if (late >= 0) late else d0
                 val t = now()
                 if (offRefuses(g, c.last, due, keepScreenOn)) {
+                    late = -1
                     saver.soon = false
                     saver.groundSoon = false
                     snapshotFlow { saverInputs(c) }.drop(1).first()
                     continue
                 }
                 val from = saver.lay?.aheadFrom(due) ?: due
+                if (t >= due && late < 0 && !saver.soon && from < due && saverGrow != grow && !offRefuses(g, c.last, t + due - from, keepScreenOn)) {
+                    late = t + due - from
+                    continue
+                }
                 val soonAt = due - GROUND_LEAD_MS
                 if (t < due) {
                     saver.soon = t >= from
@@ -4256,6 +4265,7 @@ class MusicHost<S : Any> internal constructor(
                     withTimeoutOrNull((if (t < lead) minOf(at, lead) else at) - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
                     continue
                 }
+                late = -1
                 saver.showAt(t, due, Tok.motion_saverFadeForm == "staged" && !backdrop.fading(t) && np.lyrics.dim(t) == 0L && !np.variantFading(t), backdrop, saverPhoto(), g.blur)
                 snapshotFlow { saver.up }.first { !it }
             }
