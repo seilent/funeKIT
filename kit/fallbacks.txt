@@ -20,3 +20,4 @@ FB-nppitch 2026-12-12 on a canvas taller than A105's, now playing's artist and F
 FB-menu-status pending a sheet with a status line and no items shows the line in one settingsPitch row in the quickplayHint role at edge, clipped at W - edge, its tap target sheet/status, absent at v0.5.3.1
 FB-menu-clip pending a split row's value line still wider than its room after the split starts at the title's end plus gutter and is clipped at W - edge, absent at v0.5.3.1
 FB-wake-top pending the wake zoom's top band ends at the back ring's clip foot, the ring box plus its halo, so the ring's foot zooms with the ring, where funeOS v0.5.3.1 ends the band at the ring box
+FB-saver-h2 pending scene H lays no H2 lane, as funeOS v0.6.0, while its other lanes keep the v0.5.3.1 rows, so H4 keeps its v0.5.3.1 entry and place until the ui set moves to v0.6.0

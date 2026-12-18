@@ -64,6 +64,21 @@ internal fun weightOf(style: String): Weight = when (style) {
     else -> Weight.Regular
 }
 
+private const val H2 = 2
+
+private val GONE = mapOf(SaverScene.H to intArrayOf(H2))
+
+internal fun laneId(scene: SaverScene, k: Int): Int {
+    val gone = GONE[scene]
+    var id = 0
+    var n = -1
+    while (n < k) {
+        id++
+        if (gone == null || id !in gone) n++
+    }
+    return id
+}
+
 internal fun specsOf(b: TokBoard.Board): List<Spec> = listOf(
         Spec(SaverScene.A, -DIAG, Src.Artist, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverGiant), fx(b.motion_saverA1Speed), fx(Tok.motion_saverA1In), fx(b.saverA1Across), fx(b.motion_saverA1Whoosh), false, Look.Eased, shift = fx(b.saverA1Shift), shiftT = fx(Tok.motion_saverA1Entry)),
         Spec(SaverScene.A, -DIAG, Src.Album, Src.Artist, Weight.Regular, Weight.Regular, fx(b.saverRow), fx(b.motion_saverA2Speed), fx(Tok.motion_saverA2In), fx(b.saverA2Across), fx(b.motion_saverA2Whoosh), true, Look.Plain, gap = fx(b.saverA2Gap)),

@@ -203,10 +203,13 @@ private fun seen(angle: Int, ox: Int, oy: Int, b: SaverRect, w: Float, h: Float)
 }
 
 private fun laneName(s: SaverScenes, i: Int): String {
-    val l = s.lanes[i]
+    val spec = s.lanes[i].spec
     var k = 0
-    for (j in 0 until i) if (s.lanes[j].spec.scene == l.spec.scene) k++
-    return "saver.${l.spec.scene.name.lowercase()}${k + 1}"
+    for (x in s.specs) {
+        if (x === spec) break
+        if (x.scene == spec.scene) k++
+    }
+    return "saver.${spec.scene.name.lowercase()}${laneId(spec.scene, k)}"
 }
 
 private fun record(s: SaverScenes, i: Int, now: Long, rec: DrawRecord, kind: Mark, a: Int, q: ArrayList<Quad>) {

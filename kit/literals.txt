@@ -270,6 +270,7 @@ net/seilent/funekit/kit/saver/SaverArrange.kt ALL_COPIES 1e18 fos player/ui/save
 net/seilent/funekit/kit/saver/SaverSpecs.kt A3_PIECES 5 fos player/ui/saver.cpp:864 A3 lays 5 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt B3_PIECES 4 fos player/ui/saver.cpp:873 B3 lays 4 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt E3_PIECES 2 fos player/ui/saver.cpp:892 E3 lays 2 pieces (funeOS ui/saver.cpp specs)
+net/seilent/funekit/kit/saver/SaverSpecs.kt H2 2 FB FB-saver-h2 scene H's second lane, which the kit drops as funeOS v0.6.0 does, so record lanes skip its id
 net/seilent/funekit/kit/saver/SaverSpecs.kt H8_PIECES 5 fos player/ui/saver.cpp:919 H8 lays 5 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt S5_PIECES 4 fos player/ui/saver.cpp:925 S5 lays 4 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt K4_PIECES 5 fos player/ui/saver.cpp:933 K4 lays 5 pieces (funeOS ui/saver.cpp specs)
