@@ -14,7 +14,6 @@ import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.eachLine
-import net.seilent.funekit.kit.saver.SaverScene
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
@@ -254,8 +253,6 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
 }
 
 fun MusicHost<*>.entryIs(text: String): Boolean? = entry?.takeIf { stackSet && stack.overlay === it.over && !it.over.closing }?.let { it.text == text }
-
-fun MusicHost<*>.saverPinner(): ((SaverScene?) -> Unit)? = saver.scenes?.let { it::pinNext }
 
 fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i, l -> if (l.isEmpty()) null else if (i == 0) TOAST_LINE else TOAST_TITLE }
 

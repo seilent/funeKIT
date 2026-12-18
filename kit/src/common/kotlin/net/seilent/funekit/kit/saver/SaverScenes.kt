@@ -500,13 +500,6 @@ class SaverScenes(
 
     fun outAt(): Long = if (holdAt < 0) NEVER else holdAt + npHold
 
-    fun pinNext(scene: SaverScene?) {
-        val p = scene?.ordinal ?: -1
-        if (p == pin) return
-        pin = p
-        gen++
-    }
-
     internal fun timeText(): String {
         val q = pos
         val p = if (q == null) -1L else q.at(posAt)

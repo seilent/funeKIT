@@ -1,7 +1,6 @@
 package net.seilent.funekit.drive
 
 import net.seilent.funekit.kit.saver.SaverScene
-import net.seilent.funekit.screens.host.saverPinner
 
 private const val PIN = "pin"
 
