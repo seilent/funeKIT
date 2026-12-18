@@ -86,7 +86,7 @@ internal fun rememberSaverParts(
     val text = remember(fonts, s.board.fontHanMinPx) { Kit.host.saverGlyphs(fonts, s.board.fontHanMinPx) }
     val w = s.widthPx + grow.left + grow.right
     val h = s.heightPx + grow.top + grow.bottom
-    val e = remember(s.board, s.stdPpu, w, h, text) { SaverScenes(s.board, s.stdPpu, w, h, text) }
+    val e = remember(s.board, s.stdPpu, w, h, text) { SaverScenes(s.board, s.stdPpu, w, h, text, r.scenes) }
     val tiles = remember(e, work) { SaverTiles(e, work, r::poke) }
     val ground = remember(s.board) { SaverGround(s.board.backdropRows) }
     val store = remember { SaverFrames(r::poke) }

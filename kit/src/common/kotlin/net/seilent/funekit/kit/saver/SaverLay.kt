@@ -38,7 +38,7 @@ class SaverLay(private val s: SaverScenes, private val worker: Worker, private v
         s.tiles = tiles
     }
 
-    private fun twin(now: Long, read: Long): SaverScenes = SaverScenes(s.board, s.ppu, s.widthPx, s.heightPx, s.glyphs).also {
+    private fun twin(now: Long, read: Long): SaverScenes = SaverScenes(s.board, s.ppu, s.widthPx, s.heightPx, s.glyphs, null).also {
         it.specs = s.specs
         it.setTrack(s.wantTitle, s.wantArtist, s.wantAlbum, s.wantPhone)
         val f = s.pos

@@ -76,6 +76,7 @@ class SaverScenes(
     internal val widthPx: Int,
     internal val heightPx: Int,
     internal val glyphs: SaverGlyphs,
+    from: SaverScenes?,
 ) {
     internal var specs = specsOf(board)
     internal val ppu64 = fx(ppu)
@@ -141,7 +142,7 @@ class SaverScenes(
     internal var seed = 1
     internal var rng = Kit.parts.saverRandom(DEFAULT_SEED)
     internal var scene = SaverScene.E
-    internal var pin = -1
+    internal var pin: Int = if (from == null || from.shown) -1 else from.pin
     internal var sceneAt = 0L
     internal var gap = 0L
     internal var afterChange = false
