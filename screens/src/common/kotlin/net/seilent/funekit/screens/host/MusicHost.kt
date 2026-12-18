@@ -541,7 +541,7 @@ class MusicHost<S : Any> internal constructor(
     private var returnAsked = false
     private var returnStarts = false
     private var owed by mutableLongStateOf(0L)
-    internal val saver = SaverRun()
+    internal val saver = SaverRun { np.stepTo(now(), false) }
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW)
     var volDrawn: VolumeDrawn? by mutableStateOf(null)
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }

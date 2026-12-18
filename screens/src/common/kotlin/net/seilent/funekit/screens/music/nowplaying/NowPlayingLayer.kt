@@ -164,6 +164,8 @@ fun NowPlayingLayer(
     val density = LocalDensity.current
     val measures = remember(halves, measurer, fonts, density, covers) { halves.map { NpMeasure(it.g, measurer, fonts, density, covers) } }
     var frame by remember { mutableLongStateOf(now()) }
+    val woke = remember(asleep) { if (asleep) -1L else now() }
+    val clock = remember(woke) { { maxOf(frame, woke) } }
     val artNow by rememberUpdatedState(art)
     val visibleNow by rememberUpdatedState(visible)
     val asleepNow by rememberUpdatedState(asleep)
@@ -186,11 +188,11 @@ fun NowPlayingLayer(
             if (wake == null) wait() else withTimeoutOrNull(maxOf(1L, wake - nowNow())) { wait() }
         }
     }
-    val shown by remember(m) { derivedStateOf { m.shownAt(frame) } }
+    val shown by remember(m, clock) { derivedStateOf { m.shownAt(clock()) } }
     val variant = m.variant
     val faces = m.faces()
     val inks = remember(shown, variant, measures, faces) { measures.map { it.ink(shown, variant, faces) } }
-    val times by remember(m, halves) { derivedStateOf { halves.map { npTimes(it.g, m, frame, npNanosAt(frame)) } } }
+    val times by remember(m, halves, clock) { derivedStateOf { clock().let { t -> halves.map { npTimes(it.g, m, t, npNanosAt(t)) } } } }
     val time = remember(times, measures) { measures.zip(times) { me, t -> me.time(t) } }
     val act by rememberUpdatedState(onAct)
     val seek by rememberUpdatedState(onSeek)
@@ -210,16 +212,16 @@ fun NowPlayingLayer(
             }
         }
         val lyr = m.lyricsView
-        val fade = remember(m) { derivedStateOf { if (m.lyricsView) m.lyrics.fade(frame) else null } }.value
+        val fade = remember(m, clock) { derivedStateOf { if (m.lyricsView) m.lyrics.fade(clock()) else null } }.value
         val on = m.lyrics.on(variant)
         val lyricsNow = lyr && (!variant || m.lyrics.phoneLyrics) && (if (fade != null && fade.from) !on else on)
         val k = fade?.alpha ?: 1f
-        val back = rememberLook(m, hideFocus, snap, covered = covered) { npBackLook(m, frame, hideFocus) }
-        val text = rememberLook(m, halves, covered = covered) { halves.map { npTextLook(m, it.g, frame) } }
-        val mark = rememberLook(m, covered = covered) { npMarkLook(m, frame) }
-        val rings = rememberLook(m, hideFocus, snap, covered = covered) { npRingsLook(m, frame, hideFocus) }
-        val statusAlpha = rememberLook(m, covered = held.value) { npStatusAlpha(m, frame) }
-        val glow = rememberLook(m, covered = covered) { npTitleGlow(m, frame) }
+        val back = rememberLook(m, hideFocus, snap, covered = covered) { npBackLook(m, clock(), hideFocus) }
+        val text = rememberLook(m, halves, covered = covered) { halves.map { npTextLook(m, it.g, clock()) } }
+        val mark = rememberLook(m, covered = covered) { npMarkLook(m, clock()) }
+        val rings = rememberLook(m, hideFocus, snap, covered = covered) { npRingsLook(m, clock(), hideFocus) }
+        val statusAlpha = rememberLook(m, covered = held.value) { npStatusAlpha(m, clock()) }
+        val glow = rememberLook(m, covered = covered) { npTitleGlow(m, clock()) }
         val full = Modifier.pxSize(s.widthPx, s.heightPx)
         val one = rememberGraphicsLayer()
         val two = rememberGraphicsLayer()
@@ -237,7 +239,7 @@ fun NowPlayingLayer(
         }
         Box(
             full.drawWithContent {
-                val v = m.variantFade(frame)
+                val v = m.variantFade(clock())
                 val live = hold.live
                 val old = hold.old
                 old.scaleX = 1f
@@ -269,10 +271,11 @@ fun NowPlayingLayer(
                 NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh) { k }
             } else {
                 Canvas(full) {
+                    val c = clock()
                     halves.forEachIndexed { i, h ->
                         val t = text.value[i]
                         npHalf(h) {
-                            fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(frame), t.covers) }
+                            fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(c), t.covers) }
                             if (h.g.landscape) drawArt()
                             if (NpPart.Top in h.parts) npTop(h.g, inks[i], variant, k, null)
                             if (!h.g.landscape) drawArt()

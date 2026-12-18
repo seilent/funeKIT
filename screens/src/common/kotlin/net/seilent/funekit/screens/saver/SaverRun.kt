@@ -78,14 +78,21 @@ internal class SaverStarts {
     }
 }
 
-internal class SaverRun {
+internal class SaverRun(private val uncover: () -> Unit = {}) {
     var up by mutableStateOf(false)
         private set
     var soon by mutableStateOf(false)
     var groundSoon by mutableStateOf(false)
     var slot: SaverSlot? = null
     var slotFailed = false
-    var full by mutableStateOf(false)
+    private var fullNow by mutableStateOf(false)
+    var full: Boolean
+        get() = fullNow
+        set(v) {
+            val lift = fullNow && !v
+            fullNow = v
+            if (lift) uncover()
+        }
     var waking by mutableStateOf(false)
     var playStart by mutableLongStateOf(Long.MIN_VALUE)
     var landedAt by mutableLongStateOf(Long.MIN_VALUE)
