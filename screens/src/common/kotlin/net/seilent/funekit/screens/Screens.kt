@@ -22,6 +22,9 @@ internal interface ScreensHost {
     fun OnStop(key: Any, run: () -> Unit)
 
     @Composable
+    fun OnPause(key: Any, run: () -> Unit)
+
+    @Composable
     fun frameRate(hz: Float): Modifier
 
     @Composable

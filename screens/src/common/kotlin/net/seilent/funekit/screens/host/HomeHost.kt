@@ -114,6 +114,7 @@ import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberListTouch
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.Screens
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.artWalk
 import net.seilent.funekit.screens.music.hub.statusWord
@@ -325,7 +326,7 @@ fun rememberHomeMenu(words: List<String>, now: () -> Long): HomeMenu {
     return menu
 }
 
-internal suspend fun qpLoads(src: QpSource, qp: QuickplayState, tiles: Int, log: (String) -> Unit, land: (QpData) -> Unit) {
+internal suspend fun qpLoads(src: QpSource, qp: QuickplayState, touch: ListTouch, tiles: Int, log: (String) -> Unit, land: (QpData) -> Unit) {
     src.changes.collectLatest {
         val d = try {
             src.load(tiles)
@@ -335,6 +336,7 @@ internal suspend fun qpLoads(src: QpSource, qp: QuickplayState, tiles: Int, log:
             return@collectLatest
         }
         if (d != qp.data) {
+            snapshotFlow { touch.moving }.first { !it }
             if (d.copy(paused = qp.data.paused) != qp.data) land(d)
             qp.data = d
         }
@@ -685,7 +687,7 @@ fun rememberHomeState(
     LaunchedEffect(source, scale, qpWords, qpTouch, quickplay) {
         val src = source ?: return@LaunchedEffect
         if (!quickplay) return@LaunchedEffect
-        qpLoads(src, qp, Tok.quickplay_tiles.toInt(), { state.log(it) }) { d ->
+        qpLoads(src, qp, qpTouch, Tok.quickplay_tiles.toInt(), { state.log(it) }) { d ->
             if (d.generation != qp.data.generation) qp.reload()
             qpTouch.halt()
             val next = QpLayout(scale, qpTiles(d), qpWords.hint.size)
@@ -820,6 +822,17 @@ fun <S : Any> HomeLayer(
     SideEffect { state.qpDrawn = atHome && ((landscape && state.gate) || shown.peek || shown.pan || pan.front) }
     DisposableEffect(state) { onDispose { state.qpDrawn = false } }
     LaunchedEffect(stack.turn) { if (stack.turn == null) state.landed() }
+    LaunchedEffect(state, host, qpTouch) {
+        snapshotFlow { Triple(stack.top != null || stack.overlay != null || host.saverShown || !state.gate, qpTouch.moving && !qpTouch.dragging, state.qp.aims) }.collect { (stop, gliding) ->
+            if (!stop) return@collect
+            state.qp.stopAim()
+            if (gliding && !qpTouch.scroll.returning) qpTouch.halt()
+        }
+    }
+    Screens.host.OnPause(qpTouch) {
+        state.qp.stopAim()
+        if (!qpTouch.scroll.returning) qpTouch.halt()
+    }
     LaunchedEffect(music, qp) {
         val lib = music?.library
         if (lib == null) {

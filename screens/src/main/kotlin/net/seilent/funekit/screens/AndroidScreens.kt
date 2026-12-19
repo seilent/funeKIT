@@ -79,6 +79,16 @@ private class AndroidScreensHost : ScreensHost {
     }
 
     @Composable
+    override fun OnPause(key: Any, run: () -> Unit) {
+        val life = LocalLifecycleOwner.current
+        DisposableEffect(key, life) {
+            val pause = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) run() }
+            life.lifecycle.addObserver(pause)
+            onDispose { life.lifecycle.removeObserver(pause) }
+        }
+    }
+
+    @Composable
     override fun frameRate(hz: Float): Modifier {
         WindowRate(LocalActivity.current?.window, hz)
         return Modifier
