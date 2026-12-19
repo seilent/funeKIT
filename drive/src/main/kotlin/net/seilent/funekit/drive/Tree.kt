@@ -269,6 +269,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         endArray()
         name("npHasTrack").value(m?.npHasTrack == true)
+        name("npTrack").value(m?.npTrack)
         name("npLyrics").value(m?.npLyrics)
         name("npArt").value(m?.npArt)
         name("saverGround").value(m?.saverGround)

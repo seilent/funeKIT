@@ -28,6 +28,7 @@ data class NpShown(
     val from: String,
     val nextId: Long? = null,
     val book: Boolean = false,
+    val fromPhone: Boolean = false,
 ) {
     fun nextLine(i: Int): String = if (i == 0) next else later.getOrElse(i - 1) { "" }
 
@@ -47,7 +48,7 @@ data class NpShown(
                 for (ch in (t + "\n").encodeToByteArray()) h = ((h xor (ch.toLong() and BYTE)) * FNV_PRIME) and FNV_MASK
             }
             val count = if (p.track > 0 && p.tracks > 0) "${p.track} of ${p.tracks}" else ""
-            return NpShown(h and ID_MASK, p.durationMs, p.artist, p.album, p.title, count, emptyList(), null, if (p.app.isBlank()) "" else "from ${p.app}")
+            return NpShown(h and ID_MASK, p.durationMs, p.artist, p.album, p.title, count, emptyList(), null, if (p.app.isBlank()) "" else "from ${p.app}", fromPhone = true)
         }
 
         private const val BYTE = 0xFFL

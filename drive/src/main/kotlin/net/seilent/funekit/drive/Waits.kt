@@ -98,6 +98,7 @@ private fun fits(k: String, v: String): Boolean = when {
     k == "keys" -> v.split(',').all { it.toIntOrNull() != null }
     k == "saverScene" -> SaverScene.entries.any { it.name == v }
     k == "saverStage" -> SaverStage.entries.any { it.name.lowercase() == v }
+    k == "npTrack" -> v.toLongOrNull()?.toString() == v
     else -> true
 }
 
@@ -131,6 +132,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "ime" -> eq(if (l.frame?.imeShown == true) SHOWN else HIDDEN)
         k == "np" -> eq(if (l.music?.page == NP_ID) OPEN else CLOSED)
         k == "npArt" -> eq(l.music?.npArt)
+        k == "npTrack" -> eq(l.music?.npTrack?.toString())
         k == "saverGround" -> eq(l.music?.saverGround)
         k == "saverScene" -> eq(l.music?.saverScene)
         k == "saverStage" -> eq(l.music?.saverStage)
