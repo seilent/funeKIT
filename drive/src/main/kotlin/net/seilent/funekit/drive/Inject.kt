@@ -61,16 +61,22 @@ private const val SHIFT = "SHIFT+"
 private const val SHIFT_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
 private const val NOT_FOCUSED = "not-focused"
 private const val NOT_ADMITTED = "not-admitted"
+private const val MS = "ms="
+private const val KEY_UP = "keyup"
+private const val KEY_DOWN = "key-down"
 
 private val TEXT_KEYS = ('A'..'Z').associate { "$it" to KeyEvent.KEYCODE_A + (it - 'A') } +
     ('0'..'9').associate { "$it" to KeyEvent.KEYCODE_0 + (it - '0') } +
     ("SPACE" to KeyEvent.KEYCODE_SPACE) + ("DEL" to KeyEvent.KEYCODE_DEL)
 
-private val KEYS = TEXT_KEYS + mapOf(
+private val PAD_KEYS = mapOf(
     "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
     "DPAD_DOWN" to KeyEvent.KEYCODE_DPAD_DOWN,
     "DPAD_LEFT" to KeyEvent.KEYCODE_DPAD_LEFT,
     "DPAD_RIGHT" to KeyEvent.KEYCODE_DPAD_RIGHT,
+)
+
+private val KEYS = TEXT_KEYS + PAD_KEYS + mapOf(
     "DPAD_CENTER" to KeyEvent.KEYCODE_DPAD_CENTER,
     "ENTER" to KeyEvent.KEYCODE_ENTER,
     "TAB" to KeyEvent.KEYCODE_TAB,
@@ -85,6 +91,8 @@ private class Open(val downAt: Long, var x: Float, var y: Float, val display: In
 
 private class Sent(val t: Long, val a: String, val x: Float, val y: Float)
 
+private class Pressed(val downAt: Long, val code: Int)
+
 private class Held(val seq: Int, val x: Float, val y: Float, val until: Long) {
     val fired = ArrayList<Sent>()
     var expired = false
@@ -98,6 +106,7 @@ object Inject {
     private val token = Binder()
     private var open: Open? = null
     private var held: Held? = null
+    private var pressed: Pressed? = null
     private var dead: Thread? = null
     private var closed = false
     private var provider: Any? = null
@@ -209,7 +218,7 @@ object Inject {
     private fun request(line: String): String {
         val verb = line.substringBefore(' ')
         val rest = line.substringAfter(' ', "").trim()
-        held?.let { if (verb == "do" || verb == "show" || verb == "free") return json { name("err").value("$HELD ${it.seq}") } }
+        held?.let { if (verb == "do" || verb == "show" || verb == "free" || verb == "key" && holdWord(rest) != null) return json { name("err").value("$HELD ${it.seq}") } }
         return when (verb) {
             "probe" -> probe()
             "call" -> {
@@ -429,13 +438,13 @@ object Inject {
         return "$head\"gap\":${gap ?: "null"},\"resolved\":$resolved}"
     }
 
-    private fun events(sent: List<Sent>): String = sent.joinToString(",", "[", "]") { s ->
-        json {
-            name("t").value(s.t)
-            name("a").value(s.a)
-            name("x").value(s.x.toDouble())
-            name("y").value(s.y.toDouble())
-        }
+    private fun events(sent: List<Sent>): String = sent.joinToString(",", "[", "]", transform = ::event)
+
+    private fun event(s: Sent): String = json {
+        name("t").value(s.t)
+        name("a").value(s.a)
+        name("x").value(s.x.toDouble())
+        name("y").value(s.y.toDouble())
     }
 
     private fun keep(seq: Int, up: Sent, hold: Long): Held {
@@ -506,13 +515,51 @@ object Inject {
     private fun free(): String {
         val before = drive("state", null)
         val st = parse(before)
-        val tail = ",\"before\":$before}"
-        (st["err"] as? String)?.let { return json { name("err").value(it) }.dropLast(1) + tail }
-        if (st["finger"] != true) return json { name("err").value(NO_FINGER) }.dropLast(1) + tail
+        (st["err"] as? String)?.let { return freed(it, emptyList(), before) }
+        val down = (st["keys"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }
+        val listed = if (own && down.any { it !in PAD_KEYS.values }) {
+            val r = parse(drive("keys", null))
+            (r["err"] as? String)?.let { return freed(it, emptyList(), before) }
+            val names = (r["listed"] as? List<*>).orEmpty()
+            HostKey.entries.filter { it.name in names }.map { it.code }
+        } else {
+            emptyList()
+        }
+        val (ours, kept) = down.partition { it in PAD_KEYS.values || it in listed }
+        val ups = ArrayList<String>()
+        for (code in ours) {
+            val t = SystemClock.uptimeMillis()
+            try {
+                sendKey(t, t, KeyEvent.ACTION_UP, code, 0, KeyEvent.FLAG_CANCELED)
+            } catch (e: Exception) {
+                return freed("inject ${text(e)}", ups, before, kept)
+            }
+            ups += json {
+                name("t").value(t)
+                name("a").value(KEY_UP)
+                name("code").value(code)
+            }
+        }
+        var keysAfter: String? = null
+        if (ours.isNotEmpty()) {
+            val a = try {
+                drive("wait", "keys=${ours.joinToString(",")} $FREE_MS")
+            } catch (e: Exception) {
+                return freed("wait ${text(e)}", ups, before, kept)
+            }
+            keysAfter = a
+            val w = parse(a)
+            (w["err"] as? String)?.let { return freed(it, ups, before, kept, a) }
+            if (w["end"] != MET) {
+                val now = ((w["value"] as? Map<*, *>)?.get("keys") as? String).orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+                return freed("$KEY_DOWN ${ours.firstOrNull { it in now } ?: ours.first()}", ups, before, kept, a)
+            }
+        }
+        if (st["finger"] != true) return freed(NO_FINGER, ups, before, kept, keysAfter)
         val at = (st["live"] as? Map<*, *>)?.get("at") as? List<*>
         val x = (at?.getOrNull(0) as? Number)?.toFloat()
         val y = (at?.getOrNull(1) as? Number)?.toFloat()
-        if (x == null || y == null) return json { name("err").value(NOT_AIMED) }.dropLast(1) + tail
+        if (x == null || y == null) return freed(NOT_AIMED, ups, before, kept, keysAfter)
         val sent = ArrayList<Sent>()
         val fault = try {
             synchronized(lock) {
@@ -525,28 +572,86 @@ object Inject {
         } catch (e: Exception) {
             text(e)
         }
-        if (fault != null) return json { name("err").value("inject $fault") }.dropLast(1) + tail
-        val ev = "\"events\":${events(sent)}"
+        if (fault != null) return freed("inject $fault", ups, before, kept, keysAfter)
+        val ev = ups + sent.map(::event)
         val after = try {
             drive("wait", "finger=false $FREE_MS")
         } catch (e: Exception) {
-            return json { name("err").value("wait ${text(e)}") }.dropLast(1) + ",$ev" + tail
+            return freed("wait ${text(e)}", ev, before, kept, keysAfter)
         }
         val w = parse(after)
-        (w["err"] as? String)?.let { return json { name("err").value(it) }.dropLast(1) + ",$ev" + tail }
-        val body = "$ev,\"before\":$before,\"after\":$after}"
-        if (w["end"] == MET) return "{$body"
-        return json { name("err").value(STILL_DOWN) }.dropLast(1) + ",$body"
+        (w["err"] as? String)?.let { return freed(it, ev, before, kept, keysAfter) }
+        return freed(if (w["end"] == MET) null else STILL_DOWN, ev, before, kept, keysAfter, after)
     }
 
-    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int) {
+    private fun freed(err: String?, events: List<String>, before: String, kept: List<Int> = emptyList(), keysAfter: String? = null, after: String? = null): String {
+        val parts = ArrayList<String>()
+        if (err != null) parts += json { name("err").value(err) }.removeSurrounding("{", "}")
+        if (events.isNotEmpty()) parts += events.joinToString(",", "\"events\":[", "]")
+        if (kept.isNotEmpty()) parts += kept.joinToString(",", "\"kept\":[", "]")
+        if (keysAfter != null) parts += "\"keysAfter\":$keysAfter"
+        parts += "\"before\":$before"
+        if (after != null) parts += "\"after\":$after"
+        return parts.joinToString(",", "{", "}")
+    }
+
+    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0) {
         synchronized(lock) {
             if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
-            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD), 0)
+            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0)
+        }
+    }
+
+    private fun holdWord(rest: String): String? = rest.substringAfter(' ', "").trim().takeIf { it.startsWith(MS) }
+
+    private fun press(code: Int, meta: Int, ms: Long): Long {
+        val t = SystemClock.uptimeMillis()
+        synchronized(lock) {
+            sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
+            pressed = Pressed(t, code)
+        }
+        val u = t + ms
+        var up = false
+        try {
+            until(u)
+        } finally {
+            synchronized(lock) {
+                if (pressed != null) {
+                    pressed = null
+                    sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code, meta)
+                    up = true
+                }
+            }
+        }
+        if (!up) throw IllegalStateException("closed")
+        return t
+    }
+
+    private fun hold(k: String, word: String): String {
+        val code = PAD_KEYS[k.substringBefore(' ')] ?: return json { name("err").value("refused $k") }
+        val ms = word.removePrefix(MS).toLongOrNull() ?: return json { name("err").value("$UNKNOWN $word") }
+        if (ms !in 1..HOLD_MAX_MS) return json { name("err").value(BAD_BOUND) }
+        val t = press(code, 0, ms)
+        val u = t + ms
+        return json {
+            name("key").value(k.substringBefore(' '))
+            name("ms").value(ms)
+            name("events")
+            beginArray()
+            beginObject()
+            name("t").value(t)
+            name("a").value(DOWN)
+            endObject()
+            beginObject()
+            name("t").value(u)
+            name("a").value(UP)
+            endObject()
+            endArray()
         }
     }
 
     private fun key(k: String): String {
+        holdWord(k)?.let { return hold(k, it) }
         val shift = k.startsWith(SHIFT)
         val n = k.removePrefix(SHIFT)
         val plain = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' }
@@ -565,14 +670,8 @@ object Inject {
             if (r["err"] != null) return read
             if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
         }
-        val t = SystemClock.uptimeMillis()
-        sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
+        val t = press(code, meta, KEY_MS)
         val u = t + KEY_MS
-        try {
-            until(u)
-        } finally {
-            sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code, meta)
-        }
         return json {
             name("key").value(k)
             name("events")
@@ -670,6 +769,14 @@ object Inject {
             if (closed) return
             closed = true
             dead?.interrupt()
+            pressed?.let {
+                pressed = null
+                try {
+                    sendKey(it.downAt, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, it.code, 0, KeyEvent.FLAG_CANCELED)
+                } catch (e: Exception) {
+                    System.err.println(text(e))
+                }
+            }
         }
         cancelOpen(null)
         if (provider == null) return

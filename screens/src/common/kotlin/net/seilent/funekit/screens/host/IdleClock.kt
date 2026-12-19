@@ -34,6 +34,7 @@ class IdleClock(now0: Long) {
         private set
     private var finger = false
     private val keys = HashSet<Int>()
+    val keysDown: Set<Int> get() = keys
     private val holds = HashSet<HostHold>()
     private var live = false
     private var focused = true

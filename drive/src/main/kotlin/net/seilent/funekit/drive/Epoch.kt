@@ -73,9 +73,14 @@ internal fun state(c: Call, b: Bound): String = json {
     if (idle == null) {
         name("last").nullValue()
         name("returned").nullValue()
+        name("keys").nullValue()
     } else {
         name("last").value(idle.last)
         uptime("returned", idle.returned)
+        name("keys")
+        beginArray()
+        for (k in idle.keysDown.sorted()) value(k)
+        endArray()
     }
     val a = b.host.arbiter
     name("finger")
