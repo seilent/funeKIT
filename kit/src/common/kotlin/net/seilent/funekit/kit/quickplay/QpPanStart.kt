@@ -21,19 +21,15 @@ fun homeLandAim(menu: HomeMenu, touch: ListTouch, geo: HomeGeo) {
 }
 
 fun qpPanStart(front: Boolean, geo: HomeGeo, menu: HomeMenu, homeTouch: ListTouch, qp: QuickplayState, qpTouch: ListTouch, l: QpLayout, toast: Toast) {
+    val key = qp.keyFocus
     qp.dropKeyFocus()
     toast.hide()
     homeTouch.halt()
     homeLandAim(menu, homeTouch, geo)
-    qpTouch.land()
     qpLandAim(qp, qpTouch, l)
-    val off = if (front) {
+    if (front && key) {
         val vis = l.visible(qp.focus, qpPos(qpTouch, qp, l), l.headerAsc())
         qp.ask(vis, l.pxOf(vis))
         qpTouch.state.requestScrollToItem(0, l.pxOf(vis))
-        vis
-    } else {
-        qpPos(qpTouch, qp, l)
     }
-    qp.pan.snap(l, off, qp.waiting)
 }

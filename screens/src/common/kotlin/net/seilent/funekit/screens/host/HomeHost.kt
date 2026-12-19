@@ -267,7 +267,7 @@ fun projectedBounds(r: Edges, m: M3, grow: Int): Edges {
 
 fun homeRingAt(s: Scale, homeOff: Float, t: Float, grow: Int): Edges = projectedBounds(homeRingRect(s, homeOff, false), t6(t, s), grow)
 
-fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: QpBoxes, look: QpLook, active: Boolean, tiles: List<Edges>, geo: HomeGeo, t: Float, homeOff: Float, qpOff: Long) {
+fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: QpBoxes, look: QpLook, active: Boolean, geo: HomeGeo, t: Float, homeOff: Float, qpOff: Long) {
     val s = geo.s
     val rb = homeRingAt(s, homeOff, t, CUT_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
     if (rb.w <= 0 || rb.h <= 0) return
@@ -278,7 +278,12 @@ fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: Qp
         drawContext.canvas.restore()
     }
     val pq = qpProjection(t, l.s)
-    for (e in tiles) {
+    val b = px(Tok.focus_border, l.s.stdPpu)
+    val v = l.viewPx(qpOff)
+    for (i in 0 until if (st.waiting) 0 else l.count) {
+        val y0 = l.pxOf(l.tileTop(i)) + v
+        if (y0 >= l.s.heightPx || y0 + l.pxOf(l.tileSide(i)) + b <= 0) continue
+        val e = l.rect(i, qpOff)
         val d = projectedBounds(e, pq, 0).and(rb)
         if (d.w > 0 && d.h > 0) drawRect(Ink.bg, Offset(d.x0.toFloat(), d.y0.toFloat()), Size(d.w.toFloat(), d.h.toFloat()))
     }
@@ -292,8 +297,7 @@ fun DrawScope.panFrame(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, pan: QpPan, n
     homeT6(ink, menu, geo, p, ringLit, now, homeOff, panMenuLook(p))
     if (under) {
         homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
-        val tiles = if (!l.lay.landscape) pan.tiles else if (st.waiting) emptyList() else (0 until l.count).map { l.rect(it, qpOff) }
-        qpRingCut(l, words, st, boxes, look, pan.active, tiles, geo, p, homeOff, qpOff)
+        qpRingCut(l, words, st, boxes, look, pan.active, geo, p, homeOff, qpOff)
     }
     if (!(pan.front && pan.still)) qpPanel(l, words, st, boxes, p, qpAlpha(p, menu.peek(now), l.lay), pan.active, look, qpOff)
     if (!under) homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
@@ -464,7 +468,6 @@ class HomeState internal constructor(
         if (front == p.front || (front && !gate)) return
         val t = now()
         menu.ring.drop()
-        qpTouch.land()
         qpLandAim(qp, qpTouch, qpLayout)
         if (front) {
             val vis = qpLayout.visible(qp.focus, qpPos(qpTouch, qp, qpLayout), qpLayout.headerAsc())
