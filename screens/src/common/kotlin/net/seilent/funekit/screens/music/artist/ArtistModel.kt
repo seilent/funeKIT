@@ -81,7 +81,6 @@ class ArtistGeo(val s: Scale) {
     val ringTop: Int = px(ringTopU, sp)
     val nameBase: Int = px(s.board.detailNameBaseline, s.ppu)
     val nameX: Int = px(Tok.hubEdge, s.ppu)
-    val nameRight: Float? = l?.let { px(Tok.hubEdge + it.detailNameWLand, s.ppu).toFloat() }
     val labelBase: Int = px(l?.detailLabelBaselineLand ?: s.board.detailLabelBaseline, sp)
     val labelX: Int = px(l?.detailLabelXLand ?: Tok.hubEdge, sp)
     val side: Int = px(Tok.tileL, sp)

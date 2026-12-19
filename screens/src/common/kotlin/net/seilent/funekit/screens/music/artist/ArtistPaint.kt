@@ -12,7 +12,6 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import net.seilent.funekit.Role
@@ -168,7 +167,7 @@ class ArtistDraw(
 
     fun DrawScope.name(rec: DrawRecord?, n: String) {
         val w = nameWord()
-        clipped(rec, geo.nameX.toFloat(), 0f, geo.nameRight ?: size.width, size.height) {
+        clipped(rec, geo.nameX.toFloat(), 0f, s.widthPx.toFloat(), size.height) {
             word(w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Ink.white, Roles.detailName.alpha)
             rec?.word("$n.name", w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Roles.detailName.alpha)
         }
@@ -332,16 +331,15 @@ class ArtistDraw(
         }
         band(Edges(0, -s.headerDrop, w, head), Part.NpLHead)
         band(Edges(0, head, w, nameTop), Part.NpLPivot)
-        val nameRight = geo.nameRight
-        if (nameRight != null) {
+        if (geo.landscape) {
             val c = geo.blockRight
-            val nr = ceil(nameRight).toInt()
+            val nb = geo.nameBase + Metrics.descent(rolePx(Roles.detailName, s)) + 1
             val cs = listOf(0) + cx.zipWithNext { a, b -> (a + b) shr 1 } + c
-            band(Edges(0, nameTop, nr, r0), Part.NpLName)
+            band(Edges(0, nameTop, w, nb), Part.NpLName)
+            band(Edges(0, nb, c, r0), Part.NpLName)
             for (i in 0 until RINGS) band(Edges(cs[i], r0, cs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
             band(Edges(0, r1, c, bottom), Part.NpLLabel)
-            band(Edges(nr, nameTop, w, r0), Part.NpLLabel)
-            band(Edges(c, r0, w, bottom), Part.NpLLabel)
+            band(Edges(c, nb, w, bottom), Part.NpLLabel)
         } else {
             band(Edges(0, nameTop, w, r0), Part.NpLName)
             for (i in 0 until RINGS) band(Edges(xs[i], r0, xs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
