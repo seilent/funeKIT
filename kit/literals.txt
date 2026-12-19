@@ -192,6 +192,7 @@ net/seilent/funekit/kit/art/AndroidRaster.kt SIDE_SHIFT 16 fos player/ui/app.cpp
 net/seilent/funekit/kit/home/Home.kt HALF 2 fos player/ui/app.cpp:760 the home ring rect half the ring plus a px and the play glyph at half the ring (funeOS ui/app.cpp home_ring_rect, draw_home_ring)
 net/seilent/funekit/kit/home/Home.kt GROW 3 fos player/ui/app.cpp:28594 the home item press and glow rect grown 3 px (funeOS ui/app.cpp item_rect .grow(3))
 net/seilent/funekit/kit/home/HomeLay.kt COLUMNS 2 fos player/ui/quickplay.cpp:303 two tile columns and the Playing art two tiles wide (funeOS ui/quickplay.cpp section_height (counts_[s] + 1) / 2, tile_x local(i) % 2, kPlayingArt 2 * tok::qpTile)
+net/seilent/funekit/kit/home/HomeLay.kt QP_PEEK_ABOVE 152f FB FB-qpPeekAbove the collapsed peek shows 152 u of the panel above its offset
 net/seilent/funekit/kit/Tiles.kt HALF 2 fos player/ui/rows.cpp:1121 the box caption clip inset is the box line centre plus half its width (funeOS ui/rows.cpp draw_box_tile t.grow(-px(boxInset + boxLine / 2)))
 net/seilent/funekit/kit/Tiles.kt PEN 64 fos player/ui/rows.cpp:1126 caption pens in 1/64 px (funeOS ui/rows.cpp draw_box_tile x64 = t.x0 * 64 + inset64)
 net/seilent/funekit/kit/quickplay/Quickplay.kt SECTIONS 3 fos player/ui/quickplay.cpp:25 the Pins, History and New sections (funeOS ui/quickplay.cpp kHeaders[3], counts_[3])

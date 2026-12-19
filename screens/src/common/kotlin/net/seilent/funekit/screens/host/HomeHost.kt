@@ -280,10 +280,11 @@ fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: Qp
     }
     val pq = qpProjection(t, l.s)
     val b = px(Tok.focus_border, l.s.stdPpu)
+    val y1 = l.bandBottom(t)
     val v = l.viewPx(qpOff)
     for (i in 0 until if (st.waiting) 0 else l.count) {
         val y0 = l.pxOf(l.tileTop(i)) + v
-        if (y0 >= l.s.heightPx || y0 + l.pxOf(l.tileSide(i)) + b <= 0) continue
+        if (y0 >= y1 || y0 + l.pxOf(l.tileSide(i)) + b <= l.bandTop) continue
         val e = l.rect(i, qpOff)
         val d = projectedBounds(e, pq, 0).and(rb)
         if (d.w > 0 && d.h > 0) drawRect(Ink.bg, Offset(d.x0.toFloat(), d.y0.toFloat()), Size(d.w.toFloat(), d.h.toFloat()))
@@ -703,19 +704,21 @@ fun rememberHomeState(
         if (!quickplay) return@LaunchedEffect qp.keepArt(emptySet())
         qp.keep(qpLayout)
         val b = px(Tok.focus_border, qpLayout.s.stdPpu)
-        val h = qpLayout.s.heightPx
         val refusals = HashSet<ArtKey.Cover>()
         var seen = src.artRevision.value
         snapshotFlow {
             var first = -1
             var last = -1
             if (!qp.waiting) {
+                val window = qp.pan.front && qp.pan.still
+                val top = if (window) 0 else qpLayout.bandTop
+                val bottom = if (window) qpLayout.s.heightPx else qpLayout.bandBottom(0f)
                 val off = qpOff(qpTouch, qp, qpLayout)
                 val v = qpLayout.viewPx(off)
                 for (i in 0 until qpLayout.count) {
                     val y0 = qpLayout.pxOf(qpLayout.tileTop(i)) + v
-                    if (y0 >= h) break
-                    if (y0 + qpLayout.pxOf(qpLayout.tileSide(i)) + b <= 0) continue
+                    if (y0 >= bottom) break
+                    if (y0 + qpLayout.pxOf(qpLayout.tileSide(i)) + b <= top) continue
                     if (first < 0) first = i
                     last = i
                 }

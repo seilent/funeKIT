@@ -231,6 +231,10 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
 
     val contentPx: Int = s.heightPx + px64(limit, ppu)
 
+    val bandTop: Int = -px(lay.peekAbove, sp)
+
+    fun bandBottom(p: Float): Int = ceil((s.heightPx - (1 - p) * lay.peekY * sp) / (lay.peekScale + (1 - lay.peekScale) * p)).toInt()
+
     fun pxOf(u: Long): Int = px64(u, ppu)
 
     fun viewPx(off: Long): Int = px64(-off, ppu)
@@ -598,13 +602,13 @@ fun qpBoxes(m: TextMeasurer, fonts: FontFamily.Resolver, l: QpLayout, density: D
     }
 }
 
-fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxes, off: Long, look: QpLook, active: Boolean) {
+fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxes, off: Long, look: QpLook, active: Boolean, y0: Int = 0, y1: Int = l.s.heightPx) {
     val s = l.s
     val sp = s.stdPpu
     val x = penPx(pen64(l.lay.qpTextX, sp))
     val ha = Roles.quickplayHeader.alpha
     val v = l.viewPx(off)
-    clipRect(0f, 0f, size.width, s.heightPx.toFloat()) {
+    clipRect(0f, y0.toFloat(), size.width, y1.toFloat()) {
         if (l.playing) word(if (l.paused) ink.paused else ink.now, x, (l.pxOf(l.sectionTop(QP_PLAYING)) + v).toFloat(), Ink.white, ha)
         for (k in 0 until SECTIONS) word(ink.headers[k], x, (l.pxOf(l.sectionTop(k)) + v).toFloat(), Ink.white, ha)
         if (l.q.counts[0] == 0 && !st.waiting) {
@@ -615,7 +619,7 @@ fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBo
         val holes = ArrayList<Edges>()
         for (i in 0 until if (st.waiting) 0 else l.count) {
             val r = l.rect(i, off)
-            if (r.y0 >= s.heightPx || r.y1 + b <= 0) continue
+            if (r.y0 >= y1 || r.y1 + b <= y0) continue
             val t = l.tiles[i]
             val img = st.art(t.item.art, r.w)
             val border = if (active && look.shown && look.key && i == look.focus) b else 0
@@ -655,7 +659,8 @@ fun DrawScope.qpPanel(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
     val m = qpProjection(t, l.s).compose()
     layered(aq) {
         withTransform({ transform(m) }) {
-            clipRect(0f, 0f, min(l.panelPx + tileGlowReach(l.s), l.s.widthPx).toFloat(), l.s.heightPx.toFloat()) { quickplay(l, ink, st, boxes, off, look, active) }
+            val y1 = l.bandBottom(t)
+            clipRect(0f, l.bandTop.toFloat(), min(l.panelPx + tileGlowReach(l.s), l.s.widthPx).toFloat(), y1.toFloat()) { quickplay(l, ink, st, boxes, off, look, active, l.bandTop, y1) }
         }
     }
 }
@@ -675,7 +680,7 @@ fun qpPeekWords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, alpha: Floa
     rec.move(l.lay.peekX * sp, l.lay.peekY * sp) {
         rec.zoom(l.lay.peekScale, 0f, 0f) {
             rec.fade(alpha) {
-                rec.clip(0f, 0f, l.panelPx.toFloat(), s.heightPx.toFloat()) { qpWordRecords(rec, l, ink, off, waiting) }
+                rec.clip(0f, l.bandTop.toFloat(), l.panelPx.toFloat(), l.bandBottom(0f).toFloat()) { qpWordRecords(rec, l, ink, off, waiting) }
             }
         }
     }
@@ -713,7 +718,7 @@ fun DrawScope.qpFront(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
 fun peekHit(s: Scale): Edges {
     val sp = s.stdPpu
     val h = s.homeLay
-    return Edges(0, px(h.peekY, sp), px(h.peekX + h.qpW * h.peekScale, sp), px(h.peekY + s.stdH * h.peekScale, sp))
+    return Edges(0, px(h.peekY, sp), px(h.peekX + h.qpW * h.peekScale, sp), s.heightPx)
 }
 
 @Composable

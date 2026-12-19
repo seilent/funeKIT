@@ -26,3 +26,6 @@ FB-qpcarry pending a quickplay fling or end return keeps its one decay through t
 FB-qpcolumn pending a down right of the quickplay panel catches the list only once it drags up or down past the touch slop, where funeOS catches it at a down outside the menu box
 FB-qpstop pending a quickplay glide stops at a page, an overlay, the saver, the lock, the screen going off or quickplay off, and a quickplay rebuild waits for the glide's end
 FB-qpFlingStop pending a quickplay fling stops under 33 u per second
+FB-qpPeekAbove pending the collapsed quickplay peek shows 152 u of the panel above its offset, cut by a line that moves with the pan
+FB-qpReach pending the collapsed quickplay peek draws the panel to the window bottom at every pan step, where funeOS draws one window of it
+FB-peekHit pending a tap opens quickplay from the peek's top to the window bottom, the margin above its top taking none

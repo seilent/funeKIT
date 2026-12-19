@@ -6,6 +6,7 @@ import net.seilent.funekit.gen.TokLandscape
 import kotlin.math.floor
 
 internal const val COLUMNS = 2
+private const val QP_PEEK_ABOVE = 152f
 
 class HomeLay(s: Scale) {
     private val l = s.landscape
@@ -27,6 +28,7 @@ class HomeLay(s: Scale) {
     val peekX: Float = if (l != null) 0f else Tok.qpPeekX
     val peekY: Float = if (l != null) 0f else Tok.qpPeekY
     val peekScale: Float = if (l != null) 1f else Tok.qpPeekScale
+    val peekAbove: Float = if (l != null) 0f else QP_PEEK_ABOVE
     val peekAlpha: Float = if (l != null) Tok.motion_quickplayAlpha else Tok.qpPeekAlpha
     val menuPx: Float = if (l != null) 0f else Tok.motion_quickplayMenuX
     val menuPy: Float = if (l != null) 0f else Tok.motion_quickplayMenuY
