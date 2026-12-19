@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.delay
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Kit
+import net.seilent.funekit.Landscape
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -136,8 +137,9 @@ class VolumeInk(
     val seekRight: Word = Word.none,
 )
 
-class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW, val canvasW: Float = Tok.canvasW) {
+class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW, val canvasW: Float = Tok.canvasW, val landscape: Landscape? = null) {
     val minStem: Long = fx(board.minStemPx)
+    private val band = volumeBand(board, landscape)
     val cx: Int get() = px(w, ppu) / HALF
     val ringY: Int get() = px(board.vol_ringY, ppu)
 
@@ -163,7 +165,9 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
 
     fun numberX(number: Word): Float = Tok.vol_numberX * ppu - number.inkLeft
 
-    fun numberBase(size: Int): Int = px(board.vol_numberY, ppu) + capMid(size)
+    fun numberFull(): Int = textPx(band.numberSize, ppu, board.minTextPx)
+
+    fun numberBase(size: Int): Int = px(band.numberY, ppu) + capMid(size)
 
     fun readoutX(readout: Word): Float = cx - readout.width / HALF
 
@@ -173,7 +177,7 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
 
     fun seekRightX(right: Word): Float = (w - Tok.vol_seekRight) * ppu - right.inkRight
 
-    fun seekBase(): Int = px(board.vol_plusY + Tok.vol_seekDrop, ppu) + capMid(rolePx(Roles.volSeek))
+    fun seekBase(): Int = px(band.plusY + Tok.vol_seekDrop, ppu) + capMid(rolePx(Roles.volSeek))
 
     fun textTop(): Int {
         val label = labelBase() - capMid(rolePx(Roles.volLabel))
@@ -191,7 +195,7 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
         return when (p) {
             VolumePart.Prev, VolumePart.GlowPrev -> cx - sx to ringY
             VolumePart.Next, VolumePart.GlowNext -> cx + sx to ringY
-            VolumePart.Plus, VolumePart.GlowPlus -> cx to px(board.vol_plusY, ppu)
+            VolumePart.Plus, VolumePart.GlowPlus -> cx to px(band.plusY, ppu)
             VolumePart.Minus, VolumePart.GlowMinus -> cx to px(board.vol_minusY, ppu)
             VolumePart.Label -> label?.let { (l, t, r, b) -> (l + r) / HALF to (t + b) / HALF } ?: (cx to ringY)
             else -> cx to ringY
@@ -558,7 +562,7 @@ fun TextMeasurer.volumeInk(
 ): VolumeInk {
     fun of(text: String, r: Role, size: Int = v.rolePx(r)) = volWord(v, text, r, size, fonts, density, covers)
     val num = VolumeHud.numberText(hud.percent)
-    val full = v.rolePx(Roles.volNumber)
+    val full = v.numberFull()
     val size = numberFit(full, v.numberRoom64()) { s -> of(num, Roles.volNumber, s).let { ((it.inkRight - it.inkLeft) * PEN).roundToInt() } }
     val label = of("volume", Roles.volLabel)
     val artist = of(hud.artist, Roles.volArtist)
@@ -728,7 +732,7 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: 
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
     val covers = rememberCovers()
-    val v = remember(hud.board, hud.w, hud.canvasW, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w, hud.canvasW) }
+    val v = remember(hud.board, hud.w, hud.canvasW, hud.landscape, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w, hud.canvasW, hud.landscape) }
     val glow = remember { Glow() }
     val cur = hud.artist to hud.title
     val old = hud.oldArtist to hud.oldTitle

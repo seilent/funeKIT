@@ -5,14 +5,18 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import net.seilent.funekit.Landscape
+import net.seilent.funekit.Roles
 import net.seilent.funekit.core.pad2
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
+import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.motion.Curve
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.OverHud
 import net.seilent.funekit.kit.motion.Press
 import net.seilent.funekit.kit.motion.lerp
+import net.seilent.funekit.kit.np.npDy
 import net.seilent.funekit.kit.proj.TiltPose
 import net.seilent.funekit.kit.proj.platePose
 import net.seilent.funekit.kit.touch.Axis
@@ -33,6 +37,16 @@ private const val FX_ONE = 65536
 
 class VolumeLine(val a: Float, val dx: Float)
 
+internal class VolumeBand(val numberY: Float, val numberSize: Float, val plusY: Float)
+
+internal fun volumeBand(board: TokBoard.Board, landscape: Landscape?): VolumeBand {
+    if (landscape == null) return VolumeBand(board.vol_numberY, Roles.volNumber.size, board.vol_plusY)
+    val top = board.vol_exitY + Tok.capHeight * Roles.volExit.size / HALF + Tok.statusGap
+    val bottom = landscape.npFromBaselineLand + npDy(landscape) - Metrics.ascentU(Roles.sectionLabel.size) - Tok.statusGap
+    val y = (top + bottom) / HALF
+    return VolumeBand(y, min(Roles.volNumber.size, (bottom - top) / Tok.capHeight), y + board.vol_plusY - board.vol_numberY)
+}
+
 class VolumeLook(
     val group: Float,
     val k: Float,
@@ -51,10 +65,11 @@ class VolumeLook(
 )
 
 class VolumeHud(
-    var board: TokBoard.Board = TokBoard.v1,
+    board: TokBoard.Board = TokBoard.v1,
     var w: Float = Tok.canvasW,
     var h: Float = board.canvasH,
     var canvasW: Float = Tok.canvasW,
+    landscape: Landscape? = null,
 ) : OverHud {
     enum class Hit { None, Exit, Plus, Minus, Prev, Ring, Next }
     enum class Act { None, Pass, Plus, Minus, Prev, Ring, Next, Volume, Seek, Draw, SeekEnd }
@@ -62,6 +77,18 @@ class VolumeHud(
 
     private enum class Drag { Tap, Volume, Seek, Off }
     private enum class Up { Held, Acted, Idle, Cancelled }
+
+    private var plusY = volumeBand(board, landscape).plusY
+    var board: TokBoard.Board = board
+        set(v) {
+            field = v
+            plusY = volumeBand(v, landscape).plusY
+        }
+    var landscape: Landscape? = landscape
+        set(v) {
+            field = v
+            plusY = volumeBand(board, v).plusY
+        }
 
     var revision by mutableIntStateOf(0)
         private set
@@ -537,7 +564,7 @@ class VolumeHud(
         fun box(part: Hit, gx: Float, gy: Float, half: Float) = Triple(part, Rect(gx - half, gy - half, gx + half, gy + half), Offset(gx, gy))
         return listOf(
             box(Hit.Exit, Tok.vol_exitX, board.vol_exitY, Tok.adjustExit / HALF),
-            box(Hit.Plus, cx, ringY + (board.vol_plusY - ringY) * k, r),
+            box(Hit.Plus, cx, ringY + (plusY - ringY) * k, r),
             box(Hit.Minus, cx, ringY + (board.vol_minusY - ringY) * k, r),
             box(Hit.Prev, cx - Tok.vol_skipX * k, ringY, r),
             box(Hit.Ring, cx, ringY, Tok.vol_ring / HALF * size),

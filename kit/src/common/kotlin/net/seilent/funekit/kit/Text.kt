@@ -27,6 +27,8 @@ private const val WHITE = 0xFFFFFFFFL
 object Metrics {
     fun ascent(px: Int): Int = ceil(ASCENT.toDouble() * px / EM).toInt()
 
+    internal fun ascentU(size: Float): Float = ASCENT * size / EM
+
     fun lineAscent(px: Int): Int = ceil(ASCENT.toDouble() * px / EM - 1.0 / HALF).toInt()
 
     fun descent(px: Int): Int = ceil(DESCENT.toDouble() * px / EM).toInt()
