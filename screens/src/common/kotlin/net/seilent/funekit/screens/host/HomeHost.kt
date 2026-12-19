@@ -45,6 +45,7 @@ import net.seilent.funekit.api.NoCard
 import net.seilent.funekit.api.PlayRequest
 import net.seilent.funekit.api.Refused
 import net.seilent.funekit.api.Stale
+import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
@@ -85,7 +86,6 @@ import net.seilent.funekit.kit.quickplay.QpTile
 import net.seilent.funekit.kit.quickplay.QuickplayFront
 import net.seilent.funekit.kit.quickplay.QuickplayState
 import net.seilent.funekit.kit.quickplay.homeLandAim
-import net.seilent.funekit.kit.quickplay.menuPeek
 import net.seilent.funekit.kit.quickplay.peekHit
 import net.seilent.funekit.kit.quickplay.qpAlpha
 import net.seilent.funekit.kit.quickplay.qpBoxes
@@ -369,7 +369,6 @@ class HomeState internal constructor(
     qpLayout: QpLayout,
     qpBox: QpBoxes,
     qpTouch: ListTouch,
-    peekBox: Edges,
     source: QpSource?,
     gate: Boolean,
     internal var now: () -> Long,
@@ -388,7 +387,6 @@ class HomeState internal constructor(
     internal var qpLayout by mutableStateOf(qpLayout)
     internal var qpBox by mutableStateOf(qpBox)
     internal var qpTouch by mutableStateOf(qpTouch)
-    internal var peekBox by mutableStateOf(peekBox)
     internal var source by mutableStateOf(source)
     internal var gate by mutableStateOf(gate)
     internal var frame by mutableLongStateOf(0L)
@@ -480,7 +478,7 @@ class HomeState internal constructor(
             val pan = qp.pan
             if (landscape || stack.top != null || stack.phase != Phase.Rest || pan.moving(now())) return false
             val front = pan.front
-            if (front && !inPeek(down)) return false
+            if (front && qpLayout.ofPx(down.x) < fx(qpLayout.lay.qpW)) return false
             if (if (front) x >= origin else x <= origin) return false
             if (!panLayers(!front)) return false
             pan.begin(x)
@@ -529,7 +527,7 @@ class HomeState internal constructor(
             p.land(now())
             poke()
         }
-        peekDown = p.front && inPeek(at)
+        peekDown = p.front && qpLayout.ofPx(at.x) >= fx(qpLayout.lay.qpW)
         if (landscape && gate && inPanel(at)) homeTouch.halt()
     }
 
@@ -549,8 +547,6 @@ class HomeState internal constructor(
         p.run(false, now())
         poke()
     }
-
-    private fun inPeek(o: Offset): Boolean = o.x >= peekBox.x0 && o.x < peekBox.x1 && o.y >= peekBox.y0 && o.y < peekBox.y1
 
     private fun inPanel(o: Offset): Boolean = peekHit(scale).let { o.x >= it.x0 && o.x < it.x1 && o.y >= it.y0 && o.y < it.y1 }
 
@@ -572,7 +568,6 @@ class HomeState internal constructor(
         qpLayout: QpLayout,
         qpBox: QpBoxes,
         qpTouch: ListTouch,
-        peekBox: Edges,
         source: QpSource?,
         gate: Boolean,
         now: () -> Long,
@@ -592,7 +587,6 @@ class HomeState internal constructor(
         this.qpLayout = qpLayout
         this.qpBox = qpBox
         this.qpTouch = qpTouch
-        this.peekBox = peekBox
         this.source = source
         this.gate = gate
         this.now = now
@@ -630,9 +624,8 @@ fun rememberHomeState(
     val qpLayout = remember(qpSet, scale, qpWords) { QpLayout(scale, qpSet, qpWords.hint.size) }
     val qpBox = remember(qpLayout, density, fonts, covers) { qpBoxes(measurer, fonts, qpLayout, density, covers) }
     val qpTouch = rememberListTouch(Kind.Quickplay, scale, qp::forget)
-    val peekBox = remember(scale, qpLayout.panelPx) { menuPeek(scale, qpLayout.panelPx) }
-    val state = remember { HomeState(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, peekBox, source, quickplay, now, poke, toast, log) }
-    state.update(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, peekBox, source, quickplay, now, poke, toast, log)
+    val state = remember { HomeState(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log) }
+    state.update(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log)
     LaunchedEffect(menu) {
         withFrameMillis { menu.enter(it) }
         poke()

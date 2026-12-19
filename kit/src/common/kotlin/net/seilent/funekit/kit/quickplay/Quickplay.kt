@@ -182,6 +182,7 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
     val playSpan = u.playTop + playArt + u.playGap
     private val border = fxDiv(fxInt(px64(u.border, ppu)), ppu)
     val panelPx: Int = px(lay.qpW, sp)
+    internal val columnPx: Int = if (ofPx(panelPx.toFloat()) < fx(lay.qpW)) panelPx + 1 else panelPx
     val caption: Role = Roles.boxCaption
 
     fun sectionHeight(k: Int): Long {
@@ -802,6 +803,6 @@ fun QuickplayFront(
                 }
             }
         }
-        if (live && !l.lay.landscape) Box(Modifier.pxAt(menuPeek(s, l.panelPx)).tapTarget(a, back, name = { "quickplay/back" }))
+        if (live && !l.lay.landscape) Box(Modifier.pxAt(menuPeek(s, l.columnPx)).tapTarget(a, back, name = { "quickplay/back" }))
     }
 }
