@@ -18,6 +18,7 @@ private const val MS_PER_S = 1000f
 private const val SAMPLES = 32
 private const val NO_TIME = Long.MIN_VALUE
 private const val TWO = 2
+private const val QP_FLING_STOP = 33f
 private const val RISE = 3600.0
 
 private class Ms(val keep: Float, val travel: Float)
@@ -129,7 +130,7 @@ class Scroll(
     private val stop = px(
         when (kind) {
             Kind.List -> Tok.motion_listFlingStop
-            Kind.Quickplay -> Tok.motion_qpFlingStop
+            Kind.Quickplay -> QP_FLING_STOP
             Kind.Grid -> Tok.flingStop
         },
         touchPpu,

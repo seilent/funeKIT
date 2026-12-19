@@ -25,3 +25,4 @@ FB-landscape-volband pending on a landscape canvas the volume plate's number and
 FB-qpcarry pending a quickplay fling or end return keeps its one decay through the collapse, the peek, a press on it and the open, no pan start lands it, and a touch open brings no tile into view, only a key open
 FB-qpcolumn pending a down right of the quickplay panel catches the list only once it drags up or down past the touch slop, where funeOS catches it at a down outside the menu box
 FB-qpstop pending a quickplay glide stops at a page, an overlay, the saver, the lock, the screen going off or quickplay off, and a quickplay rebuild waits for the glide's end
+FB-qpFlingStop pending a quickplay fling stops under 33 u per second

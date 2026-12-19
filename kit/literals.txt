@@ -63,6 +63,7 @@ net/seilent/funekit/kit/touch/Gesture.kt ACROSS 14f fos player/core/gesture.cpp:
 net/seilent/funekit/kit/touch/Scroll.kt MS_PER_S 1000f fos player/core/scroll.cpp:167 velocities are u per second and frame steps are ms (funeOS core/scroll.cpp per_s and the travel tables divide by 1000)
 net/seilent/funekit/kit/touch/Scroll.kt SAMPLES 32 fos player/core/scroll.h:29 velocity ring capacity (funeOS core/scroll.h kCap)
 net/seilent/funekit/kit/touch/Scroll.kt TWO 2 fos player/core/scroll.cpp:123 a velocity keeps two windows of samples, reads no speed when its last move is more than two windows old, and is stilled when two samples or more repeat its last move (funeOS core/scroll.cpp Velocity::add, per_s :147, core/scroll.h stilled :21)
+net/seilent/funekit/kit/touch/Scroll.kt QP_FLING_STOP 33f FB FB-qpFlingStop a quickplay fling stops under 33 u per second
 net/seilent/funekit/kit/touch/Scroll.kt RISE 3600.0 fos player/core/scroll.cpp:71 a list fling past the knee eases from the coast back into the list's decay, the decay rising by 3600 times the negative log of the onset step's keep each second (funeOS core/scroll.cpp kRise)
 net/seilent/funekit/kit/touch/RowTrack.kt HALF_PX 0.5f platform LazyListState.onScroll the scroll a row list keeps unapplied until it passes half a px, as LazyList does (foundation 1.11.4 LazyListState.onScroll, abs(scrollToBeConsumed) against 0.5f)
 net/seilent/funekit/kit/motion/Curves.kt SEG 512 fos player/core/curves.cpp:7 curve table segments (funeOS core/curves.cpp kSeg)
