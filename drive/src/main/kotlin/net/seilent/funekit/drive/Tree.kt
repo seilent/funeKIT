@@ -277,6 +277,7 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("saverSceneAt").value(m?.saverSceneAt)
         name("saverSceneMs").value(m?.saverSceneMs)
         name("saverPin").value(m?.saverPin)
+        name("saverTook").value(m?.saverTook)
         name("npReady").value(m?.npReady)
         name("npIdle").value(m?.npIdle)
         name("npIdleAt").value(m?.npIdleAt)
@@ -401,6 +402,26 @@ internal fun typing(c: Call, b: Bound): String = json {
     name("entry").value(b.host.stack?.overlay?.let { it.kind == OverKind.Keyboard && !it.closing } == true)
     name("field").value(AndroidScreens.typing)
     name("window").value(b.window.root?.hasWindowFocus() == true)
+}
+
+internal fun keysReply(c: Call, b: Bound): String {
+    val listed = b.host.keys().map { it.name }.sorted()
+    val window = b.window.root?.hasWindowFocus() == true
+    val saver = b.host.music?.let(::read)?.saverTakes == true
+    val admitted = !away(b) && window && saver
+    return json {
+        epoch(c)
+        name("keys")
+        beginArray()
+        if (admitted) for (k in listed) value(k)
+        endArray()
+        name("listed")
+        beginArray()
+        for (k in listed) value(k)
+        endArray()
+        name("window").value(window)
+        name("saver").value(saver)
+    }
 }
 
 internal fun arbiterOf(b: Bound): Arbiter? = b.host.arbiter?.takeIf { !b.host.ownTop() && it.rootOnScreen != null }

@@ -155,6 +155,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "returned>" -> h.idle?.returned?.takeIf { it != Long.MIN_VALUE }.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k == "last>" -> h.idle?.last.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k == "saverSceneMs>" -> l.music?.saverSceneMs.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
+        k == "saverTook>" -> l.music?.saverTook.let { r -> (r != null && v.toLongOrNull()?.let { r > it } == true) to r?.toString() }
         k.startsWith(VALUE) -> {
             val id = k.removePrefix(VALUE)
             eq(l.music?.rows?.firstOrNull { it.id == id }?.value ?: b.own().firstOrNull { it.id == id }?.value)

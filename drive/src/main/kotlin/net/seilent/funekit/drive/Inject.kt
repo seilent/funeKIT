@@ -60,6 +60,7 @@ private const val FREE_MS = 2000L
 private const val SHIFT = "SHIFT+"
 private const val SHIFT_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
 private const val NOT_FOCUSED = "not-focused"
+private const val NOT_ADMITTED = "not-admitted"
 
 private val TEXT_KEYS = ('A'..'Z').associate { "$it" to KeyEvent.KEYCODE_A + (it - 'A') } +
     ('0'..'9').associate { "$it" to KeyEvent.KEYCODE_0 + (it - '0') } +
@@ -104,6 +105,7 @@ object Inject {
 
     private var pkg: String? = null
     private var authority: String? = null
+    private var own = false
 
     private val input: Any? = find("InputManager.getInstance") {
         val c = try {
@@ -148,8 +150,10 @@ object Inject {
     fun main(args: Array<String>) {
         val out = System.out
         System.setOut(System.err)
-        pkg = (args.firstOrNull() ?: packageOf(System.getenv("CLASSPATH") ?: System.getProperty("java.class.path")))?.takeIf { PACKAGE.matches(it) }
+        val home = packageOf(System.getenv("CLASSPATH") ?: System.getProperty("java.class.path"))
+        pkg = (args.firstOrNull() ?: home)?.takeIf { PACKAGE.matches(it) }
         authority = pkg?.let { it + DRIVE }
+        own = pkg != null && pkg == home
         Runtime.getRuntime().addShutdownHook(Thread { close() })
         val lines = LinkedBlockingQueue<String>()
         Thread {
@@ -545,13 +549,21 @@ object Inject {
     private fun key(k: String): String {
         val shift = k.startsWith(SHIFT)
         val n = k.removePrefix(SHIFT)
-        val code = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' } ?: return json { name("err").value("refused $k") }
+        val plain = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' }
+        val host = if (plain == null && own) HostKey.entries.firstOrNull { it.name == k } else null
+        val code = plain ?: host?.code ?: return json { name("err").value("refused $k") }
         val meta = if (shift) SHIFT_META else 0
         if (n in TEXT_KEYS) {
             val read = drive("typing", null)
             val r = parse(read)
             if (r["err"] != null) return read
             if (r["entry"] != true || r["field"] != true || r["window"] != true) return json { name("err").value("refused $NOT_FOCUSED") }
+        }
+        if (host != null) {
+            val read = drive("keys", null)
+            val r = parse(read)
+            if (r["err"] != null) return read
+            if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
         }
         val t = SystemClock.uptimeMillis()
         sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)

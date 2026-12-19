@@ -132,6 +132,8 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
     var zoomIlude = false
         private set
     private val eaten = HashSet<Int>()
+    var took = 0
+        private set
     private val held = HashSet<Int>()
     private var tap = NO_TAP
     var onSkip: (Int) -> Unit = {}
@@ -291,7 +293,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
             return false
         }
         if (plate) return false
-        return when (saverAct(code, e.repeat)) {
+        val ate = when (saverAct(code, e.repeat)) {
             SaverAct.Pass -> false
             SaverAct.WakePass -> {
                 if (!session) wake(now, np)
@@ -316,6 +318,8 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
                 true
             }
         }
+        if (ate) took++
+        return ate
     }
 }
 

@@ -1,5 +1,6 @@
 package net.seilent.funekit.drive
 
+import android.view.KeyEvent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +19,11 @@ import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MusicHost
 
+enum class HostKey(val code: Int) {
+    MEDIA_NEXT(KeyEvent.KEYCODE_MEDIA_NEXT),
+    MEDIA_FAST_FORWARD(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+}
+
 interface DriveHost {
     val generation: Long
     val arbiter: Arbiter?
@@ -35,6 +41,7 @@ interface DriveHost {
     fun ownTop(): Boolean = false
     fun hostOverlay(): Boolean = false
     fun passes(): Set<String> = emptySet()
+    fun keys(): Set<HostKey> = emptySet()
 }
 
 internal class Bound(val host: DriveHost, val window: DriveWindow) {

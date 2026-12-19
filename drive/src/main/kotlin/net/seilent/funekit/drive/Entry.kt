@@ -115,6 +115,7 @@ object Entry {
         "state" -> state(c, b)
         "describe" -> describeReply(c, b)
         "typing" -> typing(c, b)
+        "keys" -> keysReply(c, b)
         "tree" -> tree(c, b, words)
         "wait" -> waitReply(c, b, words)
         "trace" -> Trace.call(c, words)
