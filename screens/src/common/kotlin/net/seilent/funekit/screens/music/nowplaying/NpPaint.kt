@@ -249,12 +249,14 @@ fun DrawScope.npArt(g: NpLayout, art: ImageBitmap?, variant: Boolean, alpha: Flo
         return
     }
     if (covers.isNotEmpty()) {
-        for (c in covers) {
-            val img = if (c.shown) art else null
-            if (img != null && img.width == side) {
-                drawImage(img, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX + c.dx, g.artY), IntSize(side, side), alpha)
-            } else {
-                drawRect(Ink.tile, Offset((g.artX + c.dx).toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), alpha)
+        clipRect(0f, g.artY.toFloat(), g.s.widthPx.toFloat(), (g.artY + side).toFloat()) {
+            for (c in covers) {
+                val img = if (c.shown) art else null
+                if (img != null && img.width == side) {
+                    drawImage(img, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX + c.dx, g.artY), IntSize(side, side), alpha)
+                } else {
+                    drawRect(Ink.tile, Offset((g.artX + c.dx).toFloat(), g.artY.toFloat()), Size(side.toFloat(), side.toFloat()), alpha)
+                }
             }
         }
         return
