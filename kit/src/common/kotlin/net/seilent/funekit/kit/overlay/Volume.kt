@@ -65,11 +65,11 @@ class VolumeLook(
 )
 
 class VolumeHud(
-    board: TokBoard.Board = TokBoard.v1,
+    board0: TokBoard.Board = TokBoard.v1,
     var w: Float = Tok.canvasW,
-    var h: Float = board.canvasH,
+    var h: Float = board0.canvasH,
     var canvasW: Float = Tok.canvasW,
-    landscape: Landscape? = null,
+    landscape0: Landscape? = null,
 ) : OverHud {
     enum class Hit { None, Exit, Plus, Minus, Prev, Ring, Next }
     enum class Act { None, Pass, Plus, Minus, Prev, Ring, Next, Volume, Seek, Draw, SeekEnd }
@@ -78,13 +78,13 @@ class VolumeHud(
     private enum class Drag { Tap, Volume, Seek, Off }
     private enum class Up { Held, Acted, Idle, Cancelled }
 
-    private var plusY = volumeBand(board, landscape).plusY
-    var board: TokBoard.Board = board
+    private var plusY = volumeBand(board0, landscape0).plusY
+    var board: TokBoard.Board = board0
         set(v) {
             field = v
             plusY = volumeBand(v, landscape).plusY
         }
-    var landscape: Landscape? = landscape
+    var landscape: Landscape? = landscape0
         set(v) {
             field = v
             plusY = volumeBand(board, v).plusY
