@@ -94,8 +94,8 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
     val albumBase: Int = if (ls != null) artistBase + px(ls.albumTitleBaselineLand - ls.albumArtistBaselineLand, s.stdPpu) else px(Tok.npAlbumBaseline, s.stdPpu)
     val ring: Int = px(Tok.detailBlockRing, s.stdPpu)
     private val rowsTopU: Float = if (ls != null) (albumBase + Metrics.deep(rolePx(Roles.npAlbum, s, s.stdPpu)) + px(Tok.statusGap, s.stdPpu) + ringHalo(ring)) / s.stdPpu else Tok.albumRowsTop
-    private val shrink: Long = if (ls != null) 0L else kept(fx(Tok.tileL) - fx(Tok.tileS))
-    private val dockU: Long = if (ls != null) 0L else fx(Tok.albumArtTop) - fx(Tok.npTextTop) + fxMul(fx(Tok.capHeight), fx(Tok.type_npArtist_size))
+    private val shrink: Long = kept(fx(Tok.tileL) - fx(Tok.tileS))
+    private val dockU: Long = fx(Tok.albumArtTop) - fx(Tok.npTextTop) + fxMul(fx(Tok.capHeight), fx(Tok.type_npArtist_size))
     private val docked: Long = kept(dockU)
     private val band: Long = if (rings) fx(Tok.detailBlockRing) + fx(Tok.albumRowsGap) else 0L
     val lift64: Long = if (ls != null) kept(band) else kept(fx(Tok.tileL) - fx(Tok.tileS) + dockU + band)
@@ -165,7 +165,10 @@ class AlbumGeo(val s: Scale, val rings: Boolean = true) {
 
     val headBand: Edges get() = Edges(0, max(px(Tok.headerBand, s.stdPpu), min(linesTop, artRect(above).y0)), s.widthPx, top)
 
-    val artBand: Edges? get() = if (landscape) Edges(0, top, rowsLeft, artRect(above).y1) else null
+    fun artBand(liftPx: Int): Edges {
+        val a = artRect(liftPx)
+        return Edges(a.x0, top, a.x1, max(top, a.y1))
+    }
     val textBand: Edges? get() = if (landscape) Edges(headerRight, linesTop, s.widthPx, px(Tok.headerBand, s.stdPpu)) else null
 
     fun ringAlpha(liftPx: Int): Int = if (!rings) 0 else (A256 * (fade - (liftU(liftPx) - fadeStart).coerceIn(0L, fade)) / fade).toInt()

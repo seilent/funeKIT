@@ -28,9 +28,12 @@ fun Modifier.pxSize(w: Int, h: Int): Modifier = layout { m, _ ->
     layout(p.width, p.height) { p.place(0, 0) }
 }
 
-fun Modifier.pxAt(e: Edges): Modifier = layout { m, _ ->
-    val p = m.measure(Constraints.fixed(max(0, e.w), max(0, e.h)))
-    layout(p.width, p.height) { p.place(e.x0, e.y0) }
+fun Modifier.pxAt(e: Edges): Modifier = pxAt { e }
+
+fun Modifier.pxAt(e: () -> Edges): Modifier = layout { m, _ ->
+    val r = e()
+    val p = m.measure(Constraints.fixed(max(0, r.w), max(0, r.h)))
+    layout(p.width, p.height) { p.place(r.x0, r.y0) }
 }
 
 private const val PEN = 64

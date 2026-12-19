@@ -416,8 +416,7 @@ fun AlbumLayer(
             with(draw) { rings(looks, lift, q, null, "album") }
         }
         if (live) Box(Modifier.pxAt(geo.headBand).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head" }))
-        val ab = geo.artBand
-        if (live && ab != null) Box(Modifier.pxAt(ab).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head/art" }))
+        if (live && geo.landscape) Box(Modifier.pxAt { geo.artBand(m.track.lift) }.tapTarget(a, headTap(), name = { "${screenId(m.page)}/head/art" }))
         val tb = geo.textBand
         if (live && tb != null) Box(Modifier.pxAt(tb).tapTarget(a, headTap(), name = { "${screenId(m.page)}/head/text" }))
         val count = m.count
