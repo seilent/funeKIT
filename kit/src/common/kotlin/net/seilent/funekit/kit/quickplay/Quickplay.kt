@@ -4,9 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
@@ -791,6 +793,8 @@ fun QuickplayFront(
     val back = Tap(onPress = {}, onCancel = {}, onTap = onBack, solo = true)
     val look = rememberLook(l, boxes, hideFocus, snap, covered = !visible || frozen) { st.look(l, frame(), hideFocus) }
     val lw = if (l.lay.landscape) l.panelPx else s.widthPx
+    val grabs = remember(l) { { x: Float -> l.lay.landscape || x < l.columnPx } }
+    SideEffect { touch.downGrabs = grabs }
     Box(Modifier.pxSize(s.widthPx, s.heightPx)) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             if (visible) qpFront(l, ink, st, boxes, touch, look.value)

@@ -100,6 +100,7 @@ class ListTouch(
         internal set
     var onScroll: (Long) -> Unit = {}
     var band: () -> Int = { 0 }
+    var downGrabs: (Float) -> Boolean = { true }
     var box: LayoutCoordinates? = null
         internal set
     var rowTap: (Int) -> Tap? = { null }
@@ -432,6 +433,12 @@ class Arbiter(val scale: Scale) {
         return hit.last { it.value.layer == top }.key
     }
 
+    internal fun grabs(t: ListTouch, o: Offset): Boolean {
+        val r = root ?: return false
+        val spot = lists[t] ?: return false
+        return t.downGrabs(o.x - r.localPositionOf(spot.c, Offset.Zero).x)
+    }
+
     fun listName(o: Offset): String? = listAt(o)?.let { lists[it]?.name?.invoke() }
 
     fun resolve(o: Offset): Hit? = pick(o)?.hit()
@@ -627,7 +634,7 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             val under = a.listAt(down.position)
             under?.pressed = true
             val cut = list?.cuts ?: 0
-            val caught = list?.grab(t0) == true
+            val caught = list?.let { a.grabs(it, down.position) && it.grab(t0) } == true
             var tap = if (caught) null else hit
             a.downAt = t0
             tap?.onPress?.invoke()
