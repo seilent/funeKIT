@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
@@ -800,7 +802,7 @@ fun QuickplayFront(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             if (visible) qpFront(l, ink, st, boxes, touch, look.value)
         }
-        FuneList(a, touch, Modifier.pxSize(lw, s.heightPx), if (live) 0 else HIDDEN, name = { "quickplay/list" }) {
+        FuneList(a, touch, Modifier.pxSize(lw, s.heightPx).then(if (live) Modifier else Modifier.semantics { hideFromAccessibility() }), if (live) 0 else HIDDEN, name = { "quickplay/list" }) {
             item {
                 Box(Modifier.pxSize(lw, l.contentPx)) {
                     if (live && !st.waiting) for (i in 0 until l.count) Box(Modifier.pxAt(l.rect(i, 0L)).tapTarget(a, tap(i), name = { qpTileId(l.tiles[i]) }))

@@ -899,59 +899,57 @@ fun <S : Any> HomeLayer(
             panFrame(ink, menu, geo, pan, state.frame, ringLit, state.off(), qpLayout, qpWords, qp, qpBox, qpOff(qpTouch, qp, qpLayout))
         }
     }
-    if (atHome && (pan.front || frontLive)) {
-        DisposableEffect(state) { onDispose { veto() } }
-        QuickplayFront(
-            qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
-            onPlay = { t ->
-                val k = state.asked?.takeIf { it.tile === t }
-                if (k == null) veto()
-                state.asked = null
-                val q = source
-                if (t.item.kind == QpKind.App) {
-                    scope.launch(FailFast) {
-                        if (q?.play(t.item) != true) {
-                            qp.press.untap(now())
-                            poke()
-                        }
-                    }
-                } else if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
-                    val untap = {
+    if (atHome && (pan.front || frontLive)) DisposableEffect(state) { onDispose { veto() } }
+    QuickplayFront(
+        qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
+        onPlay = { t ->
+            val k = state.asked?.takeIf { it.tile === t }
+            if (k == null) veto()
+            state.asked = null
+            val q = source
+            if (t.item.kind == QpKind.App) {
+                scope.launch(FailFast) {
+                    if (q?.play(t.item) != true) {
                         qp.press.untap(now())
-                        models.np.warm = null
                         poke()
                     }
-                    val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {
-                        val r = k?.request?.await()
-                        if (k == null || r == null) {
-                            q.play(t.item)
-                        } else if (k.source.commit(r.id)) {
-                            true
-                        } else {
-                            log("quickplay: nothing to play")
-                            untap()
-                            false
-                        }
-                    }
-                    if (!asked) {
-                        untap()
-                        if (k != null) veto(k)
-                    }
-                } else {
-                    if (k != null) veto(k)
-                    host.openNp(npOpenForm(true, true)) { source?.resume() }
                 }
-            },
-            onBack = { state.show(false) },
-            hideFocus = stack.hideFocus,
-            snap = stack.snap,
-            onHold = ::qpHold,
-            frozen = shown.frontFrozen,
-            onPress = {
-                if (landscape) state.focus(true)
-                ask(it)
-            },
-            onVeto = { veto() },
-        )
-    }
+            } else if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
+                val untap = {
+                    qp.press.untap(now())
+                    models.np.warm = null
+                    poke()
+                }
+                val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {
+                    val r = k?.request?.await()
+                    if (k == null || r == null) {
+                        q.play(t.item)
+                    } else if (k.source.commit(r.id)) {
+                        true
+                    } else {
+                        log("quickplay: nothing to play")
+                        untap()
+                        false
+                    }
+                }
+                if (!asked) {
+                    untap()
+                    if (k != null) veto(k)
+                }
+            } else {
+                if (k != null) veto(k)
+                host.openNp(npOpenForm(true, true)) { source?.resume() }
+            }
+        },
+        onBack = { state.show(false) },
+        hideFocus = stack.hideFocus,
+        snap = stack.snap,
+        onHold = ::qpHold,
+        frozen = shown.frontFrozen,
+        onPress = {
+            if (landscape) state.focus(true)
+            ask(it)
+        },
+        onVeto = { veto() },
+    )
 }
