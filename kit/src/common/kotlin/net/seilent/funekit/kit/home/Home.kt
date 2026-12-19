@@ -134,6 +134,7 @@ class HomeMenu(val count: Int) {
     private val ends = LongArray(count)
     private var litUntil = 0L
     private var enterAt: Long? by mutableStateOf(null)
+    private var peekAt: Long? by mutableStateOf(null)
     var aim = 0f
         private set
     var aims by mutableIntStateOf(0)
@@ -145,6 +146,13 @@ class HomeMenu(val count: Int) {
 
     fun enter(now: Long) {
         enterAt = now
+        peekAt = now
+    }
+
+    fun carry(prev: HomeMenu) {
+        peekAt = prev.peekAt
+        restOff = prev.restOff
+        restPx = prev.restPx
     }
 
     fun enterAt(i: Int, now: Long): Float {
@@ -153,13 +161,18 @@ class HomeMenu(val count: Int) {
     }
 
     fun peek(now: Long): Float {
-        val t = enterAt ?: return 1f
+        val t = peekAt ?: return 1f
         return Leg(0f, 1f, 0f, Tok.motion_homeEnterPeek, Curves.decel).at((now - t).toFloat())
     }
 
-    private fun entering(now: Long): Boolean {
+    fun entering(now: Long): Boolean {
         val t = enterAt ?: return false
-        return now - t < max((count - 1) * Tok.motion_homeEnterStagger + Tok.motion_homeEnter, Tok.motion_homeEnterPeek)
+        return now - t < (count - 1) * Tok.motion_homeEnterStagger + Tok.motion_homeEnter
+    }
+
+    private fun peeking(now: Long): Boolean {
+        val t = peekAt ?: return false
+        return now - t < Tok.motion_homeEnterPeek
     }
 
     fun move(to: Int, now: Long, animate: Boolean) {
@@ -188,6 +201,7 @@ class HomeMenu(val count: Int) {
 
     fun land() {
         enterAt = null
+        peekAt = null
         items.reset()
         ring.reset()
         lit.drop()
@@ -254,7 +268,7 @@ class HomeMenu(val count: Int) {
     }
 
     fun animating(now: Long): Boolean =
-        entering(now) || focus.animating(now) || items.stale(now) || ring.stale(now.toFloat()) || glow.moving(now)
+        entering(now) || peeking(now) || focus.animating(now) || items.stale(now) || ring.stale(now.toFloat()) || glow.moving(now)
 
     fun wakeAt(now: Long): Long? = listOfNotNull(items.due(now), ring.due(now.toFloat())?.let { ceil(it).toLong() }, litUntil.takeIf { it > now }).minOrNull()
 

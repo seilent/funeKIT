@@ -216,7 +216,7 @@ fun HomeLayer(
             },
             onTap = {
                 menu.tap(now())
-                menu.into(geo.offU(touch.state.firstVisibleItemScrollOffset), geo)
+                menu.into(menu.off(touch.state.firstVisibleItemScrollOffset, geo), geo)
                 poke()
                 pressed?.let(onSelect)
             },
@@ -312,8 +312,9 @@ fun rememberHomeMenu(words: List<String>, now: () -> Long): HomeMenu {
     val menu = remember(words) {
         HomeMenu(words.size).also { m ->
             val (old, om) = was[0] ?: return@also
-            val f = words.indexOf(old.getOrNull(om.focus.row))
-            if (f >= 0) m.focus.set(f, words.size, now(), false)
+            m.carry(om)
+            val f = (om.focus.row downTo 0).firstNotNullOfOrNull { r -> words.indexOf(old.getOrNull(r)).takeIf { it >= 0 } }
+            if (f != null) m.focus.set(f, words.size, now(), false)
         }
     }
     SideEffect { was[0] = words to menu }
@@ -346,6 +347,8 @@ internal suspend fun shuffleLibrary(s: MusicSource): Boolean {
 
 internal fun qpResumes(t: QpTile, track: Long?, variant: Boolean): Boolean =
     t.section == QP_PLAYING || (!variant && track != null && t.item.kind == QpKind.Song && t.item.id == track)
+
+private fun sameWords(a: List<HomeEntry>, b: List<HomeEntry>): Boolean = a.size == b.size && a.indices.all { a[it].word == b[it].word }
 
 fun homeStarting(t: Turn<*>, menu: HomeMenu, touch: ListTouch) {
     if (t.from == null) menu.land()
@@ -391,6 +394,7 @@ class HomeState internal constructor(
     internal var gate by mutableStateOf(gate)
     internal var frame by mutableLongStateOf(0L)
     internal var qpDrawn by mutableStateOf(false)
+    internal var homeTurn by mutableStateOf(false)
     private var peekDown = false
     private var held: List<HomeEntry>? = null
     internal var asked: QpAsk? = null
@@ -407,6 +411,7 @@ class HomeState internal constructor(
 
     fun starting(t: Turn<*>) {
         held = entries
+        if (t.from == null || t.to == null) homeTurn = true
         homeStarting(t, menu, homeTouch)
         if (t.kind == MoveKind.T8 && npCloseForm(t.to == null, qp.pan.front) == NpForm.Front) {
             qp.stopAim()
@@ -537,6 +542,7 @@ class HomeState internal constructor(
 
     internal fun landed() {
         held = null
+        homeTurn = false
     }
 
     internal fun gateOff() {
@@ -612,11 +618,13 @@ fun rememberHomeState(
     density: Density,
     log: (String) -> Unit,
 ): HomeState {
-    require(entries.distinctBy { it.word }.size == entries.size) { "a home entry is listed once" }
-    val words = remember(entries) { entries.map { it.word } }
+    require(entries.isNotEmpty() && entries.distinctBy { it.word }.size == entries.size) { "home lists at least one entry, each once" }
+    val applied = remember { mutableStateOf(entries) }
+    val list = if (sameWords(entries, applied.value)) entries else applied.value
+    val words = remember(list) { list.map { it.word } }
     val qp = remember(source) { QuickplayState(Kit.host.art).also { it.waiting = source != null } }
-    val ink = remember(entries, sub, scale, density, fonts) { homeInk(measurer, fonts, scale, density, entries, sub) }
-    val geo = remember(scale, entries.size) { HomeGeo(scale, entries.size) }
+    val ink = remember(list, sub, scale, density, fonts) { homeInk(measurer, fonts, scale, density, list, sub) }
+    val geo = remember(scale, list.size) { HomeGeo(scale, list.size) }
     val menu = rememberHomeMenu(words, now)
     val homeTouch = rememberListTouch(Kind.List, scale, edge = Edge.Lead)
     val qpSet = remember(qp.data) { qpTiles(qp.data) }
@@ -624,11 +632,35 @@ fun rememberHomeState(
     val qpLayout = remember(qpSet, scale, qpWords) { QpLayout(scale, qpSet, qpWords.hint.size) }
     val qpBox = remember(qpLayout, density, fonts, covers) { qpBoxes(measurer, fonts, qpLayout, density, covers) }
     val qpTouch = rememberListTouch(Kind.Quickplay, scale, qp::forget)
-    val state = remember { HomeState(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log) }
-    state.update(entries, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log)
+    val state = remember { HomeState(list, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log) }
+    state.update(list, scale, ink, geo, menu, homeTouch, qp, qpWords, qpLayout, qpBox, qpTouch, source, quickplay, now, poke, toast, log)
+    val firstMenu = remember { menu }
     LaunchedEffect(menu) {
-        withFrameMillis { menu.enter(it) }
+        withFrameMillis {
+            if (menu === firstMenu) {
+                menu.enter(it)
+            } else {
+                menu.into(menu.off(homeTouch.state.firstVisibleItemScrollOffset, geo), geo)
+                if (state.homeTurn) homeLandAim(menu, homeTouch, geo)
+            }
+        }
         poke()
+    }
+    LaunchedEffect(entries) {
+        if (sameWords(entries, applied.value)) {
+            applied.value = entries
+            return@LaunchedEffect
+        }
+        var done = false
+        while (!done) {
+            snapshotFlow { state.homeTurn }.first { !it }
+            withFrameMillis {
+                if (!state.homeTurn && !state.menu.entering(it)) {
+                    applied.value = entries
+                    done = true
+                }
+            }
+        }
     }
     LaunchedEffect(quickplay) { if (!quickplay) state.gateOff() }
     LaunchedEffect(source) {
