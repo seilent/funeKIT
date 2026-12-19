@@ -674,8 +674,9 @@ fun rememberHomeState(
             var last = -1
             if (!qp.waiting) {
                 val off = qpOff(qpTouch, qp, qpLayout)
+                val v = qpLayout.viewPx(off)
                 for (i in 0 until qpLayout.count) {
-                    val y0 = qpLayout.pxOf(qpLayout.tileTop(i) - off)
+                    val y0 = qpLayout.pxOf(qpLayout.tileTop(i)) + v
                     if (y0 >= h) break
                     if (y0 + qpLayout.pxOf(qpLayout.tileSide(i)) + b <= 0) continue
                     if (first < 0) first = i

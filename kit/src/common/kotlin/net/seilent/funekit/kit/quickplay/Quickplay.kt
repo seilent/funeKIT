@@ -229,11 +229,13 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
 
     fun pxOf(u: Long): Int = px64(u, ppu)
 
+    fun viewPx(off: Long): Int = px64(-off, ppu)
+
     fun ofPx(px: Float): Long = fxOfPx(px, ppu)
 
     fun rect(i: Int, off: Long): Edges {
         val x = px64(tileX(i), ppu)
-        val y = px64(tileTop(i) - off, ppu)
+        val y = px64(tileTop(i), ppu) + viewPx(off)
         val side = px64(tileSide(i), ppu)
         return Edges(x, y, x + side, y + side)
     }
@@ -604,11 +606,12 @@ fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBo
     val sp = s.stdPpu
     val x = penPx(pen64(l.lay.qpTextX, sp))
     val ha = Roles.quickplayHeader.alpha
+    val v = l.viewPx(off)
     clipRect(0f, 0f, size.width, s.heightPx.toFloat()) {
-        if (l.playing) word(if (l.paused) ink.paused else ink.now, x, l.pxOf(l.sectionTop(QP_PLAYING) - off).toFloat(), Ink.white, ha)
-        for (k in 0 until SECTIONS) word(ink.headers[k], x, l.pxOf(l.sectionTop(k) - off).toFloat(), Ink.white, ha)
+        if (l.playing) word(if (l.paused) ink.paused else ink.now, x, (l.pxOf(l.sectionTop(QP_PLAYING)) + v).toFloat(), Ink.white, ha)
+        for (k in 0 until SECTIONS) word(ink.headers[k], x, (l.pxOf(l.sectionTop(k)) + v).toFloat(), Ink.white, ha)
         if (l.q.counts[0] == 0 && !st.waiting) {
-            ink.hint.forEachIndexed { i, w -> word(w, x, l.pxOf(l.hintTop(i) - off).toFloat(), Ink.white, Roles.qpHint.alpha) }
+            ink.hint.forEachIndexed { i, w -> word(w, x, (l.pxOf(l.hintTop(i)) + v).toFloat(), Ink.white, Roles.qpHint.alpha) }
         }
         val b = px(Tok.focus_border, sp)
         val glows = ArrayList<TileGlowAt>()
@@ -663,9 +666,10 @@ fun DrawScope.qpPanel(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBoxe
 fun qpWordRecords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, waiting: Boolean = false) {
     val x = penPx(pen64(l.lay.qpTextX, l.s.stdPpu))
     val ha = Roles.quickplayHeader.alpha
-    if (l.playing) rec.word("qp.header.playing", if (l.paused) ink.paused else ink.now, x, l.pxOf(l.sectionTop(QP_PLAYING) - off).toFloat(), ha)
-    QP_HEADERS.forEachIndexed { i, h -> rec.word("qp.header.${h.lowercase()}", ink.headers[i], x, l.pxOf(l.sectionTop(i) - off).toFloat(), ha) }
-    if (l.q.counts[0] == 0 && !waiting) ink.hint.forEachIndexed { i, w -> rec.word("qp.hint$i", w, x, l.pxOf(l.hintTop(i) - off).toFloat(), Roles.qpHint.alpha) }
+    val v = l.viewPx(off)
+    if (l.playing) rec.word("qp.header.playing", if (l.paused) ink.paused else ink.now, x, (l.pxOf(l.sectionTop(QP_PLAYING)) + v).toFloat(), ha)
+    QP_HEADERS.forEachIndexed { i, h -> rec.word("qp.header.${h.lowercase()}", ink.headers[i], x, (l.pxOf(l.sectionTop(i)) + v).toFloat(), ha) }
+    if (l.q.counts[0] == 0 && !waiting) ink.hint.forEachIndexed { i, w -> rec.word("qp.hint$i", w, x, (l.pxOf(l.hintTop(i)) + v).toFloat(), Roles.qpHint.alpha) }
 }
 
 fun qpPeekWords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, alpha: Float, waiting: Boolean = false) {
