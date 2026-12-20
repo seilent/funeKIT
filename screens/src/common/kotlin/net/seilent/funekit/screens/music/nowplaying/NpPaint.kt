@@ -153,7 +153,7 @@ fun npRingsLook(m: NowPlayingModel, now: Long, hideFocus: Boolean): NpRingsLook 
     m.revision
     return NpRingsLook(
         (0 until m.rings()).map { i ->
-            val dead = m.variant && ((i == 1 && !m.phoneShuffle) || (i > 1 && !m.phoneRepeat))
+            val dead = m.ringDead(i)
             val focused = !dead && !hideFocus && m.knobShown(now) && !m.titleFocus && m.ring == i
             val lit = if (dead) false else if (m.variant && i == 0) focused else m.on(i)
             NpRingLook(m.glyph(i), lit, focused, m.press[i].at(now.toFloat()).lit, m.face(i), m.ringShown(i))

@@ -15,6 +15,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.VariantMotion
+import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
 import kotlin.coroutines.CoroutineContext
@@ -135,6 +136,12 @@ class LyricsModel {
 
     val plainTrack = RowTrack(1, 0)
     val plainFade = ThumbFade()
+    internal var plainAim by mutableIntStateOf(-1)
+        private set
+    internal var plainAims by mutableIntStateOf(0)
+        private set
+    internal var plainAimed = 0
+    internal var plainList: ListTouch? = null
 
     internal var held: (Long) -> Int? = { null }
 
@@ -421,6 +428,18 @@ class LyricsModel {
 
     fun scrolled() {
         bump()
+    }
+
+    internal fun plainBy(d: Int) {
+        val l = plainList ?: return
+        if (l.pressed) return
+        l.halt()
+        val t = plainTrack
+        val from = if (plainAims > plainAimed) plainAim else t.q
+        val to = (from + d * t.topOf(1)).coerceIn(0, t.max)
+        if (to == from) return
+        plainAim = to
+        plainAims++
     }
 
     fun moving(now: Long): Boolean = sliding(now) || fading(now) || plainFade.fading(now)

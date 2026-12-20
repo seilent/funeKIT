@@ -583,6 +583,10 @@ class MusicHost<S : Any> internal constructor(
     internal var entry by mutableStateOf<TypedRun?>(null)
         private set
     private var padRepeat: PadRepeat? = null
+    private var keyKnob = false
+    private var padSeekTrack: Long? = null
+    private var padSeekPos = 0L
+    private var padSeeking = false
     private var backPress: (() -> Unit)? = null
     private var jumpGrids: (S) -> JumpGrid? = { null }
     private var jumpPicks: (S, Int) -> Unit = { _, _ -> }
@@ -1446,9 +1450,9 @@ class MusicHost<S : Any> internal constructor(
         stack.push(at(page, MoveKind.T2), MoveKind.T2)
     }
 
-    fun openNp(form: NpForm) {
+    fun openNp(form: NpForm, knob: Boolean = false) {
         if (!npPushes()) return
-        npPushed(form, now())
+        npPushed(form, now(), knob || keyKnob)
         stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7)
     }
 
@@ -1458,11 +1462,12 @@ class MusicHost<S : Any> internal constructor(
         return !homeBusy(now())
     }
 
-    private fun npPushed(form: NpForm, t: Long) {
+    private fun npPushed(form: NpForm, t: Long, knob: Boolean = false) {
         opens++
         movePaint.npForm = form
         np.sync(np.shown, t)
         np.resetFocus(t)
+        if (knob) np.knobOn(t)
         env.poke()
     }
 
@@ -1634,12 +1639,7 @@ class MusicHost<S : Any> internal constructor(
             VolumeHud.Act.Plus -> volStep(1)
             VolumeHud.Act.Minus -> volStep(-1)
             VolumeHud.Act.Prev, VolumeHud.Act.Next -> skipBy(if (a == VolumeHud.Act.Next) 1 else -1, s)
-            VolumeHud.Act.Ring -> scope.launch(FailFast) {
-                carded(app::log, toast, ::now, "ring") {
-                    val p = phone
-                    if (np.variant && p != null) p.toggle() else s?.player?.toggle()
-                }
-            }
+            VolumeHud.Act.Ring -> npToggle("ring")
             VolumeHud.Act.Volume -> {
                 val n = volume.maxPct()?.let { minOf(hud.number, it) } ?: hud.number
                 volSets += n
@@ -1661,6 +1661,16 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
+    private fun npToggle(label: String) {
+        val s = src
+        scope.launch(FailFast) {
+            carded(app::log, toast, ::now, label) {
+                val p = phone
+                if (np.variant && p != null) p.toggle() else s?.player?.toggle()
+            }
+        }
+    }
+
     private fun volPos(): VolumeHud.Pos {
         val st = src?.player?.state?.value ?: return VolumeHud.Pos()
         val track = st.track ?: return VolumeHud.Pos()
@@ -1668,15 +1678,15 @@ class MusicHost<S : Any> internal constructor(
         return VolumeHud.Pos(!np.variant && dur > 0, st.anchor.ms(Kit.host.elapsedNs()), dur, track)
     }
 
-    fun goNp() {
+    fun goNp(knob: Boolean = false) {
         val form = npGoes() ?: return
         val kept = stack.pages.lastOrNull(::isNp)
         if (kept == null) {
-            openNp(form)
+            openNp(form, knob)
             return
         }
         val t = now()
-        npKept(form, t)
+        npKept(form, t, knob)
         val h = stack.popToNp(kept, t, NowPlayingModel.HOLD_CAP)
         opened = h
         h.done()
@@ -1688,10 +1698,11 @@ class MusicHost<S : Any> internal constructor(
         return npOpenForm(top == null, app.homeFront())
     }
 
-    private fun npKept(form: NpForm, t: Long) {
+    private fun npKept(form: NpForm, t: Long, knob: Boolean = false) {
         opens++
         movePaint.npForm = form
         np.resetFocus(t)
+        if (knob) np.knobOn(t)
         np.lyrics.open(np.shown.track, np.variant, paused())
         env.poke()
     }
@@ -1771,6 +1782,7 @@ class MusicHost<S : Any> internal constructor(
         } else {
             movePaint.npForm = form
             np.resetFocus(t)
+            if (keyKnob) np.knobOn(t)
             env.poke()
             when {
                 kept != null -> stack.popToNp(kept, t, NowPlayingModel.HOLD_CAP)
@@ -2395,13 +2407,24 @@ class MusicHost<S : Any> internal constructor(
         DisposableEffect(repeat) {
             onDispose {
                 repeat.dispose()
+                padSeekEnd()
                 if (padRepeat === repeat) padRepeat = null
             }
         }
-        LaunchedEffect(repeat, window) { snapshotFlow { window.isWindowFocused }.collect { if (!it) repeat.stop() } }
+        LaunchedEffect(repeat, window) {
+            snapshotFlow { window.isWindowFocused }.collect {
+                if (!it) {
+                    repeat.stop()
+                    padSeekEnd()
+                }
+            }
+        }
         DisposableEffect(repeat, idle) {
             val c = idle
-            val stop: () -> Unit = repeat::stop
+            val stop: () -> Unit = {
+                repeat.stop()
+                padSeekEnd()
+            }
             c?.onDown = stop
             onDispose { if (c != null && c.onDown === stop) c.onDown = {} }
         }
@@ -3205,9 +3228,13 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun npBack(): Boolean {
-        if (!np.lyricsView) return false
         val l = np.lyrics
         val t = now()
+        if (app.padFocus && saver.session && saver.scenes != null && !l.mode && l.form(np.shown.track, np.variant).let { it == LyricsForm.Mv || it == LyricsForm.Zune }) {
+            mvEnd(t)
+            return true
+        }
+        if (!np.lyricsView) return false
         if (l.fading(t)) {
             if (l.on(np.variant)) {
                 np.keyed(t)
@@ -4020,6 +4047,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun padSend(p: PadPress) {
+        if (p.kind == PadKind.Up || (p.kind == PadKind.Press && (p.key == PadKey.L2 || p.key == PadKey.R2))) padSeekEnd()
         if (p.canceled) return
         val t = now()
         if (padSaver(p, t)) return
@@ -4027,16 +4055,67 @@ class MusicHost<S : Any> internal constructor(
         val o = stack.overlay
         if (o != null) return padOver(o, p, t)
         val top = stack.top
-        if (top != null && isNp(top)) {
-            if (p.key == PadKey.Start) backPress?.invoke()
-            return
-        }
-        if (p.key == PadKey.Start) return goNp()
+        if (top != null && isNp(top)) return padNp(p, t)
+        if (p.key == PadKey.Start) return goNp(knob = true)
         if (top == null) {
             if (stack.phase == Phase.Rest) app.homePad(p, t)
             return
         }
         if (modelOf(top) == null) app.pagePad(top, p, t) else padPage(top, p, t)
+    }
+
+    private fun padNp(p: PadPress, t: Long) {
+        val k = p.key
+        if (k == PadKey.Start) {
+            backPress?.invoke()
+            return
+        }
+        if (stack.phase != Phase.Rest) return
+        if (p.kind != PadKind.Press) {
+            if (p.kind == PadKind.Hold || !p.rep) padSeek(if (k == PadKey.R2) 1 else -1, p.kind == PadKind.Hold, p.rep, t)
+            return
+        }
+        when (k) {
+            PadKey.Up, PadKey.Down, PadKey.Left, PadKey.Right, PadKey.Accept -> np.pad(k, t).takeIf { it != NpAct.None }?.let(::npTap)
+            PadKey.Context -> npToggle("pad toggle")
+            PadKey.Y -> {
+                val l = np.lyrics
+                if (np.lyricsView && (!np.variant || l.phoneLyrics) && (l.any(np.shown.track, np.variant) || l.on(np.variant) || (np.variant && np.markAt(t)))) lyricsToggle() else openQueue()
+            }
+            PadKey.Select -> openQueue()
+            PadKey.L1, PadKey.R1 -> skipBy(if (k == PadKey.R1) 1 else -1, src)
+            else -> Unit
+        }
+    }
+
+    private fun padSeek(dir: Int, hold: Boolean, rep: Boolean, t: Long) {
+        val s = src ?: return
+        val st = s.player.state.value
+        val track = st.track ?: return
+        if (np.variant || s.library.state.value.card != Card.Present || st.queueSize == 0) return
+        val from = if (hold && rep && padSeekTrack == track) padSeekPos else posOf(st)
+        val dur = st.durationMs
+        if (dir > 0 && dur <= 0) return
+        if (hold) np.touched(t)
+        val step = if (hold) Tok.seekTickStepMs.toLong() else Tok.seekStepMs.toLong()
+        var to = maxOf(0L, from + dir * step)
+        if (dir > 0) to = maxOf(from, minOf(dur - Tok.seekEndMarginMs.toLong(), to))
+        if (to != from) {
+            if (hold) {
+                padSeeking = true
+                np.keySeek(dir, to, dur)
+            }
+            seekTo(to, s)
+        }
+        padSeekTrack = track
+        padSeekPos = to
+    }
+
+    private fun padSeekEnd() {
+        padSeekTrack = null
+        if (!padSeeking) return
+        padSeeking = false
+        np.keySeek(0, 0L, 0L)
     }
 
     private fun padSaver(p: PadPress, t: Long): Boolean {
@@ -4082,7 +4161,7 @@ class MusicHost<S : Any> internal constructor(
                 else -> Unit
             }
             r != null -> if (r.asking) padMenu(r.menu, k, t) { entryPick(it) }
-            menuOvers.any { it === o } -> if (!o.closing) padMenu(menuHost.menu, k, t) { menuPick(o, it) }
+            menuOvers.any { it === o } -> if (!o.closing) padMenu(menuHost.menu, k, t) { i -> keyOpen { menuPick(o, i) } }
         }
     }
 
@@ -4141,6 +4220,16 @@ class MusicHost<S : Any> internal constructor(
         pivotSwitch(pg, chrome, pg.pivot + d, t)
     }
 
+    internal fun keyOpen(act: () -> Unit) {
+        val was = keyKnob
+        keyKnob = true
+        try {
+            act()
+        } finally {
+            keyKnob = was
+        }
+    }
+
     private fun padTarget(pm: PageModel): SheetTarget? = when (pm) {
         is HubModel -> pm.target(pm.pivot, pm.pane.focus.row, pm.pane.col)
         is AlbumModel -> if (pm.onRings) pm.albumTarget() else pm.target(pm.focus.row)
@@ -4156,7 +4245,7 @@ class MusicHost<S : Any> internal constructor(
     private fun padAdd(pm: PageModel) {
         when {
             pm is AlbumModel && pm.albumTarget() != null -> albumAdd(pm)
-            pm is ArtistModel && pm.onRings -> artistRing(pm, RING_SHUFFLE)
+            pm is ArtistModel && pm.onRings -> keyOpen { artistRing(pm, RING_SHUFFLE) }
             else -> padTarget(pm)?.takeIf { ADD in sheetItems(it, false) }?.let { ringAdd("pad add", it) }
         }
     }
@@ -4237,7 +4326,7 @@ class MusicHost<S : Any> internal constructor(
             else -> {
                 val (pn, n) = padPane(pm) ?: return
                 when {
-                    k == PadKey.Accept -> if (n > 0) (pm.keyTap ?: pn.keyTap)?.invoke(pn.focus.row)
+                    k == PadKey.Accept -> if (n > 0) keyOpen { (pm.keyTap ?: pn.keyTap)?.invoke(pn.focus.row) }
                     vert -> pn.lists.firstOrNull()?.let { l -> keyStep(d, pn.focus, l, n, t, pn.press) }?.let(pn::aimTo)
                 }
             }
@@ -4264,7 +4353,7 @@ class MusicHost<S : Any> internal constructor(
         val map = pn.map ?: return
         if (!hubLive(h, map, t)) return
         if (k == PadKey.Accept) {
-            h.keyTap?.invoke(pn.focus.row)
+            keyOpen { h.keyTap?.invoke(pn.focus.row) }
             return
         }
         val l = h.lists.getOrNull(h.pivot) ?: return
@@ -4297,7 +4386,7 @@ class MusicHost<S : Any> internal constructor(
             a.aimTo(0)
         }
         when (k) {
-            PadKey.Accept -> if (a.onRings) a.keyRing?.invoke(a.ring) else if (n > 0) a.keyTap?.invoke(a.focus.row)
+            PadKey.Accept -> keyOpen { if (a.onRings) a.keyRing?.invoke(a.ring) else if (n > 0) a.keyTap?.invoke(a.focus.row) }
             PadKey.Down -> when {
                 a.onRings && a.ring < a.ringCount - 1 -> {
                     a.ring++
@@ -4332,7 +4421,7 @@ class MusicHost<S : Any> internal constructor(
         if (ar.motion.active(t)) return
         val pn = ar.pane
         when {
-            k == PadKey.Accept -> if (ar.onRings) ar.keyRing?.invoke(ar.ring) else if (pn.count > 0) ar.keyTap?.invoke(pn.focus.row)
+            k == PadKey.Accept -> keyOpen { if (ar.onRings) ar.keyRing?.invoke(ar.ring) else if (pn.count > 0) ar.keyTap?.invoke(pn.focus.row) }
             ar.onRings && !vert -> ar.ring = (ar.ring + d).coerceIn(0, RINGS - 1)
             ar.onRings && k == PadKey.Down && pn.count > 0 -> {
                 ar.onRings = false

@@ -57,6 +57,7 @@ import net.seilent.funekit.kit.word
 import net.seilent.funekit.kit.wrapRanges
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
+import net.seilent.funekit.screens.music.lists.AimRunner
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -253,8 +254,16 @@ private fun plainTouch(m: LyricsModel, g: NpLayout, spec: RowSpec): ListTouch {
     val scope = rememberCoroutineScope()
     val coast = rememberCoast(Kind.List, s)
     val touch = remember(m, state, s.touchPpu, s.stdPpu, s.ppu, spec.pitch, coast) { ListTouch(Kind.List, state, s, scope, m.plainTrack, spec.pitch, coast) }
-    DisposableEffect(touch) { onDispose { touch.stop() } }
-    SideEffect { touch.onScroll = { m.scrolled() } }
+    DisposableEffect(touch) {
+        onDispose {
+            touch.stop()
+            if (m.plainList === touch) m.plainList = null
+        }
+    }
+    SideEffect {
+        touch.onScroll = { m.scrolled() }
+        m.plainList = touch
+    }
     return touch
 }
 
@@ -263,6 +272,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
     val touch = plainTouch(m, g, plain.spec)
+    AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch, m.plainTrack) { if (it > m.plainAimed) m.plainAimed = it }
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
     val inkNow by rememberUpdatedState(ink)

@@ -23,6 +23,7 @@ import net.seilent.funekit.kit.np.NP_MARK
 import net.seilent.funekit.kit.np.NP_PRESSES
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.np.NpLayout
+import net.seilent.funekit.kit.stack.PadKey
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.PlayerState
@@ -451,8 +452,54 @@ class NowPlayingModel {
 
     fun ringAt(g: NpLayout, x: Float, y: Float): Int {
         val i = g.ringHit(x, y, rings(), bottomBand)
-        if (i >= 0 && !ringShown(i)) return -1
-        return if (variant && ((i == 1 && !phoneShuffle) || (i > 1 && !phoneRepeat))) -1 else i
+        return if (i >= 0 && !ringLive(i)) -1 else i
+    }
+
+    internal fun ringDead(i: Int): Boolean = variant && ((i == 1 && !phoneShuffle) || (i > 1 && !phoneRepeat))
+
+    private fun ringLive(i: Int): Boolean = ringShown(i) && !ringDead(i)
+
+    internal fun knobOn(now: Long) {
+        knobAt = now
+        bump()
+    }
+
+    private fun plainShown(now: Long): Boolean = lyricsShown() && lyrics.lineShown == LYRIC_NONE && lyrics.has(shownAt(now).track)
+
+    internal fun pad(k: PadKey, now: Long): NpAct {
+        touched(now)
+        val last = rings() - 1
+        ring = ring.coerceAtMost(last)
+        when (k) {
+            PadKey.Up, PadKey.Down -> when {
+                plainShown(now) -> lyrics.plainBy(if (k == PadKey.Down) 1 else -1)
+                k == PadKey.Down -> {
+                    clearTitleFocus()
+                    knobAt = now
+                }
+                !lyricsShown() && !titleFocus -> titleFocus = true
+            }
+            PadKey.Left, PadKey.Right -> if (!titleFocus) {
+                val d = if (k == PadKey.Right) 1 else -1
+                val r = (ring + d).coerceIn(0, last)
+                val s = if (ringLive(r)) r else (r + d).coerceIn(0, last)
+                if (!ringDead(s)) ring = s
+                knobAt = now
+            }
+            PadKey.Accept -> {
+                if (titleFocus) return NpAct.Queue
+                val armed = knobShown(now)
+                knobAt = now
+                bump()
+                if (!armed || ringDead(ring)) return NpAct.None
+                if (bookRings()) return if (ring == 1) NpAct.Speed else if (ring == 0) NpAct.SkipBack else NpAct.SkipAhead
+                if (variant) return if (ring == 0) NpAct.Toggle else if (ring == 1) NpAct.Shuffle else NpAct.Repeat
+                return if (ring == NP_HEART) NpAct.Favorite else if (ring == 0) NpAct.Shuffle else NpAct.Repeat
+            }
+            else -> Unit
+        }
+        bump()
+        return NpAct.None
     }
 
     val speeds: List<Int> get() = speedsOf()

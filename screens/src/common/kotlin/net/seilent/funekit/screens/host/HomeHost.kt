@@ -1006,8 +1006,8 @@ fun <S : Any> HomeLayer(
     }
     SideEffect {
         state.onEntry = onEntry
-        state.onRing = onRing
-        state.onTile = play
+        state.onRing = { host.keyOpen(onRing) }
+        state.onTile = { t -> host.keyOpen { play(t) } }
         state.onTileHold = ::qpHold
     }
     QuickplayFront(
