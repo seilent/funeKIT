@@ -12,15 +12,17 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.text.Normalizer
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
-import java.util.Base64
 import java.util.Properties
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
+import kotlin.io.encoding.Base64
+
+private const val DAY_S = 86_400L
+private const val MS_PER_S = 1_000
 
 object JvmSys : Sys {
     override val files: Files = JvmFiles
@@ -79,9 +81,9 @@ object JvmSys : Sys {
         null
     }
 
-    override fun base64UrlDecode(s: String): ByteArray = Base64.getUrlDecoder().decode(s)
+    override fun base64UrlDecode(s: String): ByteArray = Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(s)
 
-    override fun zone(): Zone = JvmZone(ZoneId.systemDefault())
+    override fun zone(): Zone = TzZone(TimeZone.getDefault())
 
     override fun loadProps(text: String): Map<String, String> {
         val p = Properties().apply { load(StringReader(text)) }
@@ -101,11 +103,24 @@ object JvmSys : Sys {
     override fun degrees(rad: Double) = Math.toDegrees(rad)
 }
 
-class JvmZone(val id: ZoneId) : Zone {
-    override fun localToEpochS(localS: Long) = LocalDateTime.ofEpochSecond(localS, 0, ZoneOffset.UTC).atZone(id).toEpochSecond()
+class JvmZone(val id: ZoneId) : Zone by TzZone(TimeZone.getTimeZone(id))
 
-    override fun validOffsetsS(localS: Long) =
-        id.rules.getValidOffsets(LocalDateTime.ofEpochSecond(localS, 0, ZoneOffset.UTC)).map { it.totalSeconds }
+internal class TzZone(private val tz: TimeZone) : Zone {
+    private fun offsetAt(s: Long) = tz.getOffset(s * MS_PER_S) / MS_PER_S
+
+    private fun valid(localS: Long, o: Int) = offsetAt(localS - o) == o
+
+    override fun localToEpochS(localS: Long): Long {
+        val b = offsetAt(localS - DAY_S)
+        val a = offsetAt(localS + DAY_S)
+        return if (valid(localS, b) || !valid(localS, a)) localS - b else localS - a
+    }
+
+    override fun validOffsetsS(localS: Long): List<Int> {
+        val b = offsetAt(localS - DAY_S)
+        val a = offsetAt(localS + DAY_S)
+        return (if (a == b) listOf(b) else listOf(b, a)).filter { valid(localS, it) }
+    }
 }
 
 private object JvmFiles : Files {
