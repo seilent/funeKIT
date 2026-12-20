@@ -55,9 +55,25 @@ net/seilent/funekit/kit/stack/Keys.kt MEDIA_NEXT 87 platform KeyEvent.KEYCODE_ME
 net/seilent/funekit/kit/stack/Keys.kt MEDIA_PREVIOUS 88 platform KeyEvent.KEYCODE_MEDIA_PREVIOUS the media previous key, as the platform's key events number it
 net/seilent/funekit/kit/stack/Keys.kt MEDIA_REWIND 89 platform KeyEvent.KEYCODE_MEDIA_REWIND the media rewind key, as the platform's key events number it
 net/seilent/funekit/kit/stack/Keys.kt MEDIA_FAST_FORWARD 90 platform KeyEvent.KEYCODE_MEDIA_FAST_FORWARD the media fast forward key, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_A 96 platform KeyEvent.KEYCODE_BUTTON_A the gamepad A button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_B 97 platform KeyEvent.KEYCODE_BUTTON_B the gamepad B button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_C 98 platform KeyEvent.KEYCODE_BUTTON_C the gamepad C button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_X 99 platform KeyEvent.KEYCODE_BUTTON_X the gamepad X button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_Y 100 platform KeyEvent.KEYCODE_BUTTON_Y the gamepad Y button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_Z 101 platform KeyEvent.KEYCODE_BUTTON_Z the gamepad Z button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_L1 102 platform KeyEvent.KEYCODE_BUTTON_L1 the gamepad L1 button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_R1 103 platform KeyEvent.KEYCODE_BUTTON_R1 the gamepad R1 button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_L2 104 platform KeyEvent.KEYCODE_BUTTON_L2 the gamepad L2 button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_R2 105 platform KeyEvent.KEYCODE_BUTTON_R2 the gamepad R2 button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_THUMBL 106 platform KeyEvent.KEYCODE_BUTTON_THUMBL the gamepad left thumb button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_THUMBR 107 platform KeyEvent.KEYCODE_BUTTON_THUMBR the gamepad right thumb button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_START 108 platform KeyEvent.KEYCODE_BUTTON_START the gamepad start button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_SELECT 109 platform KeyEvent.KEYCODE_BUTTON_SELECT the gamepad select button, as the platform's key events number it
+net/seilent/funekit/kit/stack/Keys.kt BUTTON_MODE 110 platform KeyEvent.KEYCODE_BUTTON_MODE the gamepad mode button, as the platform's key events number it
 net/seilent/funekit/kit/stack/Keys.kt MEDIA_PLAY 126 platform KeyEvent.KEYCODE_MEDIA_PLAY the media play key, as the platform's key events number it
 net/seilent/funekit/kit/stack/Keys.kt MEDIA_PAUSE 127 platform KeyEvent.KEYCODE_MEDIA_PAUSE the media pause key, as the platform's key events number it
 net/seilent/funekit/kit/stack/Keys.kt VOLUME_MUTE 164 platform KeyEvent.KEYCODE_VOLUME_MUTE the volume mute key, as the platform's key events number it
+net/seilent/funekit/kit/stack/PadRepeat.kt REPEAT_MAX 50 fos player/core/input.cpp:32 a held d-pad key repeats at most 50 times (funeOS core/input.cpp kVolumeRepeatMax, Input::pad_keys_tick)
 net/seilent/funekit/kit/touch/Gesture.kt ALONG 10f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Gesture.kt ACROSS 14f fos player/core/gesture.cpp:22 swipe and axis commit ratio abs(dx) * 10 against abs(dy) * 14 (funeOS core/gesture.cpp swipe_of, swipe_up_of, swipe_down_of)
 net/seilent/funekit/kit/touch/Scroll.kt MS_PER_S 1000f fos player/core/scroll.cpp:167 velocities are u per second and frame steps are ms (funeOS core/scroll.cpp per_s and the travel tables divide by 1000)

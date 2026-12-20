@@ -160,6 +160,10 @@ class PageStack<P : Any>(
 
     val replaying: Boolean get() = replayDue || gate?.queued == true
 
+    val inputHeld: Boolean get() = gate?.drained == false
+
+    internal val inputDrops: Int get() = gate?.drops ?: 0
+
     internal fun wakeAt(): Long? = overlay?.wakeAt(clock)
 
     private fun ask(a: (Long) -> Unit) {

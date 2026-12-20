@@ -16,6 +16,7 @@ abstract class InputOrder internal constructor() {
     internal abstract val holding: Boolean
     internal abstract val queued: Boolean
     internal abstract var backOwed: Boolean
+    internal var drops = 0
 
     val drained: Boolean get() = !holding && !queued
 
@@ -46,6 +47,7 @@ class InertGate : InputOrder() {
     }
 
     override fun drop(cancel: Boolean) {
+        drops++
         backOwed = false
     }
 

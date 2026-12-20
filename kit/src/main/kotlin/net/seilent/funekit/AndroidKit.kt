@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
@@ -100,6 +101,12 @@ private class AndroidHost(app: Application) : KitHost, ComponentCallbacks2 {
     @Composable
     override fun PredictiveBack(enabled: Boolean, onBack: suspend (Flow<Unit>) -> Unit) {
         PredictiveBackHandler(enabled) { progress -> onBack(flow { progress.collect { emit(Unit) } }) }
+    }
+
+    @Composable
+    override fun BackPress(): () -> Unit {
+        val d = checkNotNull(LocalOnBackPressedDispatcherOwner.current) { "BackPress needs an OnBackPressedDispatcherOwner" }.onBackPressedDispatcher
+        return { d.onBackPressed() }
     }
 }
 

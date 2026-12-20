@@ -38,6 +38,8 @@ class InputGate : InputOrder() {
 
     var holds: ((MotionEvent) -> Boolean)? = null
 
+    var backCodes: Set<Int> = setOf(KeyEvent.KEYCODE_BACK)
+
     private var carried: Matrix? = null
     private var tail = 0L
 
@@ -155,7 +157,7 @@ class InputGate : InputOrder() {
         }
         if (code in passes || (!holding && queue.isEmpty())) return pass(ev)
         if (ev.action == KeyEvent.ACTION_UP && code !in keysHeld) return pass(ev)
-        if (code == KeyEvent.KEYCODE_BACK && holding && ev.action == KeyEvent.ACTION_DOWN) {
+        if (code in backCodes && holding && ev.action == KeyEvent.ACTION_DOWN) {
             if (host?.armed == true) {
                 swallow += code
                 if (ev.repeatCount == 0) {
@@ -235,6 +237,7 @@ class InputGate : InputOrder() {
     }
 
     override fun drop(cancel: Boolean) {
+        drops++
         var pressed = false
         for (k in queue) {
             when (k.action) {
@@ -346,4 +349,4 @@ private fun MotionEvent.shifted(k: Long): MotionEvent {
     return c
 }
 
-fun KeyEvent.press(): KeyPress = KeyPress(keyCode, action, repeatCount, isCanceled)
+fun KeyEvent.press(): KeyPress = KeyPress(keyCode, action, repeatCount, isCanceled, downTime)

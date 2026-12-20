@@ -36,6 +36,9 @@ interface KitHost {
 
     @Composable
     fun PredictiveBack(enabled: Boolean, onBack: suspend (Flow<Unit>) -> Unit)
+
+    @Composable
+    fun BackPress(): () -> Unit = {}
 }
 
 interface KitFonts {
