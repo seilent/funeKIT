@@ -47,6 +47,7 @@ import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.thumb
 import net.seilent.funekit.kit.thumbOf
+import net.seilent.funekit.kit.touch.AimRunner
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Kind
 import net.seilent.funekit.kit.touch.ListTouch
@@ -57,7 +58,6 @@ import net.seilent.funekit.kit.word
 import net.seilent.funekit.kit.wrapRanges
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
-import net.seilent.funekit.screens.music.lists.AimRunner
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -272,7 +272,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
     val touch = plainTouch(m, g, plain.spec)
-    AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch, m.plainTrack) { if (it > m.plainAimed) m.plainAimed = it }
+    AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch) { if (it > m.plainAimed) m.plainAimed = it }
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
     val inkNow by rememberUpdatedState(ink)

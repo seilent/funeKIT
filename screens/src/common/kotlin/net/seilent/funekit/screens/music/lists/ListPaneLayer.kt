@@ -25,25 +25,20 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Scale
-import net.seilent.funekit.core.roundHalfUp
-import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
-import net.seilent.funekit.kit.motion.Curves
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
+import net.seilent.funekit.kit.touch.AimRunner
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
-import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
-import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.rememberCoast
 import net.seilent.funekit.screens.host.listId
@@ -82,35 +77,7 @@ fun listTouch(p: ListPane, s: Scale, spec: RowSpec): ListTouch {
 
 @Composable
 fun ListAim(p: ListPane, t: ListTouch) {
-    AimRunner(p, p.aims, p.aimed, p.aim, t, p.track) { if (it > p.aimed) p.aimed = it }
-}
-
-@Composable
-internal fun AimRunner(key: Any, aims: Int, aimed: Int, aim: Int, t: ListTouch, track: RowTrack, done: (Int) -> Unit) {
-    LaunchedEffect(key, aims) {
-        if (aims <= aimed) return@LaunchedEffect
-        val cuts = t.cuts
-        val from = track.q.toFloat()
-        val to = aim.toFloat()
-        val d = Tok.motion_scroll
-        var t0 = -1L
-        var e = 0f
-        val mine = ListAim(aim)
-        t.aim = mine
-        try {
-            while (e < d) {
-                if (t.scroll.dragging || t.moving || t.pressed || t.cuts != cuts || t.aim !== mine) break
-                withFrameMillis { at ->
-                    if (t0 < 0) t0 = at
-                    e = (at - t0).toFloat()
-                    if (t.cuts == cuts && !t.pressed && t.aim === mine) t.toPx(roundHalfUp(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
-                }
-            }
-        } finally {
-            if (t.aim === mine) t.aim = null
-            done(aims)
-        }
-    }
+    AimRunner(p, p.aims, p.aimed, p.aim, t) { if (it > p.aimed) p.aimed = it }
 }
 
 fun listRowTap(p: ListPane, live: Boolean, size: () -> Int, now: () -> Long, onTap: (Int) -> Boolean, onLong: (Int) -> Boolean): (Int) -> Tap? = { r ->
