@@ -604,7 +604,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         begin(inner, now)
         if (!w.keep || groundA(e, now) <= 0) return
         if (!w.blur) {
-            ops(e, b, now, -1, inner, NP_OPAQUE)
+            ops(e, b, now, -1, inner, 0)
             return
         }
         ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE), inner, 0)
