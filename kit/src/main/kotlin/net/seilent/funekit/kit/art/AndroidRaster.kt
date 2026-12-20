@@ -69,7 +69,8 @@ internal class AndroidRaster : Raster {
 
     override fun soft(img: KitImage): KitImage {
         val b = img.bitmap
-        return if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false).image() else img
+        val hard = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && b.config == Bitmap.Config.HARDWARE
+        return if (hard) b.copy(Bitmap.Config.ARGB_8888, false).image() else img
     }
 
     override fun fromArgb(argb: IntArray, w: Int, h: Int): KitImage = Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888).image()
@@ -168,7 +169,11 @@ private fun picOf(b: Bitmap): Long {
 }
 
 fun configFor(sdk: Int, large: Boolean): Bitmap.Config =
-    if (large && sdk >= Build.VERSION_CODES.P) Bitmap.Config.HARDWARE else Bitmap.Config.ARGB_8888
+    if (large && sdk >= Build.VERSION_CODES.P && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        Bitmap.Config.HARDWARE
+    } else {
+        Bitmap.Config.ARGB_8888
+    }
 
 fun decodeArt(bytes: ByteArray, px: Int): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

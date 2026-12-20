@@ -5,12 +5,15 @@ import android.icu.text.BreakIterator
 import java.text.Bidi
 
 internal class AndroidText : KitText {
-    private val clusterBreaks = ThreadLocal.withInitial { BreakIterator.getCharacterInstance() }
+    private val clusterBreaks = ThreadLocal<BreakIterator>()
+
+    private fun breaks(): BreakIterator =
+        clusterBreaks.get() ?: BreakIterator.getCharacterInstance().also(clusterBreaks::set)
 
     override fun direction(cp: Int): Int = UCharacter.getDirection(cp)
 
     override fun clusters(t: String): IntArray {
-        val b = clusterBreaks.get().also { it.setText(t) }
+        val b = breaks().also { it.setText(t) }
         val out = IntArray(t.length + 1)
         var n = 0
         var at = b.first()
