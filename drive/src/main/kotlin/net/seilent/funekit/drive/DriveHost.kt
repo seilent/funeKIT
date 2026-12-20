@@ -19,9 +19,28 @@ import net.seilent.funekit.screens.host.HomeState
 import net.seilent.funekit.screens.host.IdleClock
 import net.seilent.funekit.screens.host.MusicHost
 
-enum class HostKey(val code: Int) {
-    MEDIA_NEXT(KeyEvent.KEYCODE_MEDIA_NEXT),
-    MEDIA_FAST_FORWARD(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD),
+enum class HostKey(val code: Int, val saver: Boolean) {
+    MEDIA_NEXT(KeyEvent.KEYCODE_MEDIA_NEXT, true),
+    MEDIA_FAST_FORWARD(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, true),
+    BUTTON_A(KeyEvent.KEYCODE_BUTTON_A, false),
+    BUTTON_B(KeyEvent.KEYCODE_BUTTON_B, false),
+    BUTTON_X(KeyEvent.KEYCODE_BUTTON_X, false),
+    BUTTON_Y(KeyEvent.KEYCODE_BUTTON_Y, false),
+    BUTTON_L1(KeyEvent.KEYCODE_BUTTON_L1, false),
+    BUTTON_R1(KeyEvent.KEYCODE_BUTTON_R1, false),
+    BUTTON_L2(KeyEvent.KEYCODE_BUTTON_L2, false),
+    BUTTON_R2(KeyEvent.KEYCODE_BUTTON_R2, false),
+    BUTTON_START(KeyEvent.KEYCODE_BUTTON_START, false),
+    BUTTON_SELECT(KeyEvent.KEYCODE_BUTTON_SELECT, false),
+    ;
+
+    companion object {
+        val pad: Set<HostKey> = setOf(
+            BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_L1, BUTTON_R1, BUTTON_L2, BUTTON_R2, BUTTON_START,
+            BUTTON_SELECT,
+        )
+        val held: Set<HostKey> = setOf(BUTTON_L2, BUTTON_R2)
+    }
 }
 
 interface DriveHost {
@@ -42,6 +61,7 @@ interface DriveHost {
     fun hostOverlay(): Boolean = false
     fun passes(): Set<String> = emptySet()
     fun keys(): Set<HostKey> = emptySet()
+    fun hostFocus(): String? = null
 }
 
 internal class Bound(val host: DriveHost, val window: DriveWindow) {

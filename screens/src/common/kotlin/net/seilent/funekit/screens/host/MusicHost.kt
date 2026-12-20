@@ -2962,7 +2962,7 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    private fun jumpGrid(grid: (S) -> JumpGrid? = jumpGrids): JumpGrid? = jumpOwner?.let { o -> hubOf(o)?.jump ?: colOf(o)?.jumpGrid ?: grid(o) }
+    internal fun jumpGrid(grid: (S) -> JumpGrid? = jumpGrids): JumpGrid? = jumpOwner?.let { o -> hubOf(o)?.jump ?: colOf(o)?.jumpGrid ?: grid(o) }
 
     private fun jumpPick(l: Int, pick: (S, Int) -> Unit = jumpPicks) {
         val owner = jumpOwner

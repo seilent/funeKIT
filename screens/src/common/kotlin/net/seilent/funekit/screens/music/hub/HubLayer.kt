@@ -133,9 +133,11 @@ internal fun hubRingRect(s: Scale, h: Int): Rect = Rect((Tok.rowPlayRingX - Tok.
 
 internal fun hubFieldRect(geo: HubGeo): Rect = Rect(geo.box.x0.toFloat(), geo.box.y0.toFloat(), geo.box.x1.toFloat(), geo.box.y1.toFloat())
 
+internal fun hubCellPart(i: Int): String = "cell/$i"
+
 internal fun hubParts(m: HubModel, p: Int, r: Int, geo: HubGeo, s: Scale, h: Int): List<Part> {
     val pn = m.panes[p]
-    if (m.gridRow(p, r)) return (0 until (pn.map?.cells(r) ?: 0)).map { Part("cell/$it", hubCellRect(geo.grid, it)) }
+    if (m.gridRow(p, r)) return (0 until (pn.map?.cells(r) ?: 0)).map { Part(hubCellPart(it), hubCellRect(geo.grid, it)) }
     if (pn.cell(r, 0) == QUERY_CELL) return listOf(Part(HUB_FIELD, hubFieldRect(geo)))
     if (hubCollection(m.role(p)) && m.rowModel(p, r)?.ring == true) return listOf(Part("ring", hubRingRect(s, h)))
     return emptyList()

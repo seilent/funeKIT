@@ -628,13 +628,17 @@ object Inject {
     }
 
     private fun hold(k: String, word: String): String {
-        val code = PAD_KEYS[k.substringBefore(' ')] ?: return json { name("err").value("refused $k") }
+        val n = k.substringBefore(' ')
+        val dpad = PAD_KEYS[n]
+        val host = if (dpad == null && own) HostKey.held.firstOrNull { it.name == n } else null
+        val code = dpad ?: host?.code ?: return json { name("err").value("refused $k") }
         val ms = word.removePrefix(MS).toLongOrNull() ?: return json { name("err").value("$UNKNOWN $word") }
         if (ms !in 1..HOLD_MAX_MS) return json { name("err").value(BAD_BOUND) }
+        if (host != null) admit(host)?.let { return it }
         val t = press(code, 0, ms)
         val u = t + ms
         return json {
-            name("key").value(k.substringBefore(' '))
+            name("key").value(n)
             name("ms").value(ms)
             name("events")
             beginArray()
@@ -664,12 +668,7 @@ object Inject {
             if (r["err"] != null) return read
             if (r["entry"] != true || r["field"] != true || r["window"] != true) return json { name("err").value("refused $NOT_FOCUSED") }
         }
-        if (host != null) {
-            val read = drive("keys", null)
-            val r = parse(read)
-            if (r["err"] != null) return read
-            if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
-        }
+        if (host != null) admit(host)?.let { return it }
         val t = press(code, meta, KEY_MS)
         val u = t + KEY_MS
         return json {
@@ -686,6 +685,14 @@ object Inject {
             endObject()
             endArray()
         }
+    }
+
+    private fun admit(host: HostKey): String? {
+        val read = drive("keys", null)
+        val r = parse(read)
+        if (r["err"] != null) return read
+        if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
+        return null
     }
 
     private fun code(e: String): String = e.substringBefore(' ')

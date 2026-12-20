@@ -279,6 +279,14 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("saverSceneMs").value(m?.saverSceneMs)
         name("saverPin").value(m?.saverPin)
         name("saverTook").value(m?.saverTook)
+        name("focusRow").value(m?.focusRow)
+        name("focusCell").value(m?.focusCell)
+        name("focusRing").value(m?.focusRing)
+        name("jumpFocus").value(m?.jumpFocus)
+        name("npRing").value(m?.npRing)
+        name("npTitleFocus").value(m?.npTitleFocus == true)
+        name("npKnob").value(m?.npKnob == true)
+        name("hostFocus").value(h.hostFocus())
         name("npReady").value(m?.npReady)
         name("npIdle").value(m?.npIdle)
         name("npIdleAt").value(m?.npIdleAt)
@@ -367,6 +375,8 @@ internal fun describeReply(c: Call, b: Bound): String {
         } else {
             beginObject()
             name("front").value(home.front)
+            name("tile").value(home.tile)
+            name("keyFocus").value(home.keyFocus)
             name("items")
             beginArray()
             for (r in home.items) {
@@ -406,19 +416,19 @@ internal fun typing(c: Call, b: Bound): String = json {
 }
 
 internal fun keysReply(c: Call, b: Bound): String {
-    val listed = b.host.keys().map { it.name }.sorted()
+    val listed = b.host.keys().sortedBy { it.name }
     val window = b.window.root?.hasWindowFocus() == true
     val saver = b.host.music?.let(::read)?.saverTakes == true
-    val admitted = !away(b) && window && saver
+    val open = !away(b) && window
     return json {
         epoch(c)
         name("keys")
         beginArray()
-        if (admitted) for (k in listed) value(k)
+        if (open) for (k in listed) if (!k.saver || saver) value(k.name)
         endArray()
         name("listed")
         beginArray()
-        for (k in listed) value(k)
+        for (k in listed) value(k.name)
         endArray()
         name("window").value(window)
         name("saver").value(saver)

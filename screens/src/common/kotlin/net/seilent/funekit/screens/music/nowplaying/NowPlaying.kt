@@ -457,7 +457,7 @@ class NowPlayingModel {
 
     internal fun ringDead(i: Int): Boolean = variant && ((i == 1 && !phoneShuffle) || (i > 1 && !phoneRepeat))
 
-    private fun ringLive(i: Int): Boolean = ringShown(i) && !ringDead(i)
+    internal fun ringLive(i: Int): Boolean = ringShown(i) && !ringDead(i)
 
     internal fun knobOn(now: Long) {
         knobAt = now

@@ -233,6 +233,8 @@ class ListTouch(
     }
 }
 
+fun listRowId(list: String, i: Int): String = "$list/row/$i"
+
 @Composable
 fun rememberCoast(kind: Kind, scale: Scale): FloatDecayAnimationSpec? {
     val density = LocalDensity.current
@@ -532,7 +534,7 @@ class Arbiter(val scale: Scale) {
         return Offset(at.x, at.y - t.over + lead - r.q + r.topOf(i))
     }
 
-    private fun rowId(t: ListTouch, spot: Spot, i: Int): String = t.rowName(i) ?: "${spot.name()}/row/$i"
+    private fun rowId(t: ListTouch, spot: Spot, i: Int): String = t.rowName(i) ?: listRowId(spot.name(), i)
 
     private fun rowPart(t: ListTouch, spot: Spot, i: Int, o: Offset): String? {
         val at = rowOrigin(t, spot, i) ?: return null

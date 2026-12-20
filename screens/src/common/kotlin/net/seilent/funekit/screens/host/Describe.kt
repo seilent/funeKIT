@@ -7,6 +7,7 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.kit.Metrics
+import net.seilent.funekit.kit.jumpCellId
 import net.seilent.funekit.kit.pivotId
 import net.seilent.funekit.kit.home.HomeEntry
 import net.seilent.funekit.kit.motion.OverKind
@@ -14,16 +15,27 @@ import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.overlay.eachLine
+import net.seilent.funekit.kit.quickplay.qpTileId
 import net.seilent.funekit.kit.saver.SaverScenes
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.idWord
+import net.seilent.funekit.kit.touch.listRowId
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.PageId
 import net.seilent.funekit.screens.music.PageModel
+import net.seilent.funekit.screens.music.albcol.AlbumColModel
+import net.seilent.funekit.screens.music.album.AlbumModel
+import net.seilent.funekit.screens.music.artist.ArtistModel
 import net.seilent.funekit.screens.music.hub.HubModel
+import net.seilent.funekit.screens.music.hub.hubCellPart
+import net.seilent.funekit.screens.music.hub.hubRowId
+import net.seilent.funekit.screens.music.lists.HistoryModel
+import net.seilent.funekit.screens.music.lists.ListPane
+import net.seilent.funekit.screens.music.lists.ListViewModel
+import net.seilent.funekit.screens.music.lists.PlaylistsModel
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpPart
@@ -32,6 +44,7 @@ import net.seilent.funekit.screens.music.nowplaying.at
 import net.seilent.funekit.screens.music.nowplaying.holding
 import net.seilent.funekit.screens.music.nowplaying.npReady
 import net.seilent.funekit.screens.music.pivots
+import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.saver.GroundShown
 import net.seilent.funekit.screens.settings.ArtBrowseId
 import net.seilent.funekit.screens.settings.ArtPickId
@@ -124,13 +137,20 @@ class MusicRead(
     val saverSceneAt: Long?,
     val saverSceneMs: Long?,
     val saverPin: String?,
+    val focusRow: String?,
+    val focusCell: String?,
+    val focusRing: Int?,
+    val jumpFocus: String?,
+    val npRing: String?,
+    val npTitleFocus: Boolean,
+    val npKnob: Boolean,
 )
 
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
 
 class PlateLines(val at: Long, val rest: Boolean, val clip: Rect, val lines: List<PlateLine>)
 
-class HomeRead(val items: List<RowRead>, val front: Boolean)
+class HomeRead(val items: List<RowRead>, val front: Boolean, val tile: String?, val keyFocus: Boolean)
 
 fun screenId(p: PageId?): String? = when (p) {
     MusicPage.Hub -> "music.hub"
@@ -217,6 +237,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown() && stackSet && stack.phase == Phase.Rest) npHalves.holding(NpPart.Top) else null
     val live = saverLive()
     val drawn = live?.takeIf { it.current != null && it.startAt < 0 }
+    val row = focusRow(pm)
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -256,7 +277,47 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         saverSceneAt = drawn?.sceneStart,
         saverSceneMs = drawn?.let { saver.tick - it.sceneStart },
         saverPin = saver.scenes?.pinned?.name,
+        focusRow = row,
+        focusCell = (pm as? HubModel)?.takeIf { row != null && it.gridRow(it.pivot, it.pane.focus.row) }?.let { "$row/${hubCellPart(it.pane.col)}" },
+        focusRing = when (pm) {
+            is AlbumModel -> pm.ring.takeIf { pm.onRings }
+            is ArtistModel -> pm.ring.takeIf { pm.onRings }
+            else -> null
+        },
+        jumpFocus = if (over?.kind == OverKind.Jump && !over.closing) jumpGrid()?.let { jumpCellId(it.focus) } else null,
+        npRing = if (page == MusicPage.NowPlaying && np.ring < np.rings() && np.ringLive(np.ring)) "$NP_ID/${NpSpot.Ring(np.ring).id}" else null,
+        npTitleFocus = page == MusicPage.NowPlaying && np.titleFocus,
+        npKnob = page == MusicPage.NowPlaying && np.knobShown(t),
     )
+}
+
+private fun focusRow(pm: PageModel?): String? {
+    val n = when (pm) {
+        is HubModel -> pm.pane.map?.count ?: 0
+        is AlbumModel -> pm.count
+        is ArtistModel -> pm.pane.count
+        is AlbumColModel -> pm.count
+        is QueueModel -> pm.rowsShown
+        is PlaylistsModel -> pm.size
+        is ListViewModel -> pm.total
+        is HistoryModel -> pm.count(pm.pivot)
+        else -> 0
+    }
+    if (n == 0) return null
+    val page = pm?.page
+    fun named(r: Int, row: Row?): String = row?.let { rowId(page, it) } ?: listRowId(listId(page), r)
+    fun pane(p: ListPane): String = named(p.focus.row, p.row(p.focus.row))
+    return when (pm) {
+        is HubModel -> hubRowId(pm, pm.pivot, pm.pane.focus.row) ?: named(pm.pane.focus.row, null)
+        is AlbumModel -> if (pm.onRings) null else named(pm.focus.row, pm.row(pm.focus.row))
+        is ArtistModel -> if (pm.onRings) null else named(pm.pane.focus.row, pm.pane.row(pm.pane.focus.row))
+        is AlbumColModel -> named(pm.focus.row, pm.row(pm.focus.row))
+        is QueueModel -> pane(pm.pane)
+        is PlaylistsModel -> pane(pm.pane)
+        is ListViewModel -> pane(pm.pane)
+        is HistoryModel -> pane(pm.pane)
+        else -> null
+    }
 }
 
 fun MusicHost<*>.entryIs(text: String): Boolean? = entry?.takeIf { stackSet && stack.overlay === it.over && !it.over.closing }?.let { it.text == text }
@@ -266,7 +327,7 @@ fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i,
 fun HomeState.describe(): HomeRead {
     val t = now()
     val m = menu
-    return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false) }, front)
+    return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false) }, front, qpLayout.tiles.getOrNull(qp.focus)?.let(::qpTileId), qp.keyFocus)
 }
 
 private fun npLyricsWord(np: NowPlayingModel): String {
