@@ -4097,6 +4097,7 @@ class MusicHost<S : Any> internal constructor(
         if (p.canceled) return
         val t = now()
         if (padMotion(p, t)) return
+        if (padTyping(p)) return
         if (padSaver(p, t)) return
         if (p.key == PadKey.Back && stack.top == null && stack.overlay == null && stack.phase == Phase.Rest && app.homePad(p, t)) return
         if (p.key == PadKey.Back) return padBack()
@@ -4139,6 +4140,12 @@ class MusicHost<S : Any> internal constructor(
         if (k == PadKey.Back && stack.keyBack(popKind, ::keyRetargets)) return true
         stack.landAll(c)
         return false
+    }
+
+    private fun padTyping(p: PadPress): Boolean {
+        val typing = entry?.takeIf { it.live && stack.overlay === it.over } != null ||
+            (hubOf(stack.top)?.search ?: browseOf(stack.top)?.query)?.open == true
+        return typing && p.key != PadKey.Back
     }
 
     private fun padFade(t: Long) {
