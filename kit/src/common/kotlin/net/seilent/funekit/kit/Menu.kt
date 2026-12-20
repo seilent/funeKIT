@@ -294,8 +294,16 @@ class Menu {
         return true
     }
 
-    fun step(delta: Int, now: Long, hold: Boolean = false): Boolean {
+    fun reveal(): Boolean {
+        if (!free || swatches.isNotEmpty() || placed?.rows?.any { it.i == focus.row } != false) return false
+        free = false
+        bump()
+        return true
+    }
+
+    fun step(delta: Int, now: Long, hold: Boolean = false, key: Boolean = false): Boolean {
         if (readOnly) return scrollTo(first + delta, now)
+        if (key && reveal()) return true
         val n = items.size
         val to = focus.row + delta
         if (to in lead until n) {

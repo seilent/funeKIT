@@ -141,7 +141,13 @@ fun AlbumLayer(
         }
         m.restoreAt(now())
     }
-    DisposableEffect(m) { onDispose { m.lists = emptyList() } }
+    DisposableEffect(m) {
+        onDispose {
+            m.lists = emptyList()
+            m.keyTap = null
+            m.keyRing = null
+        }
+    }
 
     LaunchedEffect(m) {
         while (true) {
@@ -238,6 +244,20 @@ fun AlbumLayer(
         }
     }
 
+    fun play(r: Int): Boolean {
+        val open = onPlay
+        val src = source
+        if (open != null) return open(r)
+        if (src != null) scope.launch(FailFast) { quiet { m.tap(r, src) } }
+        return true
+    }
+    val keyTap: (Int) -> Unit = { r -> play(r) }
+    val keyRing: (Int) -> Unit = { i -> onRing(i) }
+    SideEffect {
+        m.keyTap = keyTap
+        m.keyRing = keyRing
+    }
+
     val rowTap: (Int) -> Tap? = { r ->
         if (!live) {
             null
@@ -261,13 +281,7 @@ fun AlbumLayer(
                     if (valid) {
                         m.press.tap(now())
                         m.aimTo(m.intoView(r))
-                        val open = onPlay
-                        val src = source
-                        if (open != null) {
-                            if (!open(r)) m.press.untap(now())
-                        } else if (src != null) {
-                            scope.launch(FailFast) { quiet { m.tap(r, src) } }
-                        }
+                        if (!play(r)) m.press.untap(now())
                         m.poke()
                     }
                 },

@@ -146,7 +146,13 @@ fun ArtistLayer(
         m.restoreAt(now())
         if (!switching && chrome.active != m.pivot) chrome.select(m.pivot)
     }
-    DisposableEffect(m) { onDispose { m.lists = emptyList() } }
+    DisposableEffect(m) {
+        onDispose {
+            m.lists = emptyList()
+            m.keyTap = null
+            m.keyRing = null
+        }
+    }
 
     LaunchedEffect(m) {
         while (true) {
@@ -227,6 +233,15 @@ fun ArtistLayer(
             m.track = tr
             m.playing = if (tr == null) null else quiet { src.viewed { v -> v.trackIds(tr) } }
         }
+    }
+
+    val keyTap: (Int) -> Unit = { r ->
+        if (p != ARTIST_ALBUMS) onPlay(r) else pn.row(r)?.let(onAlbum)
+    }
+    val keyRing: (Int) -> Unit = { i -> onRing(i) }
+    SideEffect {
+        m.keyTap = keyTap
+        m.keyRing = keyRing
     }
 
     fun ringTap(): Tap {

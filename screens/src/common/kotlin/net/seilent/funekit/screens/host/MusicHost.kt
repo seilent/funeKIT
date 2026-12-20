@@ -107,6 +107,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.Jump
 import net.seilent.funekit.kit.JumpGrid
 import net.seilent.funekit.kit.JumpGridOverlay
 import net.seilent.funekit.kit.Menu
@@ -117,6 +118,9 @@ import net.seilent.funekit.kit.Play
 import net.seilent.funekit.kit.StatusState
 import net.seilent.funekit.kit.Toast
 import net.seilent.funekit.kit.ToastStrip
+import net.seilent.funekit.kit.keyInto
+import net.seilent.funekit.kit.keyPage
+import net.seilent.funekit.kit.keyStep
 import net.seilent.funekit.kit.motion.MoveKind
 import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.motion.OverKind
@@ -150,6 +154,10 @@ import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.KeyPress
 import net.seilent.funekit.kit.stack.MovePaint
 import net.seilent.funekit.kit.stack.NO_ALBUM
+import net.seilent.funekit.kit.stack.PadKey
+import net.seilent.funekit.kit.stack.PadKind
+import net.seilent.funekit.kit.stack.PadPress
+import net.seilent.funekit.kit.stack.PadRepeat
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.stack.PageStack
@@ -157,6 +165,8 @@ import net.seilent.funekit.kit.stack.PageStackClock
 import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.kit.stack.PlayOpen
 import net.seilent.funekit.kit.stack.Turn
+import net.seilent.funekit.kit.stack.padDead
+import net.seilent.funekit.kit.stack.padKeyOf
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.toastLineFits
 import net.seilent.funekit.kit.toastPlace
@@ -184,17 +194,24 @@ import net.seilent.funekit.screens.music.PivotPage
 import net.seilent.funekit.screens.music.albcol.AlbumColModel
 import net.seilent.funekit.screens.music.album.AlbumModel
 import net.seilent.funekit.screens.music.artist.ArtistModel
+import net.seilent.funekit.screens.music.artist.RINGS
 import net.seilent.funekit.screens.music.artist.RING_ADD
+import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
 import net.seilent.funekit.screens.music.artist.artistPlay
+import net.seilent.funekit.screens.music.hub.HubMap
 import net.seilent.funekit.screens.music.hub.HubModel
+import net.seilent.funekit.screens.music.hub.HubPane
 import net.seilent.funekit.screens.music.hub.HubSet
 import net.seilent.funekit.screens.music.hub.LibraryMark
 import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
+import net.seilent.funekit.screens.music.hub.scanShown
+import net.seilent.funekit.screens.music.hub.scanSongs
 import net.seilent.funekit.screens.music.hub.statusWord
 import net.seilent.funekit.screens.music.lists.HistoryModel
+import net.seilent.funekit.screens.music.lists.ListPane
 import net.seilent.funekit.screens.music.lists.ListViewModel
 import net.seilent.funekit.screens.music.lists.PlaylistsModel
 import net.seilent.funekit.screens.music.nowplaying.AdjustHit
@@ -284,6 +301,9 @@ import net.seilent.funekit.screens.music.overlay.sheetItems
 import net.seilent.funekit.screens.music.overlay.sheetWords
 import net.seilent.funekit.screens.music.overlay.word
 import net.seilent.funekit.screens.music.pivotBy
+import net.seilent.funekit.screens.music.pivotDrop
+import net.seilent.funekit.screens.music.pivotLand
+import net.seilent.funekit.screens.music.pivotSwitch
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.music.search.ImeInsets
 import net.seilent.funekit.screens.music.search.SearchQuery
@@ -562,6 +582,10 @@ class MusicHost<S : Any> internal constructor(
     private var mvDropped by mutableStateOf(false)
     internal var entry by mutableStateOf<TypedRun?>(null)
         private set
+    private var padRepeat: PadRepeat? = null
+    private var backPress: (() -> Unit)? = null
+    private var jumpGrids: (S) -> JumpGrid? = { null }
+    private var jumpPicks: (S, Int) -> Unit = { _, _ -> }
     private val volSets = mutableListOf<Int>()
     private var settingsRead: Map<SettingsId, List<SettingPivot>> = emptyMap()
     private var eqRead: Map<EqId, List<RowPivot<EqLine>>> = emptyMap()
@@ -2268,8 +2292,11 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun openQueue() {
+        if (stack.top?.let(::isNp) == true) pushQueue()
+    }
+
+    private fun pushQueue() {
         if (stack.phase != Phase.Rest || stack.overlay != null) return
-        if (stack.top?.let(::isNp) != true) return
         env.poke()
         stack.push(at(MusicPage.Queue, MoveKind.T3), MoveKind.T3)
     }
@@ -2358,6 +2385,26 @@ class MusicHost<S : Any> internal constructor(
     fun StackClock(pop: (Turn<S>) -> MoveKind) {
         appPop = pop
         PageStackClock(stack, popKind)
+        val press = if (app.padFocus) Kit.host.BackPress() else null
+        val repeat = remember(stack) { PadRepeat(scope, stack, ::now, ::padSend) }
+        val window = LocalWindowInfo.current
+        SideEffect {
+            backPress = press
+            padRepeat = repeat
+        }
+        DisposableEffect(repeat) {
+            onDispose {
+                repeat.dispose()
+                if (padRepeat === repeat) padRepeat = null
+            }
+        }
+        LaunchedEffect(repeat, window) { snapshotFlow { window.isWindowFocused }.collect { if (!it) repeat.stop() } }
+        DisposableEffect(repeat, idle) {
+            val c = idle
+            val stop: () -> Unit = repeat::stop
+            c?.onDown = stop
+            onDispose { if (c != null && c.onDown === stop) c.onDown = {} }
+        }
         LaunchedEffect(stack) { snapshotFlow { stack.armed }.collect { if (!it) opened = null } }
         LaunchedEffect(npHalfInks, stack) {
             snapshotFlow { np.revision }.collect {
@@ -2849,31 +2896,52 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
-    @Composable
-    fun JumpHost(grid: (S) -> JumpGrid?, pick: (S, Int) -> Unit) {
+    private fun jumpGrid(grid: (S) -> JumpGrid? = jumpGrids): JumpGrid? = jumpOwner?.let { o -> hubOf(o)?.jump ?: colOf(o)?.jumpGrid ?: grid(o) }
+
+    private fun jumpPick(l: Int, pick: (S, Int) -> Unit = jumpPicks) {
         val owner = jumpOwner
         val jumpHub = hubOf(owner)
         val jumpCol = colOf(owner)
-        val g = jumpHub?.jump ?: jumpCol?.jumpGrid ?: owner?.let(grid)
+        if (jumpHub != null) {
+            hubPicked(jumpHub, l, now())
+        } else if (jumpCol != null) {
+            jumpCol.jump(l, now())
+            jumpCol.poke()
+        } else if (owner != null) {
+            pick(owner, l)
+        }
+        stack.close()
+    }
+
+    @Composable
+    fun JumpHost(grid: (S) -> JumpGrid?, pick: (S, Int) -> Unit) {
+        SideEffect {
+            jumpGrids = grid
+            jumpPicks = pick
+        }
+        val g = jumpGrid(grid)
         if (stack.overlay !== jump || g == null) return
         JumpGridOverlay(
             g, jump, env.grid, env.a, env.now,
-            onPick = { l ->
-                if (jumpHub != null) {
-                    hubPicked(jumpHub, l, now())
-                } else if (jumpCol != null) {
-                    jumpCol.jump(l, now())
-                    jumpCol.poke()
-                } else if (owner != null) {
-                    pick(owner, l)
-                }
-                stack.close()
-            },
+            onPick = { l -> jumpPick(l, pick) },
             onExit = { stack.close() },
             onSearch = { openSearch(jumpOwner) },
             layer = OVER,
             band = if (env.page.navOn) navGround else null,
         )
+    }
+
+    private fun menuPick(over: Overlay, i: Int): Boolean {
+        val closes = menuHost.act(i)
+        if (closes) {
+            if (over === instantOver) {
+                instantPick = over
+                stack.cutOverlay(over)
+            } else {
+                stack.accept()
+            }
+        }
+        return closes
     }
 
     @Composable
@@ -2925,18 +2993,7 @@ class MusicHost<S : Any> internal constructor(
         val ins = remember(bl) { Insets(bl.left, bl.top, bl.right, bl.bottom) }
         MenuOverlay(
             menuHost.menu, over, env.box, env.a, env.now,
-            onPick = { i ->
-                val closes = menuHost.act(i)
-                if (closes) {
-                    if (over === instantOver) {
-                        instantPick = over
-                        stack.cutOverlay(over)
-                    } else {
-                        stack.accept()
-                    }
-                }
-                closes
-            },
+            onPick = { i -> menuPick(over, i) },
             onClose = { stack.close() },
             layer = OVER,
             accent = env.accent,
@@ -3954,7 +4011,337 @@ class MusicHost<S : Any> internal constructor(
 
     private val saverNp: Boolean get() = stack.top?.let(::isNp) == true && !np.lyricsShown()
 
-    fun saverKey(e: KeyPress): Boolean = saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
+    fun saverKey(e: KeyPress): Boolean = !(app.padFocus && (padKeyOf(e.code) != null || padDead(e.code))) && saver.key(e, now(), stack.overlay?.kind == OverKind.Volume, saverNp)
+
+    fun pad(e: KeyPress): Boolean {
+        if (!app.padFocus) return false
+        if (padKeyOf(e.code) == null) return padDead(e.code)
+        return padRepeat?.key(e) ?: true
+    }
+
+    private fun padSend(p: PadPress) {
+        if (p.canceled) return
+        val t = now()
+        if (padSaver(p, t)) return
+        if (p.key == PadKey.Back) return padBack()
+        val o = stack.overlay
+        if (o != null) return padOver(o, p, t)
+        val top = stack.top
+        if (top != null && isNp(top)) {
+            if (p.key == PadKey.Start) backPress?.invoke()
+            return
+        }
+        if (p.key == PadKey.Start) return goNp()
+        if (top == null) {
+            if (stack.phase == Phase.Rest) app.homePad(p, t)
+            return
+        }
+        if (modelOf(top) == null) app.pagePad(top, p, t) else padPage(top, p, t)
+    }
+
+    private fun padSaver(p: PadPress, t: Long): Boolean {
+        val r = saver
+        if (p.kind == PadKind.Press && !p.rep) r.wakeLand()
+        if (!r.up || r.hiding || stack.overlay != null) return false
+        when (p.key) {
+            PadKey.Back -> backPress?.invoke()
+            PadKey.Up, PadKey.Down -> r.wake(t, false)
+            PadKey.Accept -> if (!r.session) r.wake(t, saverNp)
+            else -> if (r.session) mvEnd(t) else r.wake(t, saverNp)
+        }
+        return true
+    }
+
+    private fun padBack() {
+        val h = hubOf(stack.top)
+        val held = (h?.colPick ?: -1) >= 0 || colFireAt != null
+        h?.colPick = -1
+        colFireAt = null
+        if (held) return
+        if (stack.top == null && stack.overlay == null && stack.phase == Phase.Rest && !app.homeFront()) return
+        backPress?.invoke()
+    }
+
+    private fun padOver(o: Overlay, p: PadPress, t: Long) {
+        if (p.kind != PadKind.Press) return
+        val k = p.key
+        val d = if (k == PadKey.Down) 1 else -1
+        val f = fieldRun?.takeIf { it.over === o && it.sheet.hud.shown }
+        val r = entry?.takeIf { it.over === o }
+        when {
+            o === jump -> if (!o.closing) padJump(k, t)
+            o === volumeOverlay -> when (k) {
+                PadKey.Up, PadKey.Down -> volPress(-d)
+                PadKey.Accept -> stack.close()
+                else -> Unit
+            }
+            range?.first === o || f != null -> if (!o.closing && !(f?.sheet?.hud ?: rangeHud).hiding) when (k) {
+                PadKey.Up, PadKey.Down -> hudFine(f, -d)
+                PadKey.Left, PadKey.Right -> fieldKey(if (k == PadKey.Right) 1 else -1)
+                PadKey.Accept -> if (f != null) fieldTap(f, AdjustHit.Exit) else rangeSource.tap(AdjustHit.Exit)
+                else -> Unit
+            }
+            r != null -> if (r.asking) padMenu(r.menu, k, t) { entryPick(it) }
+            menuOvers.any { it === o } -> if (!o.closing) padMenu(menuHost.menu, k, t) { menuPick(o, it) }
+        }
+    }
+
+    private fun hudFine(f: FieldRun?, d: Int) {
+        val a = range?.second
+        val hit = if (d > 0) AdjustHit.Up0 else AdjustHit.Down0
+        when {
+            f != null -> fieldTap(f, hit)
+            a is RangeAdjust -> a.fine(d)
+            a != null -> a.tap(hit)
+        }
+    }
+
+    private fun padMenu(m: Menu, k: PadKey, t: Long, pick: (Int) -> Unit) {
+        when (k) {
+            PadKey.Up, PadKey.Down -> m.step(if (k == PadKey.Down) 1 else -1, t, key = true)
+            PadKey.Accept -> if (!m.reveal() && !m.readOnly && m.focus.row >= m.lead) pick(m.focus.row)
+            else -> Unit
+        }
+    }
+
+    private fun padJump(k: PadKey, t: Long) {
+        val g = jumpGrid() ?: return
+        when (k) {
+            PadKey.Up, PadKey.Down -> g.step(if (k == PadKey.Down) g.jump.cols else -g.jump.cols, t)
+            PadKey.Left, PadKey.Right -> g.step(if (k == PadKey.Right) 1 else -1, t)
+            PadKey.Accept -> when (g.focus) {
+                Jump.SEARCH -> openSearch(jumpOwner)
+                Jump.EXIT -> stack.close()
+                else -> jumpPick(g.focus)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun padPage(top: S, p: PadPress, t: Long) {
+        if (stack.phase != Phase.Rest) return
+        val pm = modelOf(top) ?: return
+        if (p.key != PadKey.Context) types.pivot(pm)?.let { (pg, chrome) -> pivotDrop(pg, chrome, t) }
+        when (p.key) {
+            PadKey.Context -> padTarget(pm)?.let(::openMusic)
+            PadKey.L2, PadKey.R2 -> if (p.kind == PadKind.Press) padPageBy(pm, if (p.key == PadKey.R2) 1 else -1, t)
+            PadKey.Select -> padSelect(top, pm)
+            PadKey.Y -> padAdd(pm)
+            PadKey.Up, PadKey.Down, PadKey.Left, PadKey.Right, PadKey.Accept -> padMove(pm, p.key, t)
+            PadKey.L1, PadKey.R1 -> padPivot(pm, if (p.key == PadKey.R1) 1 else -1, t)
+            else -> Unit
+        }
+    }
+
+    private fun padPivot(pm: PageModel, d: Int, t: Long) {
+        if (volDue) return
+        val (pg, chrome) = types.pivot(pm) ?: return
+        if (!pg.canSwitch(d)) return
+        pivotLand(pg, chrome, t)
+        pivotSwitch(pg, chrome, pg.pivot + d, t)
+    }
+
+    private fun padTarget(pm: PageModel): SheetTarget? = when (pm) {
+        is HubModel -> pm.target(pm.pivot, pm.pane.focus.row, pm.pane.col)
+        is AlbumModel -> if (pm.onRings) pm.albumTarget() else pm.target(pm.focus.row)
+        is ArtistModel -> if (pm.onRings) pm.ringTarget(pm.ring) else pm.target(pm.pivot, pm.pane.focus.row)
+        is AlbumColModel -> pm.target(pm.focus.row)
+        is QueueModel -> pm.target(pm.pane.focus.row)
+        is PlaylistsModel -> pm.target(pm.pane.focus.row)
+        is ListViewModel -> pm.target(pm.pane.focus.row)
+        is HistoryModel -> pm.target(pm.pane.focus.row)
+        else -> null
+    }
+
+    private fun padAdd(pm: PageModel) {
+        when {
+            pm is AlbumModel && pm.albumTarget() != null -> albumAdd(pm)
+            pm is ArtistModel && pm.onRings -> artistRing(pm, RING_SHUFFLE)
+            else -> padTarget(pm)?.takeIf { ADD in sheetItems(it, false) }?.let { ringAdd("pad add", it) }
+        }
+    }
+
+    private fun padSelect(top: S, pm: PageModel) {
+        val e = entryOf(top) ?: return
+        when (pm) {
+            is AlbumModel, is ArtistModel -> if (src != null) pushQueue()
+            is HubModel -> if (pm.avail().any { it }) types.hub.openJump(pm, e, pm.focusSection(), this)
+            is AlbumColModel -> if (pm.avail().any { it }) types.albumCol.openJump(pm, e, pm.map?.sectionAt(pm.focus.row, 0, pm.sections ?: ByteArray(0)) ?: -1, this)
+            else -> Unit
+        }
+    }
+
+    private fun padPageBy(pm: PageModel, d: Int, t: Long) {
+        when (pm) {
+            is HubModel -> {
+                val pn = pm.pane
+                val map = pn.map?.takeIf { it.count > 0 } ?: return
+                val l = pm.lists.getOrNull(pm.pivot) ?: return
+                if (!pm.grid(pm.pivot)) {
+                    keyPage(d, pn.focus, l, map.count, t, pn.press)?.let(pm::aimTo)
+                } else {
+                    val aim = keyPage(d, pn.focus, l, map.count, t)
+                    pn.col = minOf(pn.col, maxOf(0, map.cells(pn.focus.row) - 1))
+                    pn.press.focus(pn.item(pn.focus.row, pn.col), true, t)
+                    aim?.let(pm::aimTo)
+                }
+            }
+            is AlbumModel -> pm.lists.firstOrNull()?.let { l -> keyPage(d, pm.focus, l, pm.count, t, pm.press, pm.geo?.rings ?: true) }?.let(pm::aimTo)
+            is ArtistModel -> if (!pm.onRings) {
+                val pn = pm.pane
+                pm.lists.getOrNull(pm.pivot)?.let { l -> keyPage(d, pn.focus, l, pn.count, t, pn.press) }?.let(pn::aimTo)
+            }
+            is AlbumColModel -> pm.lists.firstOrNull()?.let { l -> keyPage(d, pm.focus, l, pm.count, t, pm.press) }?.let(pm::aimTo)
+            else -> padPane(pm)?.let { (pn, n) -> pn.lists.firstOrNull()?.let { l -> keyPage(d, pn.focus, l, n, t, pn.press) }?.let(pn::aimTo) }
+        }
+        padPoke(pm)
+    }
+
+    private fun padPoke(pm: PageModel) {
+        when (pm) {
+            is PivotPage -> pm.poke()
+            is AlbumModel -> pm.poke()
+            is AlbumColModel -> pm.poke()
+            else -> padPane(pm)?.first?.poke()
+        }
+    }
+
+    private fun padPane(pm: PageModel): Pair<ListPane, Int>? = when (pm) {
+        is QueueModel -> pm.pane to pm.rowsShown
+        is PlaylistsModel -> pm.pane to pm.size
+        is ListViewModel -> pm.pane to pm.total
+        is HistoryModel -> pm.pane to pm.count(pm.pivot)
+        else -> null
+    }
+
+    private fun padMove(pm: PageModel, k: PadKey, t: Long) {
+        val d = if (k == PadKey.Down || k == PadKey.Right) 1 else -1
+        val vert = k == PadKey.Up || k == PadKey.Down
+        if ((vert || k == PadKey.Accept) && (pm is HistoryModel || pm is RowsPage<*>)) types.pivot(pm)?.let { (pg, chrome) -> pivotLand(pg, chrome, t) }
+        when (pm) {
+            is HubModel -> padHub(pm, k, d, vert, t)
+            is AlbumModel -> padAlbum(pm, k, t)
+            is ArtistModel -> padArtist(pm, k, d, vert, t)
+            is AlbumColModel -> when {
+                k == PadKey.Accept -> pm.keyTap?.invoke(pm.focus.row)
+                vert -> pm.lists.firstOrNull()?.let { l -> keyStep(d, pm.focus, l, pm.count, t, pm.press) }?.let(pm::aimTo)
+            }
+            is SettingsModel -> when {
+                k == PadKey.Accept -> pm.focused()?.let { row -> if (settingsLive(pm)) settingsTap(pm, row) }
+                vert -> pm.keyStep(d, t)
+            }
+            is EqModel -> when {
+                k == PadKey.Accept -> pm.focused()?.let { line -> if (eqLive(pm)) eqTap(pm, line) }
+                vert -> pm.keyStep(d, t)
+            }
+            else -> {
+                val (pn, n) = padPane(pm) ?: return
+                when {
+                    k == PadKey.Accept -> if (n > 0) (pm.keyTap ?: pn.keyTap)?.invoke(pn.focus.row)
+                    vert -> pn.lists.firstOrNull()?.let { l -> keyStep(d, pn.focus, l, n, t, pn.press) }?.let(pn::aimTo)
+                }
+            }
+        }
+        padPoke(pm)
+    }
+
+    private fun hubLive(h: HubModel, map: HubMap, t: Long): Boolean =
+        !h.motion.active(t) && !h.carded && !scanShown(h.scanning, scanSongs(h.generation, h.songs)) && map.count > 0
+
+    private fun hubCol(pn: HubPane, map: HubMap, by: Int): Boolean {
+        val c = (pn.col + by).coerceIn(0, maxOf(0, map.cells(pn.focus.row) - 1))
+        if (c == pn.col) return false
+        pn.col = c
+        return true
+    }
+
+    private fun hubOffLetter(pn: HubPane, map: HubMap, d: Int) {
+        if (map.isLetter(pn.focus.row, pn.col) && !hubCol(pn, map, d)) hubCol(pn, map, -d)
+    }
+
+    private fun padHub(h: HubModel, k: PadKey, d: Int, vert: Boolean, t: Long) {
+        val pn = h.pane
+        val map = pn.map ?: return
+        if (!hubLive(h, map, t)) return
+        if (k == PadKey.Accept) {
+            h.keyTap?.invoke(pn.focus.row)
+            return
+        }
+        val l = h.lists.getOrNull(h.pivot) ?: return
+        if (!h.grid(h.pivot)) {
+            if (vert) keyStep(d, pn.focus, l, map.count, t, pn.press) { map.isLetter(it) || h.onLabel(h.pivot, it) }?.let(h::aimTo)
+            return
+        }
+        val moved = if (vert) {
+            val r = (pn.focus.row + d).coerceIn(0, map.count - 1)
+            val go = r != pn.focus.row
+            if (go) pn.setFocus(r, pn.col, t, true)
+            go
+        } else {
+            hubCol(pn, map, d)
+        }
+        if (!moved) return
+        hubOffLetter(pn, map, if (vert) 1 else d)
+        pn.press.focus(pn.item(pn.focus.row, pn.col), true, t)
+        keyInto(pn.focus.row, l)?.let(h::aimTo)
+    }
+
+    private fun padAlbum(a: AlbumModel, k: PadKey, t: Long) {
+        val n = a.count
+        val l = a.lists.firstOrNull() ?: return
+        val docks = a.geo?.rings ?: true
+        fun top() {
+            a.focus.set(0, n, t, false)
+            if (a.scrollTarget == 0) return
+            l.halt()
+            a.aimTo(0)
+        }
+        when (k) {
+            PadKey.Accept -> if (a.onRings) a.keyRing?.invoke(a.ring) else if (n > 0) a.keyTap?.invoke(a.focus.row)
+            PadKey.Down -> when {
+                a.onRings && a.ring < a.ringCount - 1 -> {
+                    a.ring++
+                    top()
+                }
+                a.onRings -> {
+                    a.onRings = false
+                    if (n > 0) {
+                        a.focus.set(0, n, t, false)
+                        keyInto(0, l, docks)?.let(a::aimTo)
+                    }
+                }
+                else -> keyStep(1, a.focus, l, n, t, a.press, docks)?.let(a::aimTo)
+            }
+            PadKey.Up -> when {
+                !a.onRings && docks && a.focus.row == 0 -> {
+                    a.onRings = true
+                    a.ring = a.ringCount - 1
+                    top()
+                }
+                !a.onRings -> keyStep(-1, a.focus, l, n, t, a.press, docks)?.let(a::aimTo)
+                a.ring > 0 -> {
+                    a.ring--
+                    top()
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun padArtist(ar: ArtistModel, k: PadKey, d: Int, vert: Boolean, t: Long) {
+        if (ar.motion.active(t)) return
+        val pn = ar.pane
+        when {
+            k == PadKey.Accept -> if (ar.onRings) ar.keyRing?.invoke(ar.ring) else if (pn.count > 0) ar.keyTap?.invoke(pn.focus.row)
+            ar.onRings && !vert -> ar.ring = (ar.ring + d).coerceIn(0, RINGS - 1)
+            ar.onRings && k == PadKey.Down && pn.count > 0 -> {
+                ar.onRings = false
+                ar.lists.getOrNull(ar.pivot)?.let { l -> keyInto(pn.focus.row, l) }?.let(pn::aimTo)
+            }
+            !ar.onRings && k == PadKey.Up && pn.focus.row == 0 -> ar.onRings = true
+            !ar.onRings && vert -> ar.lists.getOrNull(ar.pivot)?.let { l -> keyStep(d, pn.focus, l, pn.count, t, pn.press) }?.let(pn::aimTo)
+        }
+    }
 
     fun saverLand() {
         if (!saver.session) saver.land(now())

@@ -32,6 +32,7 @@ class IdleClock(now0: Long) {
         private set
     var spent by mutableStateOf(false)
         private set
+    internal var onDown: () -> Unit = {}
     private var finger = false
     private val keys = HashSet<Int>()
     val keysDown: Set<Int> get() = keys
@@ -42,7 +43,10 @@ class IdleClock(now0: Long) {
 
     fun touch(action: Int, now: Long) {
         when (action) {
-            TouchAction.DOWN -> finger = true
+            TouchAction.DOWN -> {
+                finger = true
+                onDown()
+            }
             TouchAction.UP, TouchAction.CANCEL -> finger = false
         }
         fold()

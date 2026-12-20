@@ -74,6 +74,7 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
         private set
     internal var aimed = 0
     var lists: List<ListTouch> = emptyList()
+    internal var keyTap: ((Int) -> Unit)? = null
 
     internal fun resetPresses() {
         press.reset()

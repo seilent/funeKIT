@@ -99,7 +99,12 @@ fun HistoryLayer(
         }
         if (!switching && chrome.active != m.pivot) chrome.select(m.pivot)
     }
-    DisposableEffect(m) { onDispose { m.drop() } }
+    DisposableEffect(m) {
+        onDispose {
+            m.drop()
+            m.keyTap = null
+        }
+    }
 
     LaunchedEffect(m) {
         while (true) {
@@ -141,32 +146,36 @@ fun HistoryLayer(
     }
     ListAim(pn, t)
 
-    val rowTap = listRowTap(
-        pn, live, { sizeNow.value }, now,
-        onTap = { r ->
-            val act = m.act(r)
-            val open = onPlay
-            val src = source
-            when {
-                act == HistoryAct.None -> false
-                open != null -> open(act)
-                else -> {
-                    if (src != null) {
-                        scope.launch(FailFast) {
-                            quiet {
-                                when (act) {
-                                    is HistoryAct.Song -> src.player.play(listOf(act.id), 0, 0L)
-                                    is HistoryAct.Album -> src.player.play(act.listing, m.generation, act.index, 0L)
-                                    is HistoryAct.Service -> src.player.playService(act.id)
-                                    HistoryAct.None -> Unit
-                                }
+    val tap: (Int) -> Boolean = { r ->
+        val act = m.act(r)
+        val open = onPlay
+        val src = source
+        when {
+            act == HistoryAct.None -> false
+            open != null -> open(act)
+            else -> {
+                if (src != null) {
+                    scope.launch(FailFast) {
+                        quiet {
+                            when (act) {
+                                is HistoryAct.Song -> src.player.play(listOf(act.id), 0, 0L)
+                                is HistoryAct.Album -> src.player.play(act.listing, m.generation, act.index, 0L)
+                                is HistoryAct.Service -> src.player.playService(act.id)
+                                HistoryAct.None -> Unit
                             }
                         }
                     }
-                    true
                 }
+                true
             }
-        },
+        }
+    }
+    val keyTap: (Int) -> Unit = { r -> tap(r) }
+    SideEffect { m.keyTap = keyTap }
+
+    val rowTap = listRowTap(
+        pn, live, { sizeNow.value }, now,
+        onTap = tap,
         onLong = { r -> m.target(r)?.let(onSheet) == true },
     )
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = Modifier.pivotWatch(m, chrome, live, now)) { covered ->

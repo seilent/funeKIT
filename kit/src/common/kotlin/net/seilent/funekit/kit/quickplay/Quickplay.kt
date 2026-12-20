@@ -67,6 +67,7 @@ import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.stack.PadKey
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.tileGlowReach
@@ -515,9 +516,51 @@ class QuickplayState(private val cache: Art) {
         return (pos + if (l.playing) l.playSpan else -l.playSpan).coerceIn(0L, l.limit)
     }
 
-    fun keyMove(delta: Int, l: QpLayout) {
+    private fun keyTo(to: Int, l: QpLayout, pos: Long, now: Long) {
         keyFocus = true
-        focus = (focus + delta).coerceIn(0, max(0, l.count - 1))
+        if (to == focus) return
+        focus = to
+        press.focus(to, true, now)
+        into(l, pos)
+    }
+
+    fun pad(k: PadKey, l: QpLayout, pos: Long, now: Long): Boolean {
+        val n = l.count
+        if (n == 0) return k != PadKey.Right
+        val i = focus.coerceIn(0, n - 1)
+        val s = l.tiles[i].section
+        val at = l.local(i)
+        val one = s == QP_PLAYING
+        val cols = l.lay.cols
+        val cnt = if (one) 1 else l.q.counts[s]
+        val start = i - at
+        val col = if (one) 0 else at % cols
+        when (k) {
+            PadKey.Left -> {
+                if (col > 0) keyTo(i - 1, l, pos, now)
+                return true
+            }
+            PadKey.Right -> {
+                if (col == cols - 1 || one || at + 1 >= cnt) return false
+                keyTo(i + 1, l, pos, now)
+                return true
+            }
+            PadKey.Up, PadKey.Down -> Unit
+            else -> return true
+        }
+        val d = if (k == PadKey.Down) 1 else -1
+        val row = at / cols + d
+        if (!one && row >= 0 && row < (cnt + cols - 1) / cols) {
+            keyTo(start + min(cnt - 1, row * cols + col), l, pos, now)
+            return true
+        }
+        val j = if (d > 0) start + cnt else start - 1
+        if (j !in 0 until n) return true
+        val s2 = l.tiles[j].section
+        val c2 = if (s2 == QP_PLAYING) 1 else l.q.counts[s2]
+        val last = if (d > 0) 0 else (c2 + cols - 1) / cols - 1
+        keyTo(j - l.local(j) + min(c2 - 1, last * cols + col), l, pos, now)
+        return true
     }
 
     fun keySelect() {

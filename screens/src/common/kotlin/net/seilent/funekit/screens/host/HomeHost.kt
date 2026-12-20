@@ -99,6 +99,9 @@ import net.seilent.funekit.kit.quickplay.qpPos
 import net.seilent.funekit.kit.quickplay.qpTiles
 import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.stack.HomePaint
+import net.seilent.funekit.kit.stack.PadKey
+import net.seilent.funekit.kit.stack.PadKind
+import net.seilent.funekit.kit.stack.PadPress
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.stack.PageStack
 import net.seilent.funekit.kit.stack.Phase
@@ -405,6 +408,10 @@ class HomeState internal constructor(
     private var peekDown = false
     private var held: List<HomeEntry>? = null
     internal var asked: QpAsk? = null
+    internal var onEntry: (HomeEntry) -> Unit = {}
+    internal var onRing: () -> Unit = {}
+    internal var onTile: (QpTile) -> Unit = {}
+    internal var onTileHold: (QpTile) -> Boolean = { false }
 
     val quickplay: QuickplayState get() = qp
 
@@ -480,6 +487,45 @@ class HomeState internal constructor(
         p.show(front, t)
         p.land(t)
         poke()
+    }
+
+    fun pad(p: PadPress, t: Long): Boolean {
+        if (panning(t)) return true
+        val k = p.key
+        val m = menu
+        if (front) {
+            val l = qpLayout
+            val arrow = k == PadKey.Up || k == PadKey.Down || k == PadKey.Left || k == PadKey.Right
+            when {
+                k == PadKey.Context -> l.tiles.getOrNull(qp.focus)?.let(onTileHold)
+                k == PadKey.R1 || (arrow && !qp.pan.dragged && !qp.pad(k, l, qpPos(qpTouch, qp, l), t)) -> show(false)
+                k == PadKey.Accept -> {
+                    qp.keySelect()
+                    l.tiles.getOrNull(qp.focus)?.let(onTile)
+                }
+            }
+            poke()
+            return true
+        }
+        when (k) {
+            PadKey.Up, PadKey.Down -> {
+                m.move(m.focus.row + if (k == PadKey.Down) 1 else -1, t, true)
+                m.into(off(), geo)
+            }
+            PadKey.L2, PadKey.R2 -> if (p.kind == PadKind.Press) {
+                m.move(if (k == PadKey.L2) 0 else m.count - 1, t, true)
+                m.into(off(), geo)
+            }
+            PadKey.Accept -> entries.getOrNull(m.focus.row)?.let(onEntry)
+            PadKey.Y -> onRing()
+            PadKey.Left, PadKey.L1, PadKey.Select -> if (gate) {
+                if (!landscape) qp.keySelect()
+                show(true)
+            }
+            else -> Unit
+        }
+        poke()
+        return true
     }
 
     fun acts(s: Swipe): Boolean = !landscape && if (qp.pan.front) peekDown && s == Swipe.Left else gate && s == Swipe.Right
@@ -919,47 +965,54 @@ fun <S : Any> HomeLayer(
         }
     }
     if (atHome && (pan.front || frontLive)) DisposableEffect(state) { onDispose { veto() } }
-    QuickplayFront(
-        qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
-        onPlay = { t ->
-            val k = state.asked?.takeIf { it.tile === t }
-            if (k == null) veto()
-            state.asked = null
-            val q = source
-            if (t.item.kind == QpKind.App) {
-                scope.launch(FailFast) {
-                    if (q?.play(t.item) != true) {
-                        qp.press.untap(now())
-                        poke()
-                    }
-                }
-            } else if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
-                val untap = {
+    val play: (QpTile) -> Unit = { t ->
+        val k = state.asked?.takeIf { it.tile === t }
+        if (k == null) veto()
+        state.asked = null
+        val q = source
+        if (t.item.kind == QpKind.App) {
+            scope.launch(FailFast) {
+                if (q?.play(t.item) != true) {
                     qp.press.untap(now())
-                    models.np.warm = null
                     poke()
                 }
-                val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {
-                    val r = k?.request?.await()
-                    if (k == null || r == null) {
-                        q.play(t.item)
-                    } else if (k.source.commit(r.id)) {
-                        true
-                    } else {
-                        log("quickplay: nothing to play")
-                        untap()
-                        false
-                    }
-                }
-                if (!asked) {
-                    untap()
-                    if (k != null) veto(k)
-                }
-            } else {
-                if (k != null) veto(k)
-                host.openNp(npOpenForm(true, true)) { source?.resume() }
             }
-        },
+        } else if (!qpResumes(t, music?.player?.state?.value?.track, models.np.variant)) {
+            val untap = {
+                qp.press.untap(now())
+                models.np.warm = null
+                poke()
+            }
+            val asked = q != null && host.playOpen(npOpenForm(true, true), refused = untap) {
+                val r = k?.request?.await()
+                if (k == null || r == null) {
+                    q.play(t.item)
+                } else if (k.source.commit(r.id)) {
+                    true
+                } else {
+                    log("quickplay: nothing to play")
+                    untap()
+                    false
+                }
+            }
+            if (!asked) {
+                untap()
+                if (k != null) veto(k)
+            }
+        } else {
+            if (k != null) veto(k)
+            host.openNp(npOpenForm(true, true)) { source?.resume() }
+        }
+    }
+    SideEffect {
+        state.onEntry = onEntry
+        state.onRing = onRing
+        state.onTile = play
+        state.onTileHold = ::qpHold
+    }
+    QuickplayFront(
+        qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
+        onPlay = play,
         onBack = { state.show(false) },
         hideFocus = stack.hideFocus,
         snap = stack.snap,

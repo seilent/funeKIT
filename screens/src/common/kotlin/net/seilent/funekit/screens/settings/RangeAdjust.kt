@@ -61,6 +61,8 @@ class RangeAdjust internal constructor(
         }
     }
 
+    internal fun fine(d: Int) = tap(if (d > 0) AdjustHit.Up1 else AdjustHit.Down1)
+
     override fun back() {
         revert()
         end(false)

@@ -389,7 +389,12 @@ fun HubLayer(
         }
         if (!switching && chrome.active != m.pivot) chrome.select(m.pivot)
     }
-    DisposableEffect(m) { onDispose { m.lists = emptyList() } }
+    DisposableEffect(m) {
+        onDispose {
+            m.lists = emptyList()
+            m.keyTap = null
+        }
+    }
 
     LaunchedEffect(m) {
         while (true) {
@@ -601,6 +606,22 @@ fun HubLayer(
         scope.launch(FailFast) { quiet { m.play(act, src) } }
     }
 
+    fun tapAct(r: Int, col: Int, ring: Boolean) {
+        when (val act = m.act(p, r, col, ring)) {
+            is HubAct.Jump -> onJump(act.letter)
+            is HubAct.Play -> play(act)
+            is HubAct.Enter -> m.enter(act.folder, act.name)
+            HubAct.Query -> m.openField()
+            is HubAct.Album -> pn.row(pn.cell(r, col))?.let { onAlbum(it, r) }
+            is HubAct.Artist -> pn.row(pn.cell(r, 0))?.let { onArtist(it, r, pn.firsts[it.id] ?: NO_ALBUM) }
+            HubAct.NowPlaying -> if (!onNowPlaying()) pn.press.untap(now())
+            is HubAct.OpenList -> onList(act.target, r)
+            else -> Unit
+        }
+    }
+    val keyTap: (Int) -> Unit = { r -> tapAct(r, pn.col, false) }
+    SideEffect { m.keyTap = keyTap }
+
     val rowTap: (Int) -> Tap? = { r ->
         if (!live) {
             null
@@ -624,17 +645,7 @@ fun HubLayer(
                     if (valid) {
                         pn.press.tap(now())
                         m.aimTo(hubScrollInto(pn.track.topOf(r), t.rowHeight(r), pn.track.q, geo.view))
-                        when (val act = m.act(p, r, pn.downCol, pn.ring)) {
-                            is HubAct.Jump -> onJump(act.letter)
-                            is HubAct.Play -> play(act)
-                            is HubAct.Enter -> m.enter(act.folder, act.name)
-                            HubAct.Query -> m.openField()
-                            is HubAct.Album -> pn.row(pn.cell(r, pn.downCol))?.let { onAlbum(it, r) }
-                            is HubAct.Artist -> pn.row(pn.cell(r, 0))?.let { onArtist(it, r, pn.firsts[it.id] ?: NO_ALBUM) }
-                            HubAct.NowPlaying -> if (!onNowPlaying()) pn.press.untap(now())
-                            is HubAct.OpenList -> onList(act.target, r)
-                            else -> Unit
-                        }
+                        tapAct(r, pn.downCol, pn.ring)
                         m.poke()
                     }
                 },

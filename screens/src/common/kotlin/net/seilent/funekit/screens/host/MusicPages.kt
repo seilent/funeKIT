@@ -221,6 +221,13 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
 
     override fun back(m: HubModel): Boolean = m.up()
 
+    internal fun openJump(m: HubModel, e: MusicEntry, letter: Int, acts: MusicActs) {
+        m.jumpPick = -1
+        m.colPick = -1
+        m.jump.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, m.set != HubSet.Books)
+        acts.jump(e)
+    }
+
     @Composable
     override fun Layer(e: MusicEntry, m: HubModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         HubLayer(
@@ -228,12 +235,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap, pageCovered = at.covered,
             onBack = acts::back,
-            onJump = { letter ->
-                m.jumpPick = -1
-                m.colPick = -1
-                m.jump.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, m.set != HubSet.Books)
-                acts.jump(e)
-            },
+            onJump = { letter -> openJump(m, e, letter, acts) },
             onSheet = acts::sheet,
             leavesLit = at.leavesLit,
             onPlay = { act ->
@@ -339,6 +341,11 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome, private val bo
 
     override fun thumb(m: AlbumColModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.track) != null, m::poke)
 
+    internal fun openJump(m: AlbumColModel, e: MusicEntry, letter: Int, acts: MusicActs) {
+        m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, !m.books)
+        acts.jump(e)
+    }
+
     @Composable
     override fun Layer(e: MusicEntry, m: AlbumColModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         AlbumColLayer(
@@ -346,10 +353,7 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome, private val bo
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,
-            onJump = { letter ->
-                m.jumpGrid.open(m.avail(), letter, env.grid.stdContentBottom, env.grid, !m.books)
-                acts.jump(e)
-            },
+            onJump = { letter -> openJump(m, e, letter, acts) },
             onAlbum = { row -> acts.album(row, -1, false) },
             leavesLit = at.leavesLit,
             onSheet = acts::sheet,
@@ -581,11 +585,12 @@ class ArtPickType(types: MusicTypes) : PageType<ArtPickModel, ArtPickDraw>(types
 class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: MusicChromes) {
     val hub = HubType(this, chromes.hub, chromes.search, chromes.books)
     val playlists = PlaylistsType(this, chromes.playlists)
+    internal val albumCol = AlbumColType(this, chromes.album, chromes.bookAlbum)
     val music: List<MusicPageType<*, *>> = listOf(
         hub,
         QueueType(this, chromes.queue),
         AlbumType(this, chromes.album),
-        AlbumColType(this, chromes.album, chromes.bookAlbum),
+        albumCol,
         ArtistType(this, chromes.artist),
         playlists,
         ListViewType(this),

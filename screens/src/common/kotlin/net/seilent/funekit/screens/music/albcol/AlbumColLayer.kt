@@ -122,7 +122,12 @@ fun AlbumColLayer(
         }
         m.restoreAt(now())
     }
-    DisposableEffect(m) { onDispose { m.lists = emptyList() } }
+    DisposableEffect(m) {
+        onDispose {
+            m.lists = emptyList()
+            m.keyTap = null
+        }
+    }
 
     LaunchedEffect(m) {
         while (true) {
@@ -217,6 +222,12 @@ fun AlbumColLayer(
             }
         }
     }
+
+    val keyTap: (Int) -> Unit = { r ->
+        val l = m.letterAt(r)
+        if (l >= 0) onJump(l) else m.row(r)?.let(onAlbum)
+    }
+    SideEffect { m.keyTap = keyTap }
 
     val rowTap: (Int) -> Tap? = { r ->
         if (!live) {

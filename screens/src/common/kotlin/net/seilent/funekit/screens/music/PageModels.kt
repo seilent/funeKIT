@@ -22,6 +22,7 @@ open class PageModel(val entry: Long, val page: PageId) {
     var anchor: Anchor? = null
     var card by mutableStateOf(Card.Present)
     var down by mutableStateOf(Down.None)
+    internal var keyTap: ((Int) -> Unit)? = null
 
     open val kind: PageKind
         get() = when (page) {

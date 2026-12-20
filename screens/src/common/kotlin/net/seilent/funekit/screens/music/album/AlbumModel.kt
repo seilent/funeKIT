@@ -240,6 +240,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
     var geo: AlbumGeo? = null
     override var lists: List<ListTouch> = emptyList()
     val wake = Channel<Unit>(Channel.CONFLATED)
+    internal var keyRing: ((Int) -> Unit)? = null
 
     fun poke() {
         wake.trySend(Unit)

@@ -3,6 +3,7 @@ package net.seilent.funekit.screens.host
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import net.seilent.funekit.kit.stack.PadPress
 import net.seilent.funekit.screens.eq.EqPage
 import net.seilent.funekit.screens.eq.EqScreen
 import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
@@ -71,6 +72,12 @@ interface MusicApp<S : Any> {
     val noSynced: NoSynced get() = NoSynced.Saver
 
     val idleReturn: Boolean get() = true
+
+    val padFocus: Boolean get() = false
+
+    fun pagePad(s: S, p: PadPress, now: Long): Boolean = false
+
+    fun homePad(p: PadPress, now: Long): Boolean = false
 
     fun npArtHold(): Boolean = false
 

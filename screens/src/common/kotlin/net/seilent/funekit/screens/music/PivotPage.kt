@@ -32,6 +32,8 @@ abstract class PivotPage(entry: Long, page: PageId) : PageModel(entry, page) {
     open fun unpress(now: Long) {}
 
     open fun dropUnpress() {}
+
+    internal var pivotDrag = false
 }
 
 fun pivotSwitchEnd(): Long = (Tok.motion_pivotOut + max(Tok.motion_pivotRows, Tok.motion_pivotRowFade)).toLong()
@@ -59,6 +61,12 @@ fun pivotSwitch(m: PivotPage, chrome: Chrome, to: Int, now: Long) {
     m.poke()
 }
 
+fun pivotDrop(m: PivotPage, chrome: Chrome, now: Long) {
+    if (!m.pivotDrag) return
+    m.pivotDrag = false
+    pivotLand(m, chrome, now)
+}
+
 fun pivotBy(s: Swipe): Int = when (s) {
     Swipe.Left -> 1
     Swipe.Right -> -1
@@ -71,6 +79,7 @@ fun pivotPan(m: PivotPage, chrome: Chrome, now: () -> Long, ok: () -> Boolean): 
         val t = now()
         m.unpress(t)
         pivotLand(m, chrome, t)
+        m.pivotDrag = true
         m.poke()
         return true
     }
@@ -78,6 +87,8 @@ fun pivotPan(m: PivotPage, chrome: Chrome, now: () -> Long, ok: () -> Boolean): 
     override fun drag(x: Float) {}
 
     override fun end(s: Swipe) {
+        if (!m.pivotDrag) return
+        m.pivotDrag = false
         val d = pivotBy(s)
         if (d != 0 && m.canSwitch(d)) pivotSwitch(m, chrome, m.pivot + d, now())
     }

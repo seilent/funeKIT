@@ -297,6 +297,19 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         return if (i >= 0) i else pn.focus.row.coerceIn(0, max(0, rows.size - 1))
     }
 
+    internal fun keyStep(d: Int, now: Long) {
+        val rows = rows(pivot)
+        val to = focusRow(pivot) + d
+        if (to !in rows.indices) return
+        setFocus(pane, rows, to, now, true)
+        val want = ensureVisible(tops(pivot)[to], heights(pivot)[to], target(), view, limit(pivot))
+        if (want == target()) return
+        haltList()
+        aimTo(want, AimKind.Into)
+    }
+
+    internal fun focused(): R? = rows(pivot).getOrNull(focusRow(pivot))
+
     fun down(r: Int, now: Long) {
         val rows = rows(pivot)
         if (r !in rows.indices) return

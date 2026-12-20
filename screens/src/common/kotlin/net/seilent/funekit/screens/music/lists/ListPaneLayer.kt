@@ -202,8 +202,10 @@ fun ListPaneLayer(
     val wakeNow = rememberUpdatedState(wakeAt)
     val rowsNow = rememberUpdatedState(onRows)
     val t = listTouch(p, s, RowSpec(geo.pitch, geo.view))
+    val keyTap: (Int) -> Unit = { r -> onTap(r) }
     SideEffect {
         p.lists = listOf(t)
+        p.keyTap = keyTap
         t.onScroll = { at ->
             p.afterScroll(t.px, sizeNow.value(), at)
             p.poke()
@@ -213,7 +215,12 @@ fun ListPaneLayer(
             p.counted = n
         }
     }
-    DisposableEffect(p) { onDispose { p.lists = emptyList() } }
+    DisposableEffect(p) {
+        onDispose {
+            p.lists = emptyList()
+            p.keyTap = null
+        }
+    }
 
     LaunchedEffect(p) {
         while (true) {

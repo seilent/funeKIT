@@ -192,6 +192,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     private var wasOnRings = true
     private var wasRing = -1
     val rings = PressSlots()
+    internal var keyRing: ((Int) -> Unit)? = null
     val fade = ThumbFade()
     var switchFade = 1f
     val art = mutableStateMapOf<ArtKey, HeldArt?>()

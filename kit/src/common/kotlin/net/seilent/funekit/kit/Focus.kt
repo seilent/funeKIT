@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.Leg
 import net.seilent.funekit.kit.motion.lerp
+import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
 import kotlin.math.max
 
@@ -40,6 +41,45 @@ fun scrollInto(top: Int, extent: Int, t: RowTrack, off: Int = t.q, firstDocks: B
         else -> off
     }
     return want.coerceIn(0, t.max)
+}
+
+fun keyRow(row: Int, delta: Int, count: Int, skip: (Int) -> Boolean = { false }): Int {
+    var to = row + delta
+    while (to in 0 until count && skip(to)) to += delta
+    return if (to in 0 until count) to else -1
+}
+
+fun keyInto(row: Int, list: ListTouch, firstDocks: Boolean = false): Int? {
+    val t = checkNotNull(list.rows)
+    val off = list.aim?.to ?: t.q
+    val want = scrollInto(t.topOf(row), t.topOf(row + 1) - t.topOf(row), t, off, firstDocks)
+    if (want == off) return null
+    list.halt()
+    return want
+}
+
+fun keyTo(to: Int, focus: FocusTrack, list: ListTouch, count: Int, now: Long, press: PressSlots? = null, firstDocks: Boolean = false): Int? {
+    focus.set(to, count, now, true)
+    press?.focus(to, true, now)
+    return keyInto(to, list, firstDocks)
+}
+
+fun keyStep(delta: Int, focus: FocusTrack, list: ListTouch, count: Int, now: Long, press: PressSlots? = null, firstDocks: Boolean = false, skip: (Int) -> Boolean = { false }): Int? {
+    if (count == 0) return null
+    val to = keyRow(focus.row.coerceIn(0, count - 1), delta, count, skip)
+    if (to < 0) return if (delta < 0) keyInto(0, list, firstDocks) else null
+    return keyTo(to, focus, list, count, now, press, firstDocks)
+}
+
+fun keyPage(dir: Int, focus: FocusTrack, list: ListTouch, count: Int, now: Long, press: PressSlots? = null, firstDocks: Boolean = false, skip: (Int) -> Boolean = { false }): Int? {
+    if (count == 0) return null
+    val t = checkNotNull(list.rows)
+    var to = (focus.row + dir * max(1, t.view / max(1, t.pitch))).coerceIn(0, count - 1)
+    val skipped = skip(to)
+    if (skipped) to = keyRow(to, dir, count, skip).takeIf { it >= 0 } ?: keyRow(to, -dir, count, skip)
+    if (skipped && dir < 0 && to == focus.row) return keyInto(0, list, firstDocks)
+    if (to < 0 || to == focus.row) return null
+    return keyTo(to, focus, list, count, now, press, firstDocks)
 }
 
 class FocusTrack {
