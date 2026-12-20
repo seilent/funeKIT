@@ -60,6 +60,7 @@ class PageStack<P : Any>(
     private val gate: InputOrder? = null,
     private val albumOf: (P) -> Long = { NO_ALBUM },
     private val found: (P) -> Boolean = { true },
+    private val gone: (Overlay, Long) -> Unit = { _, _ -> },
     private val ends: (Turn<P>) -> MoveEnds,
 ) {
     val pages = mutableStateListOf<P>()
@@ -111,7 +112,7 @@ class PageStack<P : Any>(
     private var swapHeld = false
     private var waiting = false
     private var landAt = -1L
-    private val gone = mutableListOf<P>()
+    private val leaving = mutableListOf<P>()
     private var opened: PlayOpen? by mutableStateOf(null)
     private var pending by mutableIntStateOf(0)
     private var replayDue = false
@@ -340,6 +341,14 @@ class PageStack<P : Any>(
         }
     }
 
+    fun dropNow(only: Overlay) {
+        onMain("PageStack.dropNow")
+        if (overlay !== only) return
+        if (!only.closing) closing(only, clock)
+        only.drop()
+        dropOverlay()
+    }
+
     private fun leaveNow(leaves: (P) -> Boolean, popKind: (Turn<P>) -> MoveKind, now: Long) {
         leaveOwed = null
         val gone = (pages.lastIndex - 1 downTo 0).filter { leaves(pages[it]) }
@@ -420,6 +429,7 @@ class PageStack<P : Any>(
         hideFocus = false
         covered = false
         if (show && was != null && was.hud == null) top?.let { dropped(it, clock) }
+        if (was != null) gone(was, clock)
     }
 
     fun back(popKind: (Turn<P>) -> MoveKind) = back(false, popKind)
@@ -756,7 +766,7 @@ class PageStack<P : Any>(
         waiting = false
         landAt = -1L
         move.reverse(now)
-        turn?.to?.let { gone += it }
+        turn?.to?.let { leaving += it }
         turn = turn?.let { Turn(it.kind, it.to, it.from, true, it.retarget, it.at, morph = it.morph) }
         begin(now)
         phase = Phase.Enter
@@ -769,10 +779,10 @@ class PageStack<P : Any>(
         if (by > 0) move.shift(Part.Content, by, at)
         if (t.popping) {
             if (t.to == null) {
-                gone.addAll(pages)
+                leaving.addAll(pages)
                 pages.clear()
             } else if (pages.isNotEmpty()) {
-                gone += pages.removeAt(pages.lastIndex)
+                leaving += pages.removeAt(pages.lastIndex)
             }
         } else if (t.to != null && t.keep == null) {
             pages.add(t.to)
@@ -811,10 +821,10 @@ class PageStack<P : Any>(
         landAt = -1L
         if (k != null) {
             val i = pages.lastIndexOf(k)
-            if (i >= 0) while (pages.lastIndex > i) gone += pages.removeAt(pages.lastIndex)
+            if (i >= 0) while (pages.lastIndex > i) leaving += pages.removeAt(pages.lastIndex)
         }
-        val g = gone.toList()
-        gone.clear()
+        val g = leaving.toList()
+        leaving.clear()
         while (pushRows.size > pages.size) pushRows.removeAt(pushRows.lastIndex)
         g.forEach(drop)
     }

@@ -39,6 +39,7 @@ data class SettingRow(
     val pressLook: Boolean = true,
     val tall: Boolean = false,
     val instant: Boolean = false,
+    val preview: Boolean = false,
 ) {
     val editable: Boolean
         get() = SettingFlag.ReadOnly !in flags && when (kind) {

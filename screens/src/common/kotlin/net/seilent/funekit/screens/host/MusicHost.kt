@@ -62,6 +62,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -356,10 +357,12 @@ import net.seilent.funekit.screens.settings.SettingsId
 import net.seilent.funekit.screens.settings.SettingsLayer
 import net.seilent.funekit.screens.settings.SettingsModel
 import net.seilent.funekit.screens.settings.SettingsPage
+import net.seilent.funekit.screens.settings.SettingsRows
 import net.seilent.funekit.screens.settings.pivotNames
 import net.seilent.funekit.screens.settings.settingsChrome
 import net.seilent.funekit.screens.settings.valueSheet
 import kotlin.coroutines.ContinuationInterceptor
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.reflect.KClass
 
@@ -572,6 +575,7 @@ class MusicHost<S : Any> internal constructor(
     private val libraryOvers = ArrayList<Overlay>()
     private var libraryCloses = 0
     private val valueOvers = ArrayList<Overlay>()
+    private val previews = ArrayList<Preview>()
     private val exits = ArrayList<OwedExit>()
     private var exitEpoch = 0
     private var lost = emptySet<MusicPage>()
@@ -1336,6 +1340,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun closing(o: Overlay) {
+        gone(o)
         val picked = o === instantPick
         if (picked) instantPick = null
         if (o === range?.first) rangeLeft()
@@ -1367,10 +1372,10 @@ class MusicHost<S : Any> internal constructor(
         if (row.kind == SettingKind.Range && row.swatches.isEmpty()) return openAdjust(m, RangeAdjust(row, rows, m, rangeHud, row.level, ::rangeEnd, scope))
         if (row.words.isEmpty()) return false
         val o = openSheet(valueSheet(row)) { i ->
-            val n = row.values.size
-            val v = row.values.getOrNull(if (row.kind == SettingKind.Steps) n - 1 - i else i) ?: return@openSheet true
+            val v = rowValue(row, i) ?: return@openSheet true
             if (!m.holds(row.key)) return@openSheet true
             val opens = menuOpens
+            previews.firstOrNull { it.row === row }?.kept = true
             if (row.kind == SettingKind.Draft) rows.draft(row.key, v) else scope.launch(FailFast, CoroutineStart.UNDISPATCHED) { rows.set(row.key, v) }
             menuOpens == opens
         } ?: return false
@@ -1378,7 +1383,30 @@ class MusicHost<S : Any> internal constructor(
         instantOver = o.takeIf { row.instant }
         valueOvers.retainAll { v -> menuOvers.any { it === v } }
         valueOvers += o
+        if (row.preview && row.kind != SettingKind.Draft) row.values.getOrNull(row.at)?.let { previews += Preview(o, m, rows, row, it) }
         return true
+    }
+
+    private fun rowValue(row: SettingRow, i: Int): String? = row.values.getOrNull(if (row.kind == SettingKind.Steps) row.values.size - 1 - i else i)
+
+    fun gone(o: Overlay) {
+        val p = previews.firstOrNull { it.over === o } ?: return
+        previews.remove(p)
+        if (!p.kept && p.moved) previewSet(p, p.found)
+    }
+
+    private fun previewSet(p: Preview, v: String, context: CoroutineContext = FailFast) {
+        val was = p.job
+        p.job = scope.launch(context, CoroutineStart.UNDISPATCHED) {
+            was?.join()
+            p.rows.set(p.row.key, v)
+        }
+    }
+
+    fun screenOff() {
+        val p = previews.firstOrNull { it.over === stack.overlay && !it.over.closing } ?: return
+        p.kept = true
+        stack.dropNow(p.over)
     }
 
     private fun editEnd() {
@@ -2421,6 +2449,8 @@ class MusicHost<S : Any> internal constructor(
             onDispose {
                 repeat.dispose()
                 padSeekEnd()
+                for (p in previews) if (!p.kept && p.moved) previewSet(p, p.found, FailFast + NonCancellable)
+                previews.clear()
                 if (padRepeat === repeat) padRepeat = null
             }
         }
@@ -2970,6 +3000,7 @@ class MusicHost<S : Any> internal constructor(
     private fun menuPick(over: Overlay, i: Int): Boolean {
         val closes = menuHost.act(i)
         if (closes) {
+            previews.firstOrNull { it.over === over }?.kept = true
             if (over === instantOver) {
                 instantPick = over
                 stack.cutOverlay(over)
@@ -4211,7 +4242,11 @@ class MusicHost<S : Any> internal constructor(
                 else -> Unit
             }
             r != null -> if (r.asking) padMenu(r.menu, k, t) { entryPick(it) }
-            menuOvers.any { it === o } -> if (!o.closing) padMenu(menuHost.menu, k, t) { i -> keyOpen { menuPick(o, i) } }
+            menuOvers.any { it === o } -> if (!o.closing) {
+                val was = menuHost.menu.focus.row
+                padMenu(menuHost.menu, k, t) { i -> keyOpen { menuPick(o, i) } }
+                if (menuHost.menu.focus.row != was) previewStep(o)
+            }
         }
     }
 
@@ -4223,6 +4258,14 @@ class MusicHost<S : Any> internal constructor(
             a is RangeAdjust -> a.fine(d)
             a != null -> a.tap(hit)
         }
+    }
+
+    private fun previewStep(o: Overlay) {
+        val p = previews.firstOrNull { it.over === o } ?: return
+        if (!p.m.holds(p.row.key)) return
+        val v = rowValue(p.row, menuHost.menu.focus.row) ?: return
+        p.moved = true
+        previewSet(p, v)
     }
 
     private fun padMenu(m: Menu, k: PadKey, t: Long, pick: (Int) -> Unit) {
@@ -5031,6 +5074,12 @@ fun <S : Any> rememberMusicHost(
     }
     host.update(app, env, src, volume, types, phone, feed, npGeo, npHalves, npHalfInks, navGround, npSplit, hz, settings.mapValues { it.value.first }, eq.mapValues { it.value.first }, LocalScene.current, LocalSaverScene.current ?: LocalScene.current)
     return host
+}
+
+private class Preview(val over: Overlay, val m: SettingsModel, val rows: SettingsRows, val row: SettingRow, val found: String) {
+    var kept = false
+    var moved = false
+    var job: Job? = null
 }
 
 private class FieldRun(val sheet: FieldSheet, val owner: Any?, val reopens: () -> Boolean, val track: Long? = null, val ends: () -> Boolean) {
