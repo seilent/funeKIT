@@ -607,6 +607,7 @@ class MusicHost<S : Any> internal constructor(
     private var instantPick: Overlay? = null
     private var editGone: Overlay? = null
     private var liftOver: Overlay? = null
+    private var liftPanel = -1
     private val rangeHud = AdjustHud()
     private var range by mutableStateOf<Pair<Overlay, RowAdjust>?>(null)
     private val rangeSource = object : AdjustSource {
@@ -1347,6 +1348,11 @@ class MusicHost<S : Any> internal constructor(
         if (o !== liftOver) return
         liftModel?.drop(if (picked) 0f else minOf(o.dur().toFloat(), Tok.motion_scroll))
         liftModel?.poke()
+    }
+
+    private fun liftAbove(sm: RowsPage<*>, panel: Int): Boolean {
+        val pg = env.page
+        return sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - pg.headerDrop - px(Tok.gutter, pg.ppu))
     }
 
     private fun liftLanded(o: Overlay) {
@@ -2679,6 +2685,7 @@ class MusicHost<S : Any> internal constructor(
                     }
                     liftOver = null
                     liftModel = null
+                    liftPanel = -1
                 } else if (o.kind == OverKind.Keyboard) {
                     if (liftOver != null && liftOver !== o) {
                         liftOver = o
@@ -2687,9 +2694,13 @@ class MusicHost<S : Any> internal constructor(
                 } else if (sm != null && o !== liftOver && panel >= 0 && o.moving(now())) {
                     liftOver = o
                     liftModel = sm
+                    liftPanel = panel
                     o.landed = { liftLanded(o) }
-                    val pg = env.page
-                    if (sm.lift(px(pg.board.page_contentTop, pg.ppu), panel - pg.headerDrop - px(Tok.gutter, pg.ppu)) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    if (liftAbove(sm, panel) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    sm.poke()
+                } else if (sm != null && o === liftOver && sm === liftModel && panel >= 0 && panel != liftPanel && !o.moving(now()) && !o.closing) {
+                    liftPanel = panel
+                    liftAbove(sm, panel)
                     sm.poke()
                 }
             }
