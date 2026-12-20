@@ -482,6 +482,9 @@ private fun roleBoxes(g: NpLayout, f: NpFrame, ink: NpInk, time: NpTimeInk, art:
 
 class NpZoom(val k: Float, val x: Float, val y: Float)
 
+private fun DrawScope.zoomCut(z: NpZoom, c: NpRect, block: DrawScope.() -> Unit) =
+    clipRect(ceil(c.x0 * z.k + (z.x - z.x * z.k)), ceil(c.y0 * z.k + (z.y - z.y * z.k)), floor(c.x1 * z.k + (z.x - z.x * z.k)), floor(c.y1 * z.k + (z.y - z.y * z.k)), block = block)
+
 private data class NpViewKey(val shown: NpShown, val playing: Boolean, val variant: Boolean)
 
 class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, private val lyricHalf: Boolean = true) {
@@ -742,9 +745,11 @@ class NpPaint(
             val z = zoom(h.g)
             val at = Offset(-h.x.toFloat() - k.x, -(h.y - h.dy).toFloat() - k.y)
             val blit: DrawScope.(NpRect) -> Unit = { c ->
-                zoomed(null, z.k, z.x, z.y) {
-                    clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
-                        faded(null, a, c) { translate(at.x, at.y) { drawLayer(lay) } }
+                zoomCut(z, c) {
+                    zoomed(null, z.k, z.x, z.y) {
+                        clipRect(c.x0.toFloat(), c.y0.toFloat(), c.x1.toFloat(), c.y1.toFloat()) {
+                            faded(null, a, c) { translate(at.x, at.y) { drawLayer(lay) } }
+                        }
                     }
                 }
             }
@@ -828,7 +833,7 @@ class NpPaint(
                     }
                 }
                 val z = zoom?.invoke(h.g)
-                if (z == null) cut() else zoomed(rec, z.k, z.x, z.y, cut)
+                if (z == null) cut() else if (c == null) zoomed(rec, z.k, z.x, z.y, cut) else zoomCut(z, c) { zoomed(rec, z.k, z.x, z.y, cut) }
             }
             if (whole) {
                 translate(h.x.toFloat(), (h.y - h.dy).toFloat()) {
