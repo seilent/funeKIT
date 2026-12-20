@@ -10,7 +10,7 @@ import net.seilent.funekit.kit.stack.Phase
 import net.seilent.funekit.screens.host.MusicRead
 import net.seilent.funekit.screens.host.entryIs
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
-import java.util.Base64
+import kotlin.io.encoding.Base64
 
 internal const val MAX_WAIT = 120_000L
 internal const val TICK_MS = 50L
@@ -147,7 +147,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "keys" -> h.idle?.keysDown.let { d -> (d != null && v.split(',').none { it.toInt() in d }) to d?.sorted()?.joinToString(",")?.ifEmpty { NONE } }
         k == "library" -> eq(l.music?.library)
         k == ENTRY_TEXT -> {
-            val want = runCatching { Base64.getUrlDecoder().decode(v).decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: throw Refusal("$UNKNOWN $k=$v")
+            val want = runCatching { Base64.UrlSafe.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(v).decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: throw Refusal("$UNKNOWN $k=$v")
             val now = h.music?.entryIs(want)
             (now == true) to when (now) {
                 null -> NONE

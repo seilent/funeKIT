@@ -133,8 +133,12 @@ object Inject {
         find("InputEvent.setDisplayId") { InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType) }
     }
     private val manager: Any? = find("IActivityManager") {
-        val b = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity") as IBinder?
-        Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, b)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            Class.forName("android.app.ActivityManagerNative").getMethod("getDefault").invoke(null)
+        } else {
+            val b = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity") as IBinder?
+            Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, b)
+        }
     }
     private val getProvider: Method? = find("getContentProviderExternal") {
         manager?.javaClass?.let { c ->
