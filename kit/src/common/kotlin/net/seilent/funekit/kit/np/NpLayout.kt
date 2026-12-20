@@ -199,8 +199,10 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
     private val columnU: Float = (artXU + artU + textXU) / HALF
     private val columnX: Int = px(columnU, p)
 
-    private val linesBands: Map<NpWakeBand, NpRect> = bandsOf(artistTop)
-    private val fromBands: Map<NpWakeBand, NpRect> = bandsOf(min(artistTop, fromTop))
+    fun lineTop(variant: Boolean): Int = if (variant) min(artistTop, fromTop) else artistTop
+
+    private val linesBands: Map<NpWakeBand, NpRect> = bandsOf(lineTop(false))
+    private val fromBands: Map<NpWakeBand, NpRect> = bandsOf(lineTop(true))
 
     fun wakeBands(variant: Boolean): Map<NpWakeBand, NpRect> = if (variant) fromBands else linesBands
 

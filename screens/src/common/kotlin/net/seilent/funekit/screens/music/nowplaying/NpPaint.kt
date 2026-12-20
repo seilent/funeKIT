@@ -590,6 +590,8 @@ class NpPaint(
 
     internal var corner: IntOffset = IntOffset.Zero
 
+    internal val variant: Boolean get() = m.variant
+
     private val fade = Paint()
     private var bandsLayer: GraphicsLayer? = null
     private var bandsOwner: Any? = null

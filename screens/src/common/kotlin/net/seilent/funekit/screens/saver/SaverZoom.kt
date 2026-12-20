@@ -58,8 +58,21 @@ internal fun DrawScope.npZoomOps(p: NpPaint, q: NpParts, e: Long, now: Long) {
     }
 }
 
-internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long): NpZoom {
-    if (b == NpWakeBand.Title || b == NpWakeBand.Next || g.landscape && !z.back && b == NpWakeBand.Text) {
+private fun columnK(g: NpLayout, variant: Boolean, k: Float, s0: Float): Float {
+    val y = px(g.wakeTitleY, g.p).toFloat()
+    val top = g.lineTop(variant).toFloat()
+    if (s0 <= 1f || y <= top) return k
+    val cap = (y / (y - top)).coerceAtLeast(1f)
+    return if (cap >= s0) k else 1f + (k - 1f) * (cap - 1f) / (s0 - 1f)
+}
+
+internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long, variant: Boolean): NpZoom {
+    val title = b == NpWakeBand.Title || b == NpWakeBand.Next
+    if (g.landscape && !z.back && (title || b == NpWakeBand.Text)) {
+        val k = columnK(g, variant, fxU(z.scale(NpWakeBand.Title, now + Tok.motion_npZoomLead.toLong())), fxU(z.scale(NpWakeBand.Title, z.zoomAt)))
+        return NpZoom(k, px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
+    }
+    if (title) {
         return NpZoom(fxU(z.scale(NpWakeBand.Title, now)), px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
     }
     if (b == NpWakeBand.Art) return NpZoom(fxU(z.scale(b, now)), midX(g), artY(g))
@@ -73,9 +86,10 @@ internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long): NpZoom
 
 internal fun DrawScope.wakeOps(p: NpPaint, z: SaverZoom, now: Long, layer: GraphicsLayer) {
     val ilude = z.stage == SaverStage.In || z.stage == SaverStage.Hold
+    val v = p.variant
     with(p) {
         npBands(if (ilude) null else z, if (ilude) z.zoomAt else -1L, if (ilude) z.fromAt else -1L, z.t0 >= 0 && now < z.t0 + CONTENT_DELAY, now, layer)
-        for (b in NpWakeBand.entries) npBandZoom(b, opacity(z.alpha(b, now)), { g -> wakeXf(g, z, b, now) })
+        for (b in NpWakeBand.entries) npBandZoom(b, opacity(z.alpha(b, now)), { g -> wakeXf(g, z, b, now, v) })
     }
 }
 
