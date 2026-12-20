@@ -4722,6 +4722,12 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
+    private fun columnCut(place: Bleed, winW: Int, winH: Int): Rect {
+        val x = -place.left - env.npX
+        val right = env.box.left + env.box.widthPx - env.np.left - env.np.widthPx
+        return Rect(if (env.npX != 0) 0f else x.toFloat(), -place.top.toFloat(), if (right != 0) env.np.widthPx.toFloat() else (x + winW).toFloat(), (winH - place.top).toFloat())
+    }
+
     @Composable
     private fun MvCanvas(r: SaverRun, e: SaverScenes, modifier: Modifier) {
         val box = Modifier.windowBox()
@@ -4800,9 +4806,12 @@ class MusicHost<S : Any> internal constructor(
             snapshotFlow { r.zoom }.collect { if (it == null) paint.dropBands() }
         }
         MvCanvas(r, e, modifier = rate)
+        val win = LocalWindowInfo.current.containerSize
+        val place = LocalBleed.current
+        val cut = remember(place, win, env) { columnCut(place, win.width, win.height) }
         Canvas(rate.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx)) {
             val z = r.zoom ?: return@Canvas
-            wakeOps(paint, z, r.tick, bands)
+            clipRect(cut.left, cut.top, cut.right, cut.bottom) { wakeOps(paint, z, r.tick, bands) }
         }
     }
 
@@ -4961,6 +4970,9 @@ class MusicHost<S : Any> internal constructor(
         }
         MvCanvas(r, e, modifier = rate)
         val g = saverGrow
+        val win = LocalWindowInfo.current.containerSize
+        val place = LocalBleed.current
+        val cut = remember(place, win, env) { columnCut(place, win.width, win.height) }
         Canvas(
             Modifier.offset { IntOffset(env.npX, 0) }.pxSize(s.widthPx, s.heightPx).bleed(g)
                 .graphicsLayer { alpha = if (r.zoom != null || r.t16At >= 0) 1f else e.progress(r.tick) }.then(rate),
@@ -4975,16 +4987,20 @@ class MusicHost<S : Any> internal constructor(
                     drawRect(Ink.bg)
                     with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t), d) }
                 }
-                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { wakeOps(paint, z, t, bands) }
+                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) {
+                    clipRect(cut.left, cut.top, cut.right, cut.bottom) { wakeOps(paint, z, t, bands) }
+                }
                 return@Canvas
             }
             if (t16 >= 0) {
                 with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo, d) }
-                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { npZoomOps(paint, t16Parts(t - t16), t - t16, t16) }
+                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) {
+                    clipRect(cut.left, cut.top, cut.right, cut.bottom) { npZoomOps(paint, t16Parts(t - t16), t - t16, t16) }
+                }
                 return@Canvas
             }
             if (e.mvOn) return@Canvas
-            saverScene(parts, paint, t, bands, g, d)
+            saverScene(parts, paint, t, bands, g, d, cut)
         }
     }
 

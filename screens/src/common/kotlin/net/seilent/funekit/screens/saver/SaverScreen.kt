@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -265,14 +266,17 @@ internal suspend fun SaverParts.settle(r: SaverRun, t: Long, staged: Boolean): B
     return true
 }
 
-internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed? = null, inner: Bleed = NO_INSET) {
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer) {
+    with(p.ground) { ground(p.e, t, NO_INSET) }
+    if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
+}
+
+internal fun DrawScope.saverScene(p: SaverParts, paint: NpPaint, t: Long, layer: GraphicsLayer, grow: Bleed, inner: Bleed, cut: Rect) {
     with(p.ground) { ground(p.e, t, inner) }
-    if (grow == null) {
-        if (!iludeOps(paint, p.e, p.e.stage(t), t, null, layer)) saverLanes(p.e, t, null)
-        return
-    }
     var ilude = false
-    inset(grow.left.toFloat(), grow.top.toFloat(), grow.right.toFloat(), grow.bottom.toFloat()) { ilude = iludeOps(paint, p.e, p.e.stage(t), t, null, layer) }
+    inset(grow.left.toFloat(), grow.top.toFloat(), grow.right.toFloat(), grow.bottom.toFloat()) {
+        clipRect(cut.left, cut.top, cut.right, cut.bottom) { ilude = iludeOps(paint, p.e, p.e.stage(t), t, null, layer) }
+    }
     if (!ilude) clipRect { saverLanes(p.e, t, null) }
 }
 
