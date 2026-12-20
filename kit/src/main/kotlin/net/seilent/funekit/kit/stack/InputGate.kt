@@ -262,6 +262,13 @@ class InputGate : InputOrder() {
         backOwed = false
     }
 
+    override fun dropKeys() {
+        queue.removeAll { it is Key && padKeyOf(it.ev.keyCode) != null }
+        val pads = keysHeld.filter { padKeyOf(it) != null }
+        swallow += pads
+        keysHeld -= pads
+    }
+
     private fun cancelLive() {
         val p = lastPass ?: return
         if (!gesture) return
@@ -281,32 +288,37 @@ class InputGate : InputOrder() {
             close()
         }
         shift = maxOf(shift, now - queue.first().at, 0L)
-        while (queue.isNotEmpty()) {
-            val asked = host?.asked
-            val k = queue.removeFirst()
-            try {
-                when (k) {
-                    is Touch -> {
-                        val c = k.ev.shifted(shift)
-                        k.m?.let { c.transform(it) }
-                        if (k.ev.actionMasked == MotionEvent.ACTION_DOWN && k.ev.downTime == tapFrom) {
-                            tapFrom = NONE
-                            tapAt = c.downTime
+        replaying = true
+        try {
+            while (queue.isNotEmpty()) {
+                val asked = host?.asked
+                val k = queue.removeFirst()
+                try {
+                    when (k) {
+                        is Touch -> {
+                            val c = k.ev.shifted(shift)
+                            k.m?.let { c.transform(it) }
+                            if (k.ev.actionMasked == MotionEvent.ACTION_DOWN && k.ev.downTime == tapFrom) {
+                                tapFrom = NONE
+                                tapAt = c.downTime
+                            }
+                            try {
+                                deliver(c, k.pass)
+                            } finally {
+                                tapAt = NONE
+                                c.recycle()
+                            }
                         }
-                        try {
-                            deliver(c, k.pass)
-                        } finally {
-                            tapAt = NONE
-                            c.recycle()
-                        }
+                        is Key -> k.send(shift)
                     }
-                    is Key -> k.send(shift)
+                } finally {
+                    k.recycle()
                 }
-            } finally {
-                k.recycle()
+                if (holding) return false
+                if (host?.asked != asked) return queue.isNotEmpty()
             }
-            if (holding) return false
-            if (host?.asked != asked) return queue.isNotEmpty()
+        } finally {
+            replaying = false
         }
         if (gesture) tail = shift
         shift = 0L

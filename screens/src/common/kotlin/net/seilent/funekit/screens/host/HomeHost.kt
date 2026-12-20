@@ -412,6 +412,7 @@ class HomeState internal constructor(
     internal var onRing: () -> Unit = {}
     internal var onTile: (QpTile) -> Unit = {}
     internal var onTileHold: (QpTile) -> Boolean = { false }
+    internal var onPan: (Long) -> Unit = {}
 
     val quickplay: QuickplayState get() = qp
 
@@ -440,6 +441,7 @@ class HomeState internal constructor(
         val t = now()
         if (p.dragged) {
             p.leave(t)
+            onPan(t)
         } else {
             p.land(t)
             if (p.front) show(false)
@@ -450,6 +452,13 @@ class HomeState internal constructor(
     fun land() = homeLandAim(menu, homeTouch, geo)
 
     fun panning(now: Long): Boolean = qp.pan.moving(now)
+
+    internal fun drop(t: Long) {
+        val p = qp.pan
+        if (!p.dragged) return
+        p.drop(t)
+        poke()
+    }
 
     fun has(word: String): Boolean = (held ?: entries).any { it.word == word }
 
@@ -469,7 +478,9 @@ class HomeState internal constructor(
         if (landscape) return focus(front)
         if (!panLayers(front)) return
         qp.press.drop()
-        qp.pan.show(front, now())
+        val t = now()
+        qp.pan.show(front, t)
+        onPan(t)
         poke()
     }
 
@@ -490,15 +501,30 @@ class HomeState internal constructor(
     }
 
     fun pad(p: PadPress, t: Long): Boolean {
-        if (panning(t)) return true
         val k = p.key
+        val pan = qp.pan
+        if (k == PadKey.Back) {
+            if (pan.dragged || !pan.moving(frame)) return false
+            if (pan.front) {
+                pan.run(false, frame)
+                onPan(frame)
+                poke()
+            }
+            return true
+        }
+        if (pan.dragged) {
+            if (k == PadKey.Up || k == PadKey.Down || k == PadKey.Accept) return true
+        } else if (pan.moving(frame)) {
+            pan.land(frame)
+        }
+        if (k == PadKey.Start) return false
         val m = menu
         if (front) {
             val l = qpLayout
             val arrow = k == PadKey.Up || k == PadKey.Down || k == PadKey.Left || k == PadKey.Right
             when {
                 k == PadKey.Context -> l.tiles.getOrNull(qp.focus)?.let(onTileHold)
-                k == PadKey.R1 || (arrow && !qp.pan.dragged && !qp.pad(k, l, qpPos(qpTouch, qp, l), t)) -> show(false)
+                k == PadKey.R1 || (arrow && !pan.dragged && !qp.pad(k, l, qpPos(qpTouch, qp, l), t)) -> show(false)
                 k == PadKey.Accept -> {
                     qp.keySelect()
                     l.tiles.getOrNull(qp.focus)?.let(onTile)
@@ -550,7 +576,11 @@ class HomeState internal constructor(
 
         override fun end(s: Swipe) {
             val pan = qp.pan
-            pan.end(s != Swipe.None && (s == Swipe.Right) != pan.front, now())
+            if (pan.dragged) {
+                val t = now()
+                pan.end(s != Swipe.None && (s == Swipe.Right) != pan.front, t)
+                onPan(t)
+            }
             poke()
         }
     }
@@ -602,7 +632,9 @@ class HomeState internal constructor(
         val p = qp.pan
         val toFront = if (p.dragged) !p.front else p.front && !p.still
         if (!toFront) return
-        p.run(false, now())
+        val t = now()
+        p.run(false, t)
+        onPan(t)
         poke()
     }
 
@@ -1009,7 +1041,10 @@ fun <S : Any> HomeLayer(
         state.onRing = { host.keyOpen(onRing) }
         state.onTile = { t -> host.keyOpen { play(t) } }
         state.onTileHold = ::qpHold
+        state.onPan = stack::began
+        host.home = state
     }
+    DisposableEffect(state, host) { onDispose { if (host.home === state) host.home = null } }
     QuickplayFront(
         qpLayout, qpWords, qp, qpBox, a, qpTouch, { state.frame }, now, live = frontLive, visible = shown.front, poke = poke,
         onPlay = play,

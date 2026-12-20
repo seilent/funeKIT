@@ -101,13 +101,19 @@ class PadRepeat(
                 keep(p, s)
                 return
             }
+            if (s.inputReplaying) {
+                send(replayed(p))
+                return
+            }
         }
         send(p)
     }
 
+    private fun replayed(p: PadPress) = PadPress(p.key, p.kind, p.rep, p.at, p.canceled, true)
+
     private fun keep(p: PadPress, s: PageStack<*>) {
         if (kept.isEmpty()) keptDrops = s.inputDrops
-        kept.addLast(p)
+        kept.addLast(replayed(p))
         if (drain?.isActive == true) return
         drain = scope.launch {
             while (kept.isNotEmpty()) {

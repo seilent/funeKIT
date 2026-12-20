@@ -306,6 +306,8 @@ class QpPan {
     private var dragAt = 0f
     private var x0 = 0f
     private var left = false
+    private var restActive = false
+    private var restLeft = false
 
     fun at(now: Long): Float = if (dragging) dragAt else leg.at((now - t0).toFloat())
 
@@ -339,6 +341,8 @@ class QpPan {
     }
 
     fun begin(x: Float) {
+        restActive = active
+        restLeft = left
         x0 = x
         active = !front
         left = false
@@ -360,6 +364,17 @@ class QpPan {
 
     fun leave(now: Long) {
         if (dragging) run(false, now)
+    }
+
+    fun drop(now: Long) {
+        if (!dragging) return
+        dragging = false
+        active = restActive
+        left = restLeft
+        val to = if (front) 1f else 0f
+        leg = Leg(to, to, 0f, 0f)
+        t0 = now
+        settle(now)
     }
 
     fun land(now: Long) {

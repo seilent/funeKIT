@@ -90,6 +90,12 @@ class PageStack<P : Any>(
         private set
     var backing by mutableStateOf(false)
         private set
+    var motionAt = -1L
+        private set
+    var keyBegun: () -> Unit = {}
+    private var inputAt = -1L
+    private var begins = 0
+    private var riseAt = -1
     var entries = 0L
 
     var held: Held? = null
@@ -109,6 +115,7 @@ class PageStack<P : Any>(
     private var opened: PlayOpen? by mutableStateOf(null)
     private var pending by mutableIntStateOf(0)
     private var replayDue = false
+    private var rises = 0
     private var cutOwed = false
     private var leaveOwed: Pair<(P) -> Boolean, (Turn<P>) -> MoveKind>? = null
     private val removeOwed = ArrayDeque<Removal<P>>()
@@ -162,12 +169,33 @@ class PageStack<P : Any>(
 
     val inputHeld: Boolean get() = gate?.drained == false
 
-    internal val inputDrops: Int get() = gate?.drops ?: 0
+    internal val inputDrops: Int get() = (gate?.drops ?: 0) + rises
+
+    internal val inputReplaying: Boolean get() = gate?.replaying == true
 
     internal fun wakeAt(): Long? = overlay?.wakeAt(clock)
 
+    fun input(at: Long, act: () -> Unit) {
+        val was = inputAt
+        inputAt = at
+        try {
+            act()
+        } finally {
+            inputAt = was
+        }
+    }
+
+    fun began(now: Long) = begin(now)
+
+    private fun begin(now: Long, turns: Boolean = true) {
+        begins++
+        motionAt = if (!turns) -1L else if (inputAt >= 0) minOf(inputAt, Kit.host.uptimeMs()) else now
+        if (inputAt >= 0) keyBegun()
+    }
+
     private fun ask(a: (Long) -> Unit) {
-        asks.addLast(a)
+        val at = inputAt
+        asks.addLast(if (at < 0) a else { now -> input(at) { a(now) } })
         asked++
     }
 
@@ -236,6 +264,7 @@ class PageStack<P : Any>(
         o: Overlay,
         hides: Boolean = o.kind == OverKind.Dlg || o.kind == OverKind.Keyboard,
         covers: Boolean = o.kind == OverKind.Sheet || o.kind == OverKind.Dlg || o.kind == OverKind.Keyboard,
+        unprompted: Boolean = false,
         onOpen: (Long) -> Unit = {},
     ): Boolean {
         check(!onOpenRuns) { "an open's onOpen opens nothing" }
@@ -250,7 +279,14 @@ class PageStack<P : Any>(
             landOverlay(now, show = false)
             if (opening === o) opening = null
             if (overlay != null) return@ask
+            o.unprompted = unprompted
+            if (unprompted) {
+                rises++
+                gate?.dropKeys()
+            }
             o.open(now)
+            begin(now, o.hud == null)
+            riseAt = begins
             overlay = o
             openSeq = ++seq
             if (handedOff) {
@@ -354,7 +390,9 @@ class PageStack<P : Any>(
         if (o == null || o.kind != OverKind.Sheet) return@ask
         if (only != null && (o !== only || o.closing)) return@ask
         swap(now)
+        if (o.risen >= 0) o.unprompted = false
         o.open(now)
+        begin(now)
         if (!rise) openSeq = -1
     }
 
@@ -368,7 +406,10 @@ class PageStack<P : Any>(
         val settled = !o.closing && !o.moving(now)
         val was = o.closing
         o.close(now)
-        if (!was) closing(o, now)
+        if (!was) {
+            closing(o, now)
+            begin(now, o.hud == null)
+        }
         if (settled && o.kind == OverKind.Dlg) snapshot(false, false)
     }
 
@@ -386,6 +427,20 @@ class PageStack<P : Any>(
     fun back(device: Boolean, popKind: (Turn<P>) -> MoveKind) {
         backs++
         ask { now -> back(now, device, popKind) }
+    }
+
+    fun keyBack(popKind: (Turn<P>) -> MoveKind, keyRetargets: (P) -> Boolean): Boolean {
+        onMain("PageStack.keyBack")
+        val o = overlay
+        if (o != null && o.bar && !o.closing && o.moving(clock) && riseAt == begins) {
+            backs++
+            if (o.back?.invoke() != true) closeOverlay(o, clock)
+            return true
+        }
+        if (opened == null && !(o == null && (reversible() || (retargetable() && top?.let(keyRetargets) == true)))) return false
+        backs++
+        back(clock, false, popKind)
+        return true
     }
 
     fun backed() {
@@ -557,6 +612,12 @@ class PageStack<P : Any>(
 
     private fun touch(now: Long) {
         armedLand(now)
+        landAll(now)
+    }
+
+    fun landAll(now: Long) {
+        onMain("PageStack.landAll")
+        if (opened != null) return
         val o = overlay
         if (o != null && (o.closing || o.moving(now))) landOverlay(now, step = true)
         if (phase != Phase.Rest) land(now)
@@ -602,6 +663,7 @@ class PageStack<P : Any>(
         val album = if (from.album != NO_ALBUM) from.album else (if (from.popping) from.from else from.to)?.let(albumOf) ?: NO_ALBUM
         val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.morph, from.keep, if (popped) kept?.word else from.rowWord)
         turn = t
+        begin(now)
         started(t)
         starting(t)
         moveEnds = ends(t).copy(retarget = retarget, rows = t.to?.let { kindOf(it) != PageKind.Grid } ?: false)
@@ -696,6 +758,7 @@ class PageStack<P : Any>(
         move.reverse(now)
         turn?.to?.let { gone += it }
         turn = turn?.let { Turn(it.kind, it.to, it.from, true, it.retarget, it.at, morph = it.morph) }
+        begin(now)
         phase = Phase.Enter
     }
 

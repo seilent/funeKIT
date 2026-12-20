@@ -54,7 +54,7 @@ enum class PadKey { Up, Down, Left, Right, Accept, Back, Context, Start, Y, L1, 
 
 enum class PadKind { Press, Hold, Up }
 
-class PadPress(val key: PadKey, val kind: PadKind, val rep: Boolean, val at: Long, val canceled: Boolean = false)
+class PadPress(val key: PadKey, val kind: PadKind, val rep: Boolean, val at: Long, val canceled: Boolean = false, val replayed: Boolean = false)
 
 fun padKeyOf(code: Int): PadKey? = when (code) {
     KeyCode.DPAD_UP -> PadKey.Up

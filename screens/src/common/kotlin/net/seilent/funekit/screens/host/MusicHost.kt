@@ -198,6 +198,7 @@ import net.seilent.funekit.screens.music.artist.RINGS
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
 import net.seilent.funekit.screens.music.artist.artistPlay
+import net.seilent.funekit.screens.music.hub.HUB_FOLDERS
 import net.seilent.funekit.screens.music.hub.HubMap
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.HubPane
@@ -773,7 +774,9 @@ class MusicHost<S : Any> internal constructor(
 
     private fun playlistsOf(s: S?): PlaylistsModel? = modelOf(s) as? PlaylistsModel
 
-    private fun homeBusy(t: Long): Boolean = stack.top == null && app.homeBusy(t)
+    internal var home: HomeState? = null
+
+    private fun homeBusy(t: Long, key: Boolean = false): Boolean = stack.top == null && app.homeBusy(t) && !(key && home?.quickplay?.pan?.dragged == true)
 
     private fun at(page: MusicPage, kind: MoveKind, row: Int = -1, head: Row? = null): S = app.screen(musicEntry(stack.entry(), page, kind, entryOf(stack.top), models, row, head))
 
@@ -899,6 +902,8 @@ class MusicHost<S : Any> internal constructor(
     fun pageBack(s: S): Boolean = entryOf(s) != null && ((isNp(s) && npBack()) || types.back(modelOf(s)))
 
     fun retargets(s: S): Boolean = !isNp(s)
+
+    private fun keyRetargets(s: S): Boolean = retargets(s) && (modelOf(s) as? HubModel)?.let { it.role(it.pivot) == HUB_FOLDERS } != true
 
     fun albumOf(s: S): Long = (entryOf(s)?.page as? MusicPage.Album)?.id ?: NO_ALBUM
 
@@ -1110,6 +1115,7 @@ class MusicHost<S : Any> internal constructor(
         mixedTitle: Boolean = false,
         kind: String = "",
         keys: List<String> = emptyList(),
+        unprompted: Boolean = false,
         setup: (Menu) -> Unit = {},
     ): Overlay? {
         if (holding()) return null
@@ -1126,7 +1132,7 @@ class MusicHost<S : Any> internal constructor(
         menuOvers.retainAll { it === stack.overlay }
         menuOvers += o
         menuOpens++
-        stack.open(o, onOpen = { opened(true) })
+        stack.open(o, unprompted = unprompted && app.padFocus, onOpen = { opened(true) })
         return o
     }
 
@@ -1138,8 +1144,10 @@ class MusicHost<S : Any> internal constructor(
     val pivotMoving: Boolean
         get() = stackSet && (modelOf(stack.top) as? PivotPage)?.motionActive(now()) == true
 
-    fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? {
-        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle, kind = sheet.kind, keys = sheet.keys) { menu ->
+    fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? = openSheet(sheet, false, pick)
+
+    fun openSheet(sheet: SettingSheet, unprompted: Boolean, pick: (Int) -> Boolean): Overlay? {
+        val o = openMenu(sheet.form, sheet.title, sheet.items, sheet.readOnly, sheet.mixedRow, sheet.lead, sheet.confirm, pick, mixedTitle = sheet.mixedTitle, kind = sheet.kind, keys = sheet.keys, unprompted = unprompted) { menu ->
             if (sheet.splits.isNotEmpty()) menu.splitRows(sheet.splits)
             if (sheet.focus >= 0 && !menu.splitSheet) menu.value(sheet.focus, sheet.mark, sheet.wrap, now())
             if (sheet.focus >= 0 && menu.splitSheet) {
@@ -1188,7 +1196,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun holding(): Boolean = stack.overlay == null && stack.taken
 
-    fun typed(ask: TypedAsk): Overlay? {
+    fun typed(ask: TypedAsk, unprompted: Boolean = false): Overlay? {
         stack.overlay?.let { if (it === volumeOverlay) stack.cutOverlay(it) else stack.accept() }
         val o = Overlay(OverKind.Keyboard)
         val r = TypedRun(ask, o)
@@ -1196,7 +1204,7 @@ class MusicHost<S : Any> internal constructor(
             entryBack(r)
             true
         }
-        val opens = stack.open(o) {
+        val opens = stack.open(o, unprompted = unprompted && app.padFocus) {
             opened(true)
             r.up = true
         }
@@ -1451,15 +1459,16 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun openNp(form: NpForm, knob: Boolean = false) {
-        if (!npPushes()) return
-        npPushed(form, now(), knob || keyKnob)
+        val key = knob || keyKnob
+        if (!npPushes(key)) return
+        npPushed(form, now(), key)
         stack.push(at(MusicPage.NowPlaying, MoveKind.T7), MoveKind.T7)
     }
 
-    private fun npPushes(): Boolean {
+    private fun npPushes(key: Boolean = false): Boolean {
         if (!npHasTrack(np) || stack.phase != Phase.Rest || stack.overlay != null) return false
         if (stack.pages.any(::isNp)) return false
-        return !homeBusy(now())
+        return !homeBusy(now(), key)
     }
 
     private fun npPushed(form: NpForm, t: Long, knob: Boolean = false) {
@@ -1777,7 +1786,7 @@ class MusicHost<S : Any> internal constructor(
         val t = now()
         val seq = ++opens
         val kept = if (keep) stack.pages.lastOrNull(::isNp) else null
-        val h = if (homeBusy(t) || (kept == null && stack.pages.any(::isNp))) {
+        val h = if (homeBusy(t, keyKnob) || (kept == null && stack.pages.any(::isNp))) {
             null
         } else {
             movePaint.npForm = form
@@ -2403,6 +2412,10 @@ class MusicHost<S : Any> internal constructor(
         SideEffect {
             backPress = press
             padRepeat = repeat
+            stack.keyBegun = {
+                volDue = false
+                home?.drop(now())
+            }
         }
         DisposableEffect(repeat) {
             onDispose {
@@ -4046,22 +4059,59 @@ class MusicHost<S : Any> internal constructor(
         return padRepeat?.key(e) ?: true
     }
 
-    private fun padSend(p: PadPress) {
+    private fun padSend(p: PadPress) = stack.input(p.at) { padAct(p) }
+
+    private fun padAct(p: PadPress) {
         if (p.kind == PadKind.Up || (p.kind == PadKind.Press && (p.key == PadKey.L2 || p.key == PadKey.R2))) padSeekEnd()
         if (p.canceled) return
         val t = now()
+        if (padMotion(p, t)) return
         if (padSaver(p, t)) return
+        if (p.key == PadKey.Back && stack.top == null && stack.overlay == null && stack.phase == Phase.Rest && app.homePad(p, t)) return
         if (p.key == PadKey.Back) return padBack()
         val o = stack.overlay
         if (o != null) return padOver(o, p, t)
         val top = stack.top
         if (top != null && isNp(top)) return padNp(p, t)
-        if (p.key == PadKey.Start) return goNp(knob = true)
+        if (p.key == PadKey.Start) {
+            if (top == null && stack.phase == Phase.Rest) app.homePad(p, t)
+            return goNp(knob = true)
+        }
         if (top == null) {
             if (stack.phase == Phase.Rest) app.homePad(p, t)
             return
         }
         if (modelOf(top) == null) app.pagePad(top, p, t) else padPage(top, p, t)
+    }
+
+    private fun padMotion(p: PadPress, t: Long): Boolean {
+        val k = p.key
+        val pick = k == PadKey.Up || k == PadKey.Down || k == PadKey.Accept
+        if (!p.replayed && p.at < stack.motionAt && (pick || k == PadKey.Back)) {
+            padFade(t)
+            return true
+        }
+        val c = stack.clock
+        val turn = stack.turn
+        if (k == PadKey.Back && turn != null && turn.popping && turn.from?.let(::isNp) == true) {
+            stack.landAll(c)
+            return false
+        }
+        val o = stack.overlay
+        val moves = o != null && (o.closing || o.moving(c))
+        if (o != null && o.bar && o.unprompted && !o.closing && pick && o.inRise(p.at)) {
+            if (moves) stack.landAll(c)
+            padFade(t)
+            return true
+        }
+        if (!moves && stack.phase == Phase.Rest) return false
+        if (k == PadKey.Back && stack.keyBack(popKind, ::keyRetargets)) return true
+        stack.landAll(c)
+        return false
+    }
+
+    private fun padFade(t: Long) {
+        saver.wake(t, false)
     }
 
     private fun padNp(p: PadPress, t: Long) {
@@ -4124,7 +4174,7 @@ class MusicHost<S : Any> internal constructor(
         if (!r.up || r.hiding || stack.overlay != null) return false
         when (p.key) {
             PadKey.Back -> backPress?.invoke()
-            PadKey.Up, PadKey.Down -> r.wake(t, false)
+            PadKey.Up, PadKey.Down -> padFade(t)
             PadKey.Accept -> if (!r.session) r.wake(t, saverNp)
             else -> if (r.session) mvEnd(t) else r.wake(t, saverNp)
         }

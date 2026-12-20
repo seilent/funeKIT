@@ -125,6 +125,9 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
         private set
     internal var riseEnd = -1L
         private set
+    var unprompted = false
+        internal set
+    val bar: Boolean get() = kind == OverKind.Sheet || kind == OverKind.Dlg || kind == OverKind.Jump || kind == OverKind.Keyboard
     private var backMs = -1
     private var backFrom = 1f
     private var backO = 1f
@@ -157,6 +160,8 @@ class Overlay(val kind: OverKind, val hud: OverHud? = null, private val commit: 
     fun rise(now: Long) {
         if (risen < 0 && !closing && !moving(now)) risen = max(now, start + dur())
     }
+
+    fun inRise(at: Long): Boolean = risen < 0 || at <= risen || at <= riseEnd
 
     fun dur(): Int {
         if (hud != null) return 0
@@ -528,7 +533,7 @@ class OverlayGate {
         return !shut
     }
 
-    fun passes(o: Overlay, confirm: Boolean): Boolean = !shut && live(o) && !(confirm && (o.risen < 0 || at <= o.risen || at <= o.riseEnd))
+    fun passes(o: Overlay, confirm: Boolean): Boolean = !shut && live(o) && !(confirm && o.inRise(at))
 
     internal fun live(o: Overlay): Boolean = o.movedSeq <= seq
 }
