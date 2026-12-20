@@ -4458,7 +4458,14 @@ class MusicHost<S : Any> internal constructor(
         }
         val l = h.lists.getOrNull(h.pivot) ?: return
         if (!h.grid(h.pivot)) {
-            if (vert) keyStep(d, pn.focus, l, map.count, t, pn.press) { map.isLetter(it) || h.onLabel(h.pivot, it) }?.let(h::aimTo)
+            if (!vert) return
+            var aim = keyStep(d, pn.focus, l, map.count, t, pn.press) { map.isLetter(it) }
+            if (map.count > 1 && h.onLabel(h.pivot, pn.focus.row)) {
+                pn.setFocus(1, 0, t, false)
+                pn.press.focus(pn.focus.row, true, t)
+                aim = keyInto(0, l)
+            }
+            aim?.let(h::aimTo)
             return
         }
         val moved = if (vert) {
