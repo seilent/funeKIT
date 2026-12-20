@@ -330,7 +330,7 @@ internal fun SaverShow(
     val inks = remember(half, np, measurer, fonts, density, covers) { NpInks(NpMeasure(half.g, measurer, fonts, density, covers), np) }
     LaunchedEffect(inks) { snapshotFlow { np.revision }.collect { inks.prime(now()) } }
     val paint = remember(g, np, half, inks, accent, accentOff) {
-        NpPaint(g, np, listOf(half to inks), { np.shownArt }, accent, hideFocus = { false }, status = { st() }, accentOff = accentOff)
+        NpPaint(g, np, listOf(half to inks), { np.shownArt }, accent, hideFocus = { false }, status = { st() }, accentOff = accentOff, drawTimes = true)
     }
     val bands = rememberGraphicsLayer()
     Box(Modifier.fillMaxSize().hostGround()) {

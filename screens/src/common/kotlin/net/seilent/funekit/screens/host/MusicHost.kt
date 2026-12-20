@@ -4077,8 +4077,8 @@ class MusicHost<S : Any> internal constructor(
 
     internal fun npStripShown(): Boolean = stack.top?.let(::isNp) == true && !saverShown
 
-    private fun npPaint(hides: () -> Boolean = { npHides }): NpPaint =
-        NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.shownArt }, env.accent, hideFocus = hides, status = { npStatusShown }, accentOff = env.accentOff)
+    private fun npPaint(drawTimes: Boolean = false, hides: () -> Boolean = { npHides }): NpPaint =
+        NpPaint(npGeo, np, npHalves.zip(npHalfInks), { np.shownArt }, env.accent, hideFocus = hides, status = { npStatusShown }, accentOff = env.accentOff, drawTimes = drawTimes)
 
     private val saverNp: Boolean get() = stack.top?.let(::isNp) == true && !np.lyricsShown()
 
@@ -4782,7 +4782,7 @@ class MusicHost<S : Any> internal constructor(
                 r.full = !r.hiding && e.progress(t) >= 1f
             }
         }
-        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint(true) { false } }
         val bands = rememberGraphicsLayer()
         DisposableEffect(paint) { onDispose { paint.dropBands() } }
         LaunchedEffect(paint) {
@@ -4942,7 +4942,7 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         val b = backdrop
-        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint { false } }
+        val paint = remember(npGeo, npHalves, npHalfInks, env.accent, env.accentOff) { npPaint(true) { false } }
         val bands = rememberGraphicsLayer()
         DisposableEffect(paint) { onDispose { paint.dropBands() } }
         LaunchedEffect(paint) {
@@ -4969,7 +4969,7 @@ class MusicHost<S : Any> internal constructor(
             }
             if (t16 >= 0) {
                 with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo, d) }
-                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { npZoomOps(paint, t16Parts(t - t16), t - t16, t) }
+                inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) { npZoomOps(paint, t16Parts(t - t16), t - t16, t16) }
                 return@Canvas
             }
             if (e.mvOn) return@Canvas

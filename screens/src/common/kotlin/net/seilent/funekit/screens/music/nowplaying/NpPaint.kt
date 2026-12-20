@@ -561,6 +561,7 @@ class NpPaint(
     private val hideFocus: () -> Boolean = { true },
     private val status: () -> StatusInk? = { null },
     private val accentOff: Boolean = false,
+    private val drawTimes: Boolean = false,
 ) : PagePaint {
     override val nowPlaying: Boolean = true
 
@@ -616,6 +617,8 @@ class NpPaint(
         return roles[part] ?: emptySet()
     }
 
+    private fun timesOf(k: NpInks, now: Long): NpTimeInk = if (drawTimes) k.time(now, npNanosAt(now)) else k.shownTime(now)
+
     private fun rolesOf(now: Long): Map<Part, Set<NpRole>> {
         val out = HashMap<Part, MutableSet<NpRole>>()
         val a = art()
@@ -623,7 +626,7 @@ class NpPaint(
         for ((h, k) in halves) {
             val shown = h.parts - NpPart.Back
             val drawn = if (lyr) shown - NP_LYRIC_HIDES else shown
-            val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), k.shownTime(now), a, m.variant, drawn)
+            val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), timesOf(k, now), a, m.variant, drawn)
             val rows = if (lyr && NpPart.Art in shown) lyricBoxes(h, k, now) else emptyList()
             (boxes + rows).forEach { out.getOrPut(Part.NpOut) { mutableSetOf() } += it.role }
             for ((part, r) in h.g.partRects(m.variant, lyr)) {
@@ -810,7 +813,7 @@ class NpPaint(
                 val draw: DrawScope.() -> Unit = {
                     val a = art()
                     val f = npFrame(m, h.g, now, hideFocus())
-                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), k.shownTime(now), a, status(), accent, accentOff, m.variant, rec, if (lyr) inHalf - NP_LYRIC_HIDES else inHalf, role)
+                    if (ring) npBackRing(h.g, f.back, 1f, rec, originClip = false) else npParts(h.g, f, k.shownInk(now), timesOf(k, now), a, status(), accent, accentOff, m.variant, rec, if (lyr) inHalf - NP_LYRIC_HIDES else inHalf, role)
                     if (lines && rows != false && !apart) lyricView(h, k, now, role)
                 }
                 val cut: DrawScope.() -> Unit = {

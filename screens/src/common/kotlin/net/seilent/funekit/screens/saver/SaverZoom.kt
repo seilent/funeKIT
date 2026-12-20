@@ -105,7 +105,7 @@ internal fun iludeRests(e: SaverScenes, now: Long): Boolean {
 
 internal fun DrawScope.iludeOps(p: NpPaint, e: SaverScenes, st: SaverStage, t: Long, rec: DrawRecord?, layer: GraphicsLayer): Boolean {
     when (st) {
-        SaverStage.Out -> npZoomOps(p, e.npParts(t), t - e.outAt(), t)
+        SaverStage.Out -> npZoomOps(p, e.npParts(t), t - e.outAt(), e.outAt())
         SaverStage.In, SaverStage.Hold -> if (iludeRests(e, t)) {
             p.dropBands()
             with(p) { rest(t, rec, SAVER_NP) }
