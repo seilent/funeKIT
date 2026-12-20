@@ -805,10 +805,13 @@ class NpPaint(
             if (r != null && (r.w <= 0 || r.h <= 0)) continue
             val whole = (!h.flat || open) && NpPart.Back in shown
             val inHalf = if (whole) shown - NpPart.Back else shown
+            val dy = h.y - h.dy
+            val edge = NpRect(-o.x - h.x, -o.y - dy, size.width.roundToInt() - h.x, size.height.roundToInt() - dy)
             val body: DrawScope.(Boolean) -> Unit = { ring ->
                 val lyr = !ring && m.lyricsShown()
                 val lines = lyr && NpPart.Art in inHalf
-                val c = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
+                val wide = if (ring && r != null) NpRect(if (r.x0 > 0) r.x0 else minOf(r.x0, h.g.ringRect.x0), if (r.y0 > 0) r.y0 else minOf(r.y0, h.g.ringRect.y0), r.x1, r.y1) else r
+                val c = if (!ring || !open) wide else if (wide == null) edge else NpRect(max(wide.x0, edge.x0), max(wide.y0, edge.y0), wide.x1, wide.y1)
                 val apart = lines && rows == true && c != null
                 val draw: DrawScope.() -> Unit = {
                     val a = art()

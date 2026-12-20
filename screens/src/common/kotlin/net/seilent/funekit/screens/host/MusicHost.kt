@@ -4957,7 +4957,7 @@ class MusicHost<S : Any> internal constructor(
             val t = r.tick
             val z = r.zoom
             val t16 = r.t16At
-            val on = if (z != null) r.zoomIlude else iludeAt(e.stage(t), t16)
+            val on = z != null || t16 >= 0 || iludeAt(e.stage(t), t16)
             paint.corner = if (on) IntOffset(if (env.npX == 0) g.left else 0, g.top) else IntOffset.Zero
             if (z != null) {
                 if (!e.mvResting) {

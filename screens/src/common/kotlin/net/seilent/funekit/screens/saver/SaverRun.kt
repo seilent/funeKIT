@@ -129,8 +129,6 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         private set
     var zoom: SaverZoom? by mutableStateOf(null, referentialEqualityPolicy())
         private set
-    var zoomIlude = false
-        private set
     private val eaten = HashSet<Int>()
     var took = 0
         private set
@@ -203,7 +201,6 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         if (!rests) s.mvRest(now)
         land(now, keep)
         if (rests) return
-        zoomIlude = iludeAt(st, t16)
         zoom = w
         full = true
         poke()
