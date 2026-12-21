@@ -19,7 +19,7 @@ const val PIN_TOAST = "Pinned to Quickplay."
 const val UNPIN_TOAST = "Unpinned from Quickplay."
 const val NEW_PLAYLIST = "new playlist"
 const val ADDED_TO = "added to "
-const val NOT_READABLE = "playlist not changed"
+const val NOT_READABLE = "playlist not readable"
 const val SONG_NOT_DELETED = "song not deleted"
 const val ALBUM_NOT_DELETED = "album not deleted"
 const val BOOK_NOT_DELETED = "book not deleted"
@@ -27,7 +27,7 @@ const val FILE_NOT_DELETED = "file not deleted"
 const val READ_ONLY = "card read only"
 const val CUE_PART = "part of a cue image"
 const val CARD_GONE = "card not available"
-const val FAVS_UNREADABLE = "favorites not changed"
+const val FAVS_UNREADABLE = "favorites not readable"
 const val NOT_RENAMED = "playlist not renamed"
 const val NAME_TAKEN = "name taken"
 const val NAME_NOT_ALLOWED = "name not allowed"
@@ -171,7 +171,7 @@ private suspend fun listWrite(edit: suspend () -> Unit): SheetDone? = try {
     refusal(e) ?: SheetDone.Close
 }
 
-private fun refusal(e: Refused): SheetDone.Toast? = if (e.text.isBlank()) null else SheetDone.Toast(e.text, "")
+private fun refusal(e: Refused, title: String = e.title): SheetDone.Toast? = if (e.text.isBlank()) null else SheetDone.Toast(e.text, title)
 
 suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone {
     val p = src.player
@@ -194,7 +194,7 @@ suspend fun runSheet(word: String, t: SheetTarget, src: MusicSource): SheetDone 
                     else -> return SheetDone.Close
                 }
             } catch (e: Refused) {
-                return refusal(e) ?: throw e
+                return refusal(e, "") ?: throw e
             }
             if (n <= 0) return SheetDone.Close
             return SheetDone.Toast(if (next) PLAY_NEXT_TOAST else ADD_TOAST, "", typed = true)

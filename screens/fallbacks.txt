@@ -3,7 +3,7 @@ FB-stack-fields pending a saved music entry holds the push source row, the album
 FB-settings-spot pending a saved settings spot holds the pivot name, the focus row key and the scroll
 FB-nopress 2026-11-15 a settings row its supplier marks takes the focus on a down with no lit title and no glow
 FB-serviceheart pending a service row shows no heart: its heart state has no seam source
-FB-refusedline pending a list edit, heart or delete the seam refuses with a line shows that line over no second line: Refused carries one line and the link's read only answer comes without funeOS's check it on a computer, absent at v0.5.3.1
+FB-refusedline pending a list edit, heart or delete the link refuses as read only shows card read only over no second line, where funeOS shows check it on a computer: funeOS's link answer carries no second line at v0.5.3.1
 FB-addline 2026-12-04 a queue add the seam refuses with a line shows that line, where funeOS's own add shows no toast on a refusal and its link words only a busy or not ready card, as card unavailable, absent at v0.5.3.1
 FB-saver-phone pending a phone session arms the saver only while it plays, where funeOS arms on an active phone source, paused too
 FB-entry-keys pending a typed entry's key area is Android's keyboard over the panel ground, the ground below the field with no soft keyboard

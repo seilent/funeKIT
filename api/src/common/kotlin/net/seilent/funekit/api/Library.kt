@@ -83,7 +83,11 @@ class Disconnected : Exception("player disconnected")
 
 class Busy(val text: String = "") : Exception(text.ifEmpty { "busy" })
 
-class Refused(val text: String = "") : Exception(text.ifEmpty { "refused" })
+class Refused(val text: String = "", val title: String = "") : Exception(text.ifEmpty { "refused" }) {
+    init {
+        require(text.isNotBlank() || title.isEmpty()) { "a refusal's second line comes with a text" }
+    }
+}
 
 class NoCard : Exception("card not available")
 
