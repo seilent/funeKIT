@@ -72,6 +72,7 @@ internal fun wakeXf(g: NpLayout, z: SaverZoom, b: NpWakeBand, now: Long, variant
         val k = columnK(g, variant, fxU(z.scale(NpWakeBand.Title, now + Tok.motion_npZoomLead.toLong())), fxU(z.scale(NpWakeBand.Title, z.zoomAt)))
         return NpZoom(k, px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
     }
+    if (title && g.landscape && z.fromAt >= 0) return wakeXf(g, z, NpWakeBand.Text, now, variant)
     if (title) {
         return NpZoom(fxU(z.scale(NpWakeBand.Title, now)), px(g.wakeTitleX, g.p).toFloat(), px(g.wakeTitleY, g.p).toFloat())
     }
