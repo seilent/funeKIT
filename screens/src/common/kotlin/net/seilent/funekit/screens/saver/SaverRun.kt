@@ -94,9 +94,6 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
             if (lift) uncover()
         }
     var waking by mutableStateOf(false)
-    var playStart by mutableLongStateOf(Long.MIN_VALUE)
-    var landedAt by mutableLongStateOf(Long.MIN_VALUE)
-        private set
     var gate: State<SaverGate>? by mutableStateOf(null, referentialEqualityPolicy())
     private var tickNow by mutableLongStateOf(0L)
     var tickWas = 0L
@@ -173,7 +170,6 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
             s.hide(now)
             hiding = true
             full = false
-            landedAt = now
             poke()
             return
         }
@@ -254,7 +250,6 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         hiding = false
         full = false
         up = false
-        landedAt = now
     }
 
     private fun seek(code: Int) {

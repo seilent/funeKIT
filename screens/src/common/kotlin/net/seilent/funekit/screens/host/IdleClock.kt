@@ -58,7 +58,6 @@ class IdleClock(now0: Long) {
             KeyAction.DOWN -> keys += code
             KeyAction.UP -> keys -= code
         }
-        fold()
         stamp(now)
     }
 
@@ -109,7 +108,7 @@ class IdleClock(now0: Long) {
     }
 
     private fun fold() {
-        held = finger || keys.isNotEmpty() || holds.isNotEmpty()
+        held = finger || holds.isNotEmpty()
     }
 
     internal inner class HostHold {

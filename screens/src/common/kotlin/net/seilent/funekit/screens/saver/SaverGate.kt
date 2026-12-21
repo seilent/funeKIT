@@ -44,5 +44,4 @@ fun gateArms(g: SaverGate): Boolean = when (g.mode) {
 fun offRefuses(g: SaverGate, last: Long, due: Long, kept: Boolean): Boolean =
     !kept && g.offAfterMs != 0L && last + g.offAfterMs <= due
 
-fun saverDue(last: Long, returned: Long, playStart: Long, landedAt: Long): Long =
-    maxOf(maxOf(last, returned), maxOf(playStart, landedAt)) + START_MS
+fun saverDue(last: Long, returned: Long): Long = maxOf(last, returned) + START_MS

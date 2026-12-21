@@ -1781,12 +1781,12 @@ class MusicHost<S : Any> internal constructor(
         val top = stack.top
         return !c.away && !c.held && !c.spent && !stack.backing && hubOf(top)?.search?.open != true && browseOf(top)?.query?.open != true && fieldRun == null &&
             !stack.armed && !stack.taken && idleReturn && npHasTrack(np) && (saver.playing || npShowsTrack(np)) && stack.phase == Phase.Rest &&
-            stack.overlay == null && top?.let(::isNp) != true && top?.let(app::rescan) == null && top?.let(app::artPick) == null
+            stack.overlay == null && top?.let(::isNp) != true && top?.let(app::rescan) == null && top?.let(app::artPick) == null && seekHold.dir == 0
     }
 
     private fun returnInputs(c: IdleClock): List<Any?> {
         val top = stack.top
-        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, browseOf(top)?.query?.open, fieldRun, stack.armed, stack.taken, idleReturn, np.shown.track, saver.playing, npShowsTrack(np), stack.phase, stack.overlay, top)
+        return listOf(c.away, c.held, c.spent, stack.backing, hubOf(top)?.search?.open, browseOf(top)?.query?.open, fieldRun, stack.armed, stack.taken, idleReturn, np.shown.track, saver.playing, npShowsTrack(np), stack.phase, stack.overlay, top, seekHold.dir)
     }
 
     private suspend fun npReturn(c: IdleClock) {
@@ -2556,6 +2556,14 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(stack, idle) {
             val c = idle ?: return@LaunchedEffect
             snapshotFlow { stack.backing }.drop(1).collect { c.stamp(now()) }
+        }
+        LaunchedEffect(stack, idle) {
+            val c = idle ?: return@LaunchedEffect
+            var was = false
+            snapshotFlow { lyricsHold() }.collect { h ->
+                if (was && !h) c.stamp(now())
+                was = h
+            }
         }
         LaunchedEffect(stack, idle) {
             val c = idle ?: return@LaunchedEffect
@@ -4594,6 +4602,8 @@ class MusicHost<S : Any> internal constructor(
         g != null && saver.scenes != null && !saver.up && !c.away && !c.held && gateArms(g) && saver.playing && stack.phase == Phase.Rest &&
             !stack.taken && stack.top?.let(::isNp) == true && !np.lyricsShown() && seekHold.dir == 0 && !mvUp(now())
 
+    private fun lyricsHold(): Boolean = stack.top?.let(::isNp) == true && (np.lyricsShown() || saver.session) && saver.playing
+
     private fun mvUp(t: Long): Boolean {
         val l = np.lyrics
         val f = l.form(np.shown.track, np.variant)
@@ -4720,6 +4730,7 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         Kit.host.Back(r.session && r.up && !r.hiding && stack.overlay?.kind != OverKind.Volume) {
+            idle?.stamp(now())
             mvEnd(now())
             stack.backed()
         }
@@ -4777,13 +4788,6 @@ class MusicHost<S : Any> internal constructor(
         val e = parts.e
         SaverTrackFeeds(r, parts, gate, np, ::now, ::mvDue, ::mvKnown)
         MvPieces(r, parts, true)
-        LaunchedEffect(this) {
-            var was: Boolean? = null
-            snapshotFlow { r.playing }.collect { p ->
-                if (was == false && p) r.playStart = now()
-                was = p
-            }
-        }
         Screens.host.KeepAwake(keepScreenOn)
         LaunchedEffect(this) {
             snapshotFlow { r.zoom != null && !(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) }.collect { if (it) r.wakeLand() }
@@ -4830,7 +4834,7 @@ class MusicHost<S : Any> internal constructor(
 
     private fun saverInputs(c: IdleClock): List<Any?> = listOf(
         saver.up, c.away, c.held, c.returned, saver.gate?.value, saver.playing, stack.phase, stack.taken, stack.top,
-        np.lyricsShown(), seekHold.dir, saver.playStart, saver.landedAt, saver.scenes,
+        np.lyricsShown(), seekHold.dir, saver.scenes,
         if (saver.soon) c.leadStamps else null,
     )
 
@@ -4855,7 +4859,7 @@ class MusicHost<S : Any> internal constructor(
                     snapshotFlow { saverArmed(c, saver.gate?.value) }.first { it }
                     continue
                 }
-                val d0 = saverDue(c.last, c.returned, saver.playStart, saver.landedAt)
+                val d0 = saverDue(c.last, c.returned)
                 if (late <= d0) late = -1
                 val due = if (late >= 0) late else d0
                 val t = now()
@@ -4914,13 +4918,6 @@ class MusicHost<S : Any> internal constructor(
         SaverFeeds(r, parts, gate, np, backdrop, src, phone?.track?.art, s, app::log, ::now, ::mvDue, ::mvKnown, grow, d)
         MvPieces(r, parts, false)
         LaunchedEffect(this) {
-            var was: Boolean? = null
-            snapshotFlow { r.playing }.collect { p ->
-                if (was == false && p) r.playStart = now()
-                was = p
-            }
-        }
-        LaunchedEffect(this) {
             snapshotFlow { Triple(stack.phase == Phase.Rest && stack.top?.let(::isNp) == true, stack.overlay?.kind, r.up) }.collect { (on, kind, up) ->
                 if (up && !r.session && (!on || (kind != null && kind != OverKind.Volume))) r.land(now())
             }
@@ -4940,6 +4937,7 @@ class MusicHost<S : Any> internal constructor(
         }
         Screens.host.KeepAwake(keepScreenOn)
         Kit.host.Back(r.up && !r.hiding && !r.session && stack.overlay?.kind != OverKind.Volume) {
+            idle?.stamp(now())
             r.wake(now(), saverNp)
             stack.backed()
         }
