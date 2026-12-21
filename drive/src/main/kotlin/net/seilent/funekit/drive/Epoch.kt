@@ -39,6 +39,7 @@ internal fun JsonWriter.epoch(c: Call) {
     name("pid").value(Process.myPid())
     name("start").value(Process.getStartUptimeMillis())
     val b = c.bound ?: return
+    name("generation").value(b.generation)
     name("away").value(away(b))
     name("changes")
     beginArray()
