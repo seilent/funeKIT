@@ -403,6 +403,8 @@ private fun scaleKey(s: Scale): List<Any> = listOf(s.ppu, s.stdPpu, s.widthPx, s
 
 internal data class PlayDone(val sent: Boolean, val refused: Boolean = false, val word: String? = null)
 
+private data class LiftKey<T>(val o: Overlay?, val panel: Int, val drop: Int, val top: T?, val moving: Boolean)
+
 internal suspend fun played(block: suspend () -> Boolean): PlayDone = try {
     PlayDone(block())
 } catch (_: NoCard) {
@@ -607,7 +609,7 @@ class MusicHost<S : Any> internal constructor(
     private var instantPick: Overlay? = null
     private var editGone: Overlay? = null
     private var liftOver: Overlay? = null
-    private var liftPanel = -1
+    private var liftDue: Overlay? = null
     private val rangeHud = AdjustHud()
     private var range by mutableStateOf<Pair<Overlay, RowAdjust>?>(null)
     private val rangeSource = object : AdjustSource {
@@ -1137,7 +1139,10 @@ class MusicHost<S : Any> internal constructor(
         menuOvers.retainAll { it === stack.overlay }
         menuOvers += o
         menuOpens++
-        stack.open(o, unprompted = unprompted && app.padFocus, onOpen = { opened(true) })
+        stack.open(o, unprompted = unprompted && app.padFocus, onOpen = {
+            liftDue = o.takeIf { form == MenuForm.Sheet }
+            opened(true)
+        })
         return o
     }
 
@@ -1358,7 +1363,7 @@ class MusicHost<S : Any> internal constructor(
     private fun liftLanded(o: Overlay) {
         val m = liftModel ?: return
         if (o !== liftOver) return
-        if (o.closing) m.drop(0f) else if (m.aimKind == AimKind.Lift) m.stopAim()
+        if (o.closing) m.drop(0f) else if (m.aimKind == AimKind.Lift) m.snapAim()
         m.poke()
     }
 
@@ -2675,8 +2680,13 @@ class MusicHost<S : Any> internal constructor(
             }
         }
         LaunchedEffect(stack) {
-            snapshotFlow { Triple(stack.overlay, menuHost.menu.panelTop, stack.top) }.collect { (o, panel, top) ->
+            snapshotFlow {
+                val c = stack.clock
+                val o = stack.overlay
+                LiftKey(o, menuHost.menu.panelTop, env.page.headerDrop, stack.top, stack.phase != Phase.Rest || o != null && (o.closing || o.moving(c)))
+            }.collect { (o, panel, _, top, moving) ->
                 val sm = rowsOf(top)
+                val inMotion = o != null && o.moving(now())
                 if (o == null) {
                     if (liftOver != null) {
                         liftModel?.drop(Tok.motion_scroll)
@@ -2685,23 +2695,26 @@ class MusicHost<S : Any> internal constructor(
                     }
                     liftOver = null
                     liftModel = null
-                    liftPanel = -1
+                    liftDue = null
                 } else if (o.kind == OverKind.Keyboard) {
                     if (liftOver != null && liftOver !== o) {
                         liftOver = o
                         o.landed = { liftLanded(o) }
                     }
-                } else if (sm != null && o !== liftOver && panel >= 0 && o.moving(now())) {
+                } else if (sm != null && o !== liftOver && panel >= 0 && (inMotion || o === liftDue && !o.closing)) {
+                    liftDue = null
                     liftOver = o
                     liftModel = sm
-                    liftPanel = panel
                     o.landed = { liftLanded(o) }
-                    if (liftAbove(sm, panel) && !o.closing) o.open(now() + Tok.motion_scroll.toLong())
+                    if (liftAbove(sm, panel) && !o.closing) {
+                        if (inMotion) o.open(now() + Tok.motion_scroll.toLong()) else sm.snapAim()
+                    }
                     sm.poke()
-                } else if (sm != null && o === liftOver && sm === liftModel && panel >= 0 && panel != liftPanel && !o.moving(now()) && !o.closing) {
-                    liftPanel = panel
+                } else if (sm != null && o === liftOver && sm === liftModel && panel >= 0 && !moving && !o.closing) {
                     liftAbove(sm, panel)
                     sm.poke()
+                } else if (o === liftDue && panel >= 0) {
+                    liftDue = null
                 }
             }
         }

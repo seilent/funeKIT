@@ -73,9 +73,14 @@ interface RowsDraw<R : Any, L> {
     fun keep()
 }
 
-private fun stateAt(px: Int, tops: IntArray): LazyListState {
+private fun rowAtPx(px: Int, tops: IntArray): Int {
     var i = 0
     for (k in tops.indices) if (tops[k] <= px) i = k
+    return i
+}
+
+private fun stateAt(px: Int, tops: IntArray): LazyListState {
+    val i = rowAtPx(px, tops)
     return LazyListState(i, if (tops.isEmpty()) 0 else px - tops[i])
 }
 
@@ -158,7 +163,11 @@ fun <R : Any, L> RowsLayer(
         var t0 = -1L
         var e = 0f
         try {
-            if (d <= 0f && !t.scroll.dragging && !t.moving) state.dispatchRawDelta(to - from)
+            if (d <= 0f && p in m.groups.indices && !t.scroll.dragging && !t.moving) {
+                val tp = m.tops(p)
+                val i = rowAtPx(m.aim, tp)
+                state.requestScrollToItem(i, if (tp.isEmpty()) 0 else m.aim - tp[i])
+            }
             while (e < d) {
                 if (t.scroll.dragging || t.moving || m.aimCut != cut || t.cuts != cuts) break
                 withFrameMillis { at ->

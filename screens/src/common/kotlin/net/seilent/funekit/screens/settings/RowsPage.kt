@@ -382,6 +382,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         aimCut++
     }
 
+    internal fun snapAim() {
+        if (aimKind == AimKind.None) return
+        aimMs = 0f
+        aimAt++
+    }
+
     fun landAim() {
         if (aimKind != AimKind.Drop && aimKind != AimKind.Into) return
         lists.firstOrNull()?.state?.let { it.dispatchRawDelta((aim - scrollOf(it, tops(pivot))).toFloat()) }
