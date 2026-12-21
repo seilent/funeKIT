@@ -31,6 +31,7 @@ data class EqPivot(
     val target: Long? = null,
     val levels: EqLevels? = null,
     val correction: Boolean = false,
+    val defaultKey: String? = null,
 )
 
 enum class EqOutcome { Done, Refused, Stale, NoSpace, NameTaken, NameNotAllowed, Failed }

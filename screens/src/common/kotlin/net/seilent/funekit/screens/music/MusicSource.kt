@@ -39,6 +39,8 @@ class MusicSource(
     val scrobbling: Scrobbling? = null,
     val modes: PlayModes? = null,
     val correction: Eq? = null,
+    val bluetoothEq: Eq? = null,
+    val bluetoothCorrection: Eq? = null,
 ) {
     suspend fun <T> viewed(block: suspend (LibraryView) -> T): T {
         while (true) {

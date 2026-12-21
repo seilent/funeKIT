@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.takeWhile
 import net.seilent.funekit.Roles
+import net.seilent.funekit.api.engine.EQ_DEFAULT
 import net.seilent.funekit.api.engine.EqLevels
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
@@ -481,7 +482,8 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun presetOf(p: EqPivot): Pair<String, String>? {
         val kind = if (p.rows.any { it.kind == EqKind.Preset }) EqKind.Preset else EqKind.Profile
-        val key = rows.current(p.slot, kind) ?: return null
+        val cur = rows.current(p.slot, kind) ?: return null
+        val key = if (cur == EQ_DEFAULT) p.defaultKey ?: return null else cur
         return key to (rows.choices(p.slot, kind).firstOrNull { it.key == key }?.label ?: key)
     }
 

@@ -35,6 +35,8 @@ class Fake(
     private val eqBook = FakeEq.Book(eqCap)
     val eq = FakeEq(eqBook)
     val correction = FakeEq(eqBook)
+    val bluetoothEq = FakeEq(eqBook)
+    val bluetoothCorrection = FakeEq(eqBook)
     val lyrics = FakeLyrics(set, latencyMs, lyricsCarried)
     val scrobbling = FakeScrobbling()
     val modes = FakeModes()

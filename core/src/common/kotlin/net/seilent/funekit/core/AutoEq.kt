@@ -3,7 +3,7 @@ package net.seilent.funekit.core
 object AutoEq {
     private const val NAME_MAX_BYTES = 64
     private val SUFFIXES = listOf(" ParametricEQ", " GraphicEQ")
-    private val RESERVED = setOf("off", "flat", "custom")
+    private val RESERVED = setOf("off", "flat", "custom", "default")
 
     fun name(file: String): String {
         var n = file.trim()

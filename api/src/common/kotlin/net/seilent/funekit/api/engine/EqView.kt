@@ -4,6 +4,8 @@ const val EQ_OFF = "off"
 
 const val EQ_CUSTOM = "custom"
 
+const val EQ_DEFAULT = "default"
+
 enum class EqFilterType { Off, Peak, LowShelf, HighShelf }
 
 enum class EqPart { Type, Freq, Gain, Q }
@@ -34,4 +36,9 @@ data class EqView(
     val missing: Boolean = false,
     val levels: EqLevels = EqLevels(),
     val origin: String? = null,
+    val importing: String? = null,
+    val playing: Boolean = false,
+    val headset: String? = null,
+    val target: Long = 0,
+    val defaultKey: String? = null,
 )
