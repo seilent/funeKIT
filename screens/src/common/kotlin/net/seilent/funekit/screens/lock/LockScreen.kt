@@ -58,6 +58,7 @@ import net.seilent.funekit.screens.host.VolumeLevel
 import net.seilent.funekit.screens.host.acted
 import net.seilent.funekit.screens.host.leadOf
 import net.seilent.funekit.screens.host.playOf
+import net.seilent.funekit.screens.music.nowplaying.NpLayer
 import net.seilent.funekit.screens.music.nowplaying.npBackdrop
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.max
@@ -69,8 +70,10 @@ private fun wakeAt(due: Long, t: Long, w: Long): Long {
     return if (due in t + 1 until second) due else second
 }
 
-internal fun DrawScope.lockFrame(under: Boolean, off: Int, alpha: Float, paint: Paint, sheet: DrawScope.() -> Unit) {
-    if (under) drawRect(Ink.bg)
+internal fun DrawScope.lockFrame(under: Boolean, off: Int, alpha: Float, paint: Paint, ground: List<NpLayer>, sheet: DrawScope.() -> Unit) {
+    if (under && (off != 0 || alpha < 1f)) {
+        if (ground.isEmpty()) drawRect(Ink.bg) else npBackdrop(ground, 0f)
+    }
     translate(0f, -off.toFloat()) {
         if (alpha >= 1f) {
             sheet()
@@ -243,9 +246,10 @@ fun LockScreen(
     Box(Modifier.fillMaxSize().onSizeChanged { b.size(it.width, it.height) }.pointerInput(state) { lockTouch(state, { sc }, now) { downs() } }) {
         Canvas(Modifier.fillMaxSize()) {
             val t = tick
-            lockFrame(under, state.drag.offset(t), state.drag.sheetAlpha(t), paint) {
+            val layers = b.layers(t)
+            lockFrame(under, state.drag.offset(t), state.drag.sheetAlpha(t), paint, layers) {
                 drawRect(Ink.bg)
-                npBackdrop(b.layers(t), 0f)
+                npBackdrop(layers, 0f)
                 val line = state.line.shown(t)
                 val w = if (line === cur) curWord else oldWord
                 lockPaint(l, LockInk(clockWord, title, artist, album, w, line.right, state.line.alpha(t)), art, phone)
