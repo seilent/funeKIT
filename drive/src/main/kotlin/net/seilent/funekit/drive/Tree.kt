@@ -184,7 +184,8 @@ internal fun sheetOf(b: Bound): SheetRead? {
     val keys = m.items.indices.map { sheetItemId(m, it).removePrefix(SHEET_ITEM) }
     val lines = if (m.status.isNotEmpty() && m.items.isEmpty()) listOf(DriveLine(m.status, false)) else emptyList()
     val bytes = m.items.indices.map { m.values.getOrElse(it) { "" }.encodeToByteArray().size }
-    return SheetRead(m.kind.ifEmpty { m.title }, keys, keys.getOrNull(m.mark), lines, valueBytes = bytes)
+    val focus = m.focus.row.takeIf { !m.readOnly && it in m.items.indices }
+    return SheetRead(m.kind.ifEmpty { m.title }, keys, keys.getOrNull(m.mark), lines, focus = focus, valueBytes = bytes)
 }
 
 internal fun <T> paged(items: List<T>, size: (T) -> Int): List<List<T>> {
