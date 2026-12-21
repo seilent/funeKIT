@@ -280,6 +280,7 @@ import net.seilent.funekit.screens.music.overlay.PLAY
 import net.seilent.funekit.screens.music.overlay.REMOVE
 import net.seilent.funekit.screens.music.overlay.RENAME_PLAYLIST
 import net.seilent.funekit.screens.music.overlay.SHUFFLE
+import net.seilent.funekit.screens.music.overlay.START_OVER
 import net.seilent.funekit.screens.music.overlay.SheetDelete
 import net.seilent.funekit.screens.music.overlay.SheetDone
 import net.seilent.funekit.screens.music.overlay.SheetExtra
@@ -2126,7 +2127,7 @@ class MusicHost<S : Any> internal constructor(
             openInfo(t.title, t.kind, SheetDone.Info(track, t.listing == Listing.Queue, t.generation), true)
             return false
         }
-        if (word == PLAY || word == SHUFFLE) {
+        if (word == PLAY || word == SHUFFLE || word == START_OVER) {
             playOpen(npOpenForm(stack.top == null, app.homeFront()), cut = true) {
                 runSheet(word, t, it)
                 t.listing != null || (word == PLAY && t.track != null)
