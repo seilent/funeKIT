@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.api.Eq
 import net.seilent.funekit.api.EqResult
 import net.seilent.funekit.api.engine.EQ_CUSTOM
+import net.seilent.funekit.api.engine.EQ_DEFAULT
 import net.seilent.funekit.api.engine.EQ_OFF
 import net.seilent.funekit.api.engine.EqAnswer
 import net.seilent.funekit.api.engine.EqCurve
@@ -60,7 +61,7 @@ class FakeEq internal constructor(private val book: Book) : Eq {
 
     private fun taken(name: String): Boolean {
         val l = lower(name)
-        return l == EQ_OFF || l == FLAT || l == EQ_CUSTOM || presets.keys.any { lower(it) == l }
+        return l == EQ_OFF || l == FLAT || l == EQ_CUSTOM || l == EQ_DEFAULT || presets.keys.any { lower(it) == l }
     }
 
     private fun free(name: (Int) -> String): String = generateSequence(1) { it + 1 }.map(name).first { !taken(it) }
@@ -155,7 +156,7 @@ class FakeEq internal constructor(private val book: Book) : Eq {
     override suspend fun rename(key: String, name: String): EqResult = lock.withLock {
         val c = presets[key] ?: return@withLock REFUSED
         if (name == key) return@withLock EqResult(EqAnswer.Done, name)
-        if (!AutoEq.validName(name)) return@withLock REFUSED
+        if (!AutoEq.validName(name) || lower(name) == EQ_DEFAULT) return@withLock REFUSED
         if (presets.keys.any { it != key && lower(it) == lower(name) }) return@withLock EqResult(EqAnswer.Taken)
         presets.remove(key)
         presets[name] = c
