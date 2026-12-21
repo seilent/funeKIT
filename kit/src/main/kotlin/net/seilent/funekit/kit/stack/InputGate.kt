@@ -1,6 +1,7 @@
 package net.seilent.funekit.kit.stack
 
 import android.graphics.Matrix
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 
@@ -18,8 +19,10 @@ class InputGate : InputOrder() {
     }
 
     private class Key(val ev: KeyEvent, val pass: (KeyEvent) -> Boolean) : Kept(ev.eventTime) {
-        fun send(k: Long) {
-            pass(KeyEvent(ev.downTime + k, ev.eventTime + k, ev.action, ev.keyCode, ev.repeatCount, ev.metaState, ev.deviceId, ev.scanCode, ev.flags, ev.source))
+        fun shifted(k: Long) = KeyEvent(ev.downTime + k, ev.eventTime + k, ev.action, ev.keyCode, ev.repeatCount, ev.metaState, ev.deviceId, ev.scanCode, ev.flags, ev.source)
+
+        fun cancel(at: Long) {
+            pass(KeyEvent(ev.downTime, at, KeyEvent.ACTION_UP, ev.keyCode, 0, ev.metaState, ev.deviceId, ev.scanCode, KeyEvent.FLAG_CANCELED, ev.source))
         }
 
         override fun recycle() {}
@@ -48,6 +51,7 @@ class InputGate : InputOrder() {
     private var recording = false
     private var cancelOwed = false
     private val keysHeld = mutableSetOf<Int>()
+    private val downs = HashMap<Int, Key>()
     private val swallow = mutableSetOf<Int>()
     private var swallowTouch = false
     private var cutAsked = false
@@ -153,13 +157,19 @@ class InputGate : InputOrder() {
         val code = ev.keyCode
         if (ev.action == KeyEvent.ACTION_UP && code in swallow) {
             swallow -= code
+            downs -= code
+            keysHeld -= code
             return true
         }
-        if (code in passes || (!holding && queue.isEmpty())) return pass(ev)
-        if (ev.action == KeyEvent.ACTION_UP && code !in keysHeld) return pass(ev)
+        if (code in passes) return pass(ev)
+        if (!holding && queue.isEmpty()) {
+            if (ev.action == KeyEvent.ACTION_UP) keysHeld -= code
+            return leave(ev, pass)
+        }
+        if (ev.action == KeyEvent.ACTION_UP && code !in keysHeld) return leave(ev, pass)
         if (code in backCodes && holding && ev.action == KeyEvent.ACTION_DOWN) {
             if (host?.armed == true) {
-                swallow += code
+                if (code !in downs) swallow += code
                 if (ev.repeatCount == 0) {
                     drop()
                     host?.back()
@@ -176,9 +186,28 @@ class InputGate : InputOrder() {
         return true
     }
 
+    private fun leave(ev: KeyEvent, pass: (KeyEvent) -> Boolean): Boolean {
+        when (ev.action) {
+            KeyEvent.ACTION_DOWN -> downs[ev.keyCode] = Key(KeyEvent(ev), pass)
+            KeyEvent.ACTION_UP -> downs -= ev.keyCode
+        }
+        return pass(ev)
+    }
+
+    private fun owed(k: Kept, ups: MutableList<Key>) {
+        if (k is Key && k.ev.action == KeyEvent.ACTION_UP) downs.remove(k.ev.keyCode)?.let(ups::add)
+    }
+
+    private fun cancelKeys(ups: List<Key>) {
+        if (ups.isEmpty()) return
+        val at = SystemClock.uptimeMillis()
+        for (u in ups) u.cancel(at)
+    }
+
     fun dispose() {
         onMain("InputGate.dispose")
         drop(cancel = false)
+        downs.clear()
         holding = false
     }
 
@@ -239,11 +268,13 @@ class InputGate : InputOrder() {
     override fun drop(cancel: Boolean) {
         drops++
         var pressed = false
+        val ups = ArrayList<Key>(0)
         for (k in queue) {
             when (k.action) {
                 MotionEvent.ACTION_DOWN -> pressed = true
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> pressed = false
             }
+            owed(k, ups)
             k.recycle()
         }
         if (gesture) pressed = true
@@ -256,17 +287,21 @@ class InputGate : InputOrder() {
         tail = 0L
         if (pressed) swallowTouch = true
         queue.clear()
-        swallow += keysHeld
+        for (c in keysHeld) if (c !in downs) swallow += c
         keysHeld.clear()
         shift = 0L
         backOwed = false
+        if (cancel) cancelKeys(ups)
     }
 
     override fun dropKeys() {
+        val ups = ArrayList<Key>(0)
+        for (k in queue) if (k is Key && padKeyOf(k.ev.keyCode) != null) owed(k, ups)
         queue.removeAll { it is Key && padKeyOf(it.ev.keyCode) != null }
         val pads = keysHeld.filter { padKeyOf(it) != null }
-        swallow += pads
+        for (c in pads) if (c !in downs) swallow += c
         keysHeld -= pads
+        cancelKeys(ups)
     }
 
     private fun cancelLive() {
@@ -309,7 +344,7 @@ class InputGate : InputOrder() {
                                 c.recycle()
                             }
                         }
-                        is Key -> k.send(shift)
+                        is Key -> leave(k.shifted(shift), k.pass)
                     }
                 } finally {
                     k.recycle()
