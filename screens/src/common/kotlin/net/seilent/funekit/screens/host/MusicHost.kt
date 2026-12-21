@@ -577,6 +577,7 @@ class MusicHost<S : Any> internal constructor(
     private val libraryOvers = ArrayList<Overlay>()
     private var libraryCloses = 0
     private val valueOvers = ArrayList<Overlay>()
+    private val rowOvers = ArrayList<Overlay>()
     private val previews = ArrayList<Preview>()
     private val exits = ArrayList<OwedExit>()
     private var exitEpoch = 0
@@ -1168,6 +1169,8 @@ class MusicHost<S : Any> internal constructor(
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
             if (sheet.wrapLead) menu.wrapLead()
         } ?: return null
+        rowOvers.retainAll { v -> menuOvers.any { it === v } }
+        if (sheet.rows) rowOvers += o
         val m = rowsOf(stack.top)
         m?.edit(sheet.edit?.takeIf { sheet.focus >= 0 }, sheet.lift)
         edit = m?.let { o to it }
@@ -1415,9 +1418,48 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun screenOff() {
-        val p = previews.firstOrNull { it.over === stack.overlay && !it.over.closing } ?: return
-        p.kept = true
-        stack.dropNow(p.over)
+        val shown = stack.overlay?.takeIf(::offCloses)
+        val queued = menuOvers.firstOrNull { stack.holds(it) && offCloses(it) }
+        if (shown != null) offShown(shown)
+        if (queued != null) offQueued(queued)
+        stack.landAll(stack.clock)
+    }
+
+    private fun offCloses(o: Overlay): Boolean =
+        valueOvers.any { it === o } || rowOvers.any { it === o } || eqSheets.any { it.over === o && it.card } || fieldRun?.over === o
+
+    private fun offOwner(o: Overlay) {
+        previews.firstOrNull { it.over === o }?.kept = true
+        if (menuOvers.lastOrNull() !== o) return
+        menuHost.act = { false }
+        menuHost.hold = null
+        menuHost.scrim = { false }
+    }
+
+    private fun offShown(o: Overlay) {
+        offOwner(o)
+        if (liftOver === o) liftModel?.drop(0f)
+        eqSheets.firstOrNull { it.over === o }?.let { e ->
+            eqSheets -= e
+            if (!e.picked) e.closed()
+        }
+        val r = fieldRun
+        if (r != null && r.over === o) {
+            if (r.sheet.hud.shown) r.sheet.tap(AdjustHit.Exit)
+            fieldRun = null
+            runEnd(r)
+        }
+        edit?.takeIf { it.first === o }?.let { (_, m) ->
+            m.endEdit()
+            edit = null
+        }
+        stack.dropNow(o)
+    }
+
+    private fun offQueued(o: Overlay) {
+        offOwner(o)
+        cardEnd(o)
+        stack.cutOverlay(o)
     }
 
     private fun editEnd() {
