@@ -28,6 +28,10 @@ internal class SlotPixels(val pixels: IntArray, val side: Int) {
 private class SlotHeld {
     var key: Any? = null
     var pixels: SlotPixels? = null
+    var undecodable: Any? = null
+    var thrown: Any? = null
+
+    fun failed(k: Any?): Boolean = k != null && (k == undecodable || k == thrown)
 
     fun set(e: SaverScenes, r: SaverRun, p: SlotPixels?, failed: Boolean = false) {
         pixels = p
@@ -94,11 +98,19 @@ internal fun SaverSlotFeed(
         else -> SlotKey(track, ref, generation)
     }
     val held = remember(e) { SlotHeld() }
+    LaunchedEffect(e, r.up) {
+        if (!r.up) held.thrown = null
+    }
     LaunchedEffect(e, key) {
         val was = held.key
         held.key = key
-        if (!(key is SlotKey && was is SlotKey && key.track == was.track && key.ref == was.ref)) held.set(e, r, null)
+        if (key == null && !r.up) held.thrown = null
+        if (!(key is SlotKey && was is SlotKey && key.track == was.track && key.ref == was.ref)) held.set(e, r, null, key == null && held.failed(was))
         if (key == null) return@LaunchedEffect
+        if (held.failed(key)) {
+            held.set(e, r, null, failed = true)
+            return@LaunchedEffect
+        }
         val side = e.slotSide
         val s = src
         val old = held.pixels
@@ -131,6 +143,7 @@ internal fun SaverSlotFeed(
             }
             why != null -> {
                 log("saver slot ${(key as? SlotKey)?.track ?: "phone"} failed: $why")
+                if (why == UNDECODABLE) held.undecodable = key else held.thrown = key
                 held.set(e, r, null, failed = true)
             }
             else -> held.set(e, r, null)

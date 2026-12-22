@@ -227,7 +227,8 @@ internal fun SaverLaneFeeds(
         val lib = src?.library ?: return@LaunchedEffect
         lib.generation.collect { generation = it }
     }
-    SaverSlotFeed(e, (r.up || r.soon) && !r.mvDue, np.shown.track, np.shown.art, generation, phoneArt, np.variant, src, log, r)
+    val ahead = if (r.up) r.slotWant else if (s.board.saverGroundCut) r.groundSoon else r.soon
+    SaverSlotFeed(e, ahead && !r.mvDue, np.shown.track, np.shown.art, generation, phoneArt, np.variant, src, log, r)
     LaunchedEffect(backdrop) {
         snapshotFlow { backdrop.revision }.collect { r.poke() }
     }
@@ -249,6 +250,7 @@ internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo:
     val shown = backdrop.shown
     ground.feed(e, t, backdrop, store.frameOf(photo), blur, staged, e.startAt >= 0 && shown != null && !r.hiding && !current(shown))
     e.step(t)
+    r.slotWant = e.slotWanted(t)
     ground.step(e, t, r.hiding)
     r.npReady(t, art)
     r.tick = t

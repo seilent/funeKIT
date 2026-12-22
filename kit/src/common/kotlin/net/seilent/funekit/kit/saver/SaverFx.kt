@@ -16,6 +16,7 @@ internal const val GRID_MS = 16L
 internal const val CROSS_FRAMES = 15
 internal const val GLYPH_STEPS = 640
 internal const val LEAD_MS = 1500L
+internal const val SLOT_LEAD_MS = 2000L
 internal const val DIAG = 45
 internal const val UP = 90
 internal const val MS_PER_S = 1000L

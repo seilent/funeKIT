@@ -280,6 +280,8 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("saverGround").value(m?.saverGround)
         name("saverScene").value(m?.saverScene)
         name("saverStage").value(m?.saverStage)
+        name("saverSlotWant").value(m?.saverSlotWant == true)
+        name("saverSlot").value(m?.saverSlot == true)
         name("saverSceneAt").value(m?.saverSceneAt)
         name("saverSceneMs").value(m?.saverSceneMs)
         name("saverPin").value(m?.saverPin)

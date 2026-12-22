@@ -5023,7 +5023,7 @@ class MusicHost<S : Any> internal constructor(
                     if (t >= from) saver.lay?.ahead(t, due)
                     if (t >= soonAt) saverGround(saver, env.np, np.workContext, true, grow, innerOf(saverGrow, grow))
                     val p = saverPhoto()
-                    val lead = if (g.blur && p != null && saver.store?.of(p) == null) soonAt else due
+                    val lead = if (env.np.board.saverGroundCut || (g.blur && p != null && saver.store?.of(p) == null)) soonAt else due
                     val at = if (t < from) from else due
                     withTimeoutOrNull((if (t < lead) minOf(at, lead) else at) - t) { snapshotFlow { saverInputs(c) }.drop(1).first() }
                     continue

@@ -83,6 +83,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         private set
     var soon by mutableStateOf(false)
     var groundSoon by mutableStateOf(false)
+    var slotWant by mutableStateOf(true)
     var slot: SaverSlot? = null
     var slotFailed = false
     private var fullNow by mutableStateOf(false)
@@ -144,6 +145,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         t16At = if (staged) now else -1
         t16Photo = photoShown
         full = staged
+        slotWant = true
         up = true
     }
 

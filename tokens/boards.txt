@@ -7,6 +7,14 @@ a105 backdropRows false fos player/board/a105.h:224 the saver lays its sharp int
 v1 mvSmooth true fos player/board/v1.h:88 the static mv draws its cover filtered and dissolves from the frame last drawn
 r1 mvSmooth false fos player/board/r1.h:88 the static mv draws its cover nearest and dissolves from the pose before the cut
 a105 mvSmooth false fos player/board/a105.h:92 the static mv draws its cover nearest and dissolves from the pose before the cut
+v1 saverGroundCut false fos player/board/v1.h:212 the saver reads its art slot one lead ahead
+r1 saverGroundCut true fos player/board/r1.h:228 the saver reads its art slot one ground lead ahead
+a105 saverGroundCut false fos player/board/a105.h:223 the saver reads its art slot one lead ahead
+v1 saverSlotLead false fos player/board/v1.h:222 the shown saver holds its art slot to the land
+r1 saverSlotLead true fos player/board/r1.h:238 the shown saver holds its art slot only within its slot lead
+a105 saverSlotLead false fos player/board/a105.h:233 the shown saver holds its art slot to the land
 pb mipPan true fos player/board/pb.h:84 the saver fade in zooms the page under it
 pb backdropRows false fos player/board/pb.h:206 the saver lays its sharp interlude ground in bands
 pb mvSmooth true fos player/board/pb.h:87 the static mv draws its cover filtered and dissolves from the frame last drawn
+pb saverGroundCut false fos player/board/pb.h:205 the saver reads its art slot one lead ahead
+pb saverSlotLead false fos player/board/pb.h:215 the shown saver holds its art slot to the land

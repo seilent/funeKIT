@@ -91,6 +91,7 @@ class SaverScenes(
     private val wordEntryShift = fx(board.motion_saverWordEntryShift)
     private val tracking = fx(Tok.tracking)
     internal val whoosh = ms(fx(Tok.motion_saverWhoosh)).toLong()
+    private val slotLead = if (board.saverSlotLead) SLOT_LEAD_MS else 0L
     internal val openHold = secsMs(fx(Tok.motion_saverOpenHold))
     internal val pairBudget = secsMs(fx(Tok.motion_saverPairBudget))
     internal val pass = secsMs(fx(Tok.motion_saverPass))
@@ -1346,13 +1347,33 @@ class SaverScenes(
             take(sceneEnd(), now)
             take(sceneEnd() + whoosh, now)
         }
+        if (slotLead > 0 && startAt < 0) take(sceneEnd() + whoosh - slotLead, now)
         for (i in lanes.indices) {
             val l = lanes[i]
+            if (slotLead > 0 && !l.skip && !l.job && l.spec.src == Src.Art) take(laneOn(l) - LEAD_MS - slotLead, now)
             if (l.skip || l.spec.off == 0L) continue
             take(laneOn(l), now)
             take(sceneAt + secsMs(l.spec.off), now)
         }
         return wake
+    }
+
+    fun slotWanted(now: Long): Boolean {
+        if (slotLead == 0L || startAt >= 0 || cutDue >= 0 || now >= sceneEnd() + whoosh - slotLead) return true
+        val ts = tileSet
+        var swapping = false
+        for (i in lanes.indices) if (lanes[i].swap != null) swapping = true
+        for (i in lanes.indices) {
+            val l = lanes[i]
+            if (l.spec.src != Src.Art) continue
+            val t = l.tile
+            val sw = l.swap
+            if (l.job && t != null && t.slot != null && ts?.of(t, 0) == null) return true
+            if (sw != null && ts?.of(sw, 0) == null) return true
+            if (!l.skip && !l.took && l.job && t != null && t.slot == null && sw == null && !swapping && now < laneOn(l)) return true
+            if (!l.skip && !l.job && now < l.out && (l.first || now >= laneOn(l) - LEAD_MS - slotLead)) return true
+        }
+        return false
     }
 }
 

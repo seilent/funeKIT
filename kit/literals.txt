@@ -245,6 +245,7 @@ net/seilent/funekit/kit/saver/SaverFx.kt GRID_MS 16L fos player/ui/saver.h:89 th
 net/seilent/funekit/kit/saver/SaverFx.kt CROSS_FRAMES 15 fos player/ui/saver.h:90 crossing text may touch for 15 frames at most (funeOS ui/saver.h kCrossFrames)
 net/seilent/funekit/kit/saver/SaverFx.kt GLYPH_STEPS 640 fos player/ui/saver.h:91 the glyph steps an arrange pass may spend (funeOS ui/saver.h kGlyphSteps)
 net/seilent/funekit/kit/saver/SaverFx.kt LEAD_MS 1500L fos player/ui/saver.h:94 a show's glyphs and a time lane's relay are laid 1.5 s ahead (funeOS ui/saver.h kLeadMs)
+net/seilent/funekit/kit/saver/SaverFx.kt SLOT_LEAD_MS 2000L fos player/board/r1.h:238 the shown saver asks its art slot again 2 s ahead of a scene change or a tile lane's lead on a board with a slot lead (funeOS kSaverSlotLeadMs, 0 on v1.h:222, a105.h:233, pb.h:215; slot_wanted saver.cpp:5186-5200)
 net/seilent/funekit/kit/saver/SaverFx.kt DIAG 45 fos player/ui/saver.cpp:85 a turned lane runs at 45 or -45 degrees (funeOS ui/saver.cpp turned)
 net/seilent/funekit/kit/saver/SaverFx.kt UP 90 fos player/ui/saver.cpp:89 a vertical lane runs at 90 degrees (funeOS ui/saver.cpp dir_of)
 net/seilent/funekit/kit/saver/SaverFx.kt MS_PER_S 1000L fos player/ui/saver.h:92 seconds tokens to ms (funeOS ui/saver.h secs_ms)

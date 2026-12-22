@@ -137,6 +137,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "saverGround" -> eq(l.music?.saverGround)
         k == "saverScene" -> eq(l.music?.saverScene)
         k == "saverStage" -> eq(l.music?.saverStage)
+        k == "saverSlotWant" -> eq((l.music?.saverSlotWant == true).toString())
         k == "npIdle" -> eq(l.music?.npIdle)
         k == "npLyrics" -> eq(l.music?.npLyrics)
         k == "player" -> eq(l.music?.player)
