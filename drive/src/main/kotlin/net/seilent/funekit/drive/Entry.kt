@@ -80,6 +80,7 @@ object Entry {
         val n = when (method) {
             "wait" -> t.lastOrNull()?.toLongOrNull()
             "resolved" -> t.getOrNull(1)?.toLongOrNull()
+            "aim" -> t.firstOrNull { it.startsWith(RISE) }?.removePrefix(RISE)?.toLongOrNull()?.let { it + CALL_MS }
             else -> null
         }
         return n?.coerceIn(0L, MAX_WAIT) ?: CALL_MS

@@ -23,6 +23,7 @@ private data class TraceLook(
     val shown: Boolean,
     val player: String?,
     val track: Boolean,
+    val menu: Int?,
 )
 
 internal object Trace {
@@ -58,7 +59,7 @@ internal object Trace {
         val s = h.stack
         val i = h.idle
         val m = h.music?.let { read(it) }
-        return TraceLook(s?.turn?.kind?.name, s?.overlay?.kind?.name?.lowercase(), i?.returned ?: Long.MIN_VALUE, i?.away ?: true, i?.shown == true, m?.player, m?.npHasTrack == true)
+        return TraceLook(s?.turn?.kind?.name, s?.overlay?.kind?.name?.lowercase(), i?.returned ?: Long.MIN_VALUE, i?.away ?: true, i?.shown == true, m?.player, m?.npHasTrack == true, h.menu?.version)
     }
 
     private fun start() {
@@ -86,6 +87,7 @@ internal object Trace {
                     if (p == null || p.away != now.away) add(AWAY, now.away.toString(), t)
                     if (p == null || p.shown != now.shown) add("shown", now.shown.toString(), t)
                     if (p == null || p.player != now.player || p.track != now.track) add("player", "${now.player ?: NONE} ${now.track}", t)
+                    if (p == null || p.menu != now.menu) add("menu", now.menu?.toString() ?: NONE, t)
                 } else if (p != null) {
                     add(NO_HOST, "", t)
                 }

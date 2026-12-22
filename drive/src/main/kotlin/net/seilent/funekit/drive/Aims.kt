@@ -2,9 +2,12 @@ package net.seilent.funekit.drive
 
 import android.os.SystemClock
 import android.view.Display
+import android.view.View
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.motion.OverKind
+import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Gesture
 import net.seilent.funekit.kit.touch.Target
@@ -14,6 +17,7 @@ import kotlin.math.abs
 
 internal const val AFTER = "after="
 internal const val AT = "at="
+internal const val RISE = "rise="
 private const val HOLD = "hold="
 private const val END = "end="
 internal const val NOT_SHOWN = "not-shown"
@@ -24,6 +28,8 @@ private const val NOT_HIT = "not-hit"
 private const val COVERED = "covered-by"
 private const val NO_FREE = "no-free"
 private const val NO_BAND = "no-band"
+private const val NOT_RISING = "not-rising"
+private const val RISEN = "risen"
 private const val NOT_DISPLAY_0 = "not-display-0"
 private const val EXCLUDED = "excluded"
 private const val NO_FOCUS = "no-focus"
@@ -50,6 +56,7 @@ private const val SWIPE_TIMES = 3f
 private const val FLING_MS = 100L
 private const val HOLD_MS = 100L
 internal const val HOLD_MAX_MS = 10_000L
+private const val RISE_MAX_MS = 10_000L
 private const val SHOW_SPAN = 0.4f
 private const val MS_PER_S = 1000f
 private const val STEP_U = 8f
@@ -61,6 +68,8 @@ private val FORMS = setOf(TAP, LONG, PRESS, SWIPE, FLING, SHOW)
 private class Pt(val ms: Long, val action: String, val x: Float, val y: Float)
 
 private class BandAt(val side: String, val armed: Boolean, val rect: Rect)
+
+private class RiseAt(val start: Long, val end: Long, val at: Long, val version: Int)
 
 private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero, val ok: Set<String> = emptySet(), val quiet: Boolean = false, val band: BandAt? = null)
 
@@ -76,6 +85,7 @@ internal object Aims {
         var at: Long? = null
         var hold: Long? = null
         var end: String? = null
+        var rise: Long? = null
         val args = ArrayList<String>()
         for (w in t.drop(2)) {
             when {
@@ -83,6 +93,7 @@ internal object Aims {
                 w.startsWith(AT) -> at = w.removePrefix(AT).toLongOrNull() ?: throw Refusal("$UNKNOWN $w")
                 w.startsWith(HOLD) -> hold = w.removePrefix(HOLD).toLongOrNull()?.also { if (it !in 1..HOLD_MAX_MS) throw Refusal(BAD_BOUND) } ?: throw Refusal("$UNKNOWN $w")
                 w.startsWith(END) -> end = w.removePrefix(END).takeIf { it == UP || it == CANCEL } ?: throw Refusal("$UNKNOWN $w")
+                w.startsWith(RISE) -> rise = w.removePrefix(RISE).toLongOrNull()?.also { if (it !in 1..RISE_MAX_MS) throw Refusal(BAD_BOUND) } ?: throw Refusal("$UNKNOWN $w")
                 else -> args += w
             }
         }
@@ -94,19 +105,23 @@ internal object Aims {
         if (form == SHOW && (edge || band || free)) throw Refusal("$UNKNOWN $form")
         if (hold != null && (form != SWIPE && form != PRESS || edge || band)) throw Refusal("$UNKNOWN $HOLD")
         if (end != null && hold == null) throw Refusal("$UNKNOWN $END")
+        if (rise != null && (form != TAP || hold != null || edge || band || free)) throw Refusal("$UNKNOWN $RISE")
         if (away(b)) throw Refusal(AWAY)
         val root = b.window.root ?: throw Refusal(NOT_SHOWN)
         if (!root.hasWindowFocus()) throw Refusal(NO_FOCUS)
         val display = root.display?.displayId
         if (display != Display.DEFAULT_DISPLAY) throw Refusal(NOT_DISPLAY_0)
-        val still = Still(b, after)
-        var calm = still.step()
-        repeat(2) {
-            tick()
-            calm = still.step()
+        val risen = rise?.let { rising(b, root, after, where, it) }
+        if (risen == null) {
+            val still = Still(b, after)
+            var calm = still.step()
+            repeat(2) {
+                tick()
+                calm = still.step()
+            }
+            if (!calm) throw Refusal(NOT_REST)
         }
-        if (!calm) throw Refusal(NOT_REST)
-        val rest = SystemClock.uptimeMillis()
+        val rest = risen?.at ?: SystemClock.uptimeMillis()
         val f = Frame(root)
         val ns = nodes(b)
         val a = arbiterOf(b)
@@ -173,6 +188,15 @@ internal object Aims {
                 name("armed").value(it.armed)
                 name("rect")
                 rect(it.rect)
+                endObject()
+            }
+            risen?.let {
+                name("rise")
+                beginObject()
+                name("start").value(it.start)
+                name("end").value(it.end)
+                name("at").value(it.at)
+                name("version").value(it.version)
                 endObject()
             }
             name("rest").value(rest)
@@ -299,6 +323,48 @@ internal object Aims {
             return Plan(p, hitWord(h, if (h == null) a.listName(rp) else null), band = BandAt(side, bs.edges, r.translate(off)))
         }
         throw Refusal(NO_BAND)
+    }
+
+    private suspend fun rising(b: Bound, root: View, after: Int?, where: String, ms: Long): RiseAt {
+        val until = SystemClock.uptimeMillis() + ms
+        var was: Overlay? = null
+        var last: Int? = null
+        var same = 0
+        var at: Offset? = null
+        var atV: Int? = null
+        while (true) {
+            val now = SystemClock.uptimeMillis()
+            val s = b.host.stack
+            val o = s?.overlay?.takeIf { it.kind == OverKind.Sheet && !it.closing && it.moving(now) }
+            if (o != null) {
+                was = o
+            } else if (was != null) {
+                throw Refusal(if (s?.overlay === was && !was.closing) RISEN else NOT_REST)
+            }
+            val m = b.host.menu
+            val v = m?.version
+            same = if (v != null && v == last) same + 1 else 0
+            last = v
+            if (o != null && m != null && v != null && same >= STILL && calm(b, after, true)) {
+                if (at == null || atV != v) {
+                    at = centre(b, root, where)
+                    atV = v
+                }
+                val p = at
+                val h = arbiterOf(b)?.rootSize?.height
+                if (p != null && h != null && !m.backTarget(p.x, p.y, o, now, h)) return RiseAt(o.start, o.start + o.dur(), now, v)
+            }
+            if (now >= until) throw Refusal(if (was != null) NOT_REST else NOT_RISING)
+            tick()
+        }
+    }
+
+    private fun centre(b: Bound, root: View, where: String): Offset? {
+        val on = arbiterOf(b)?.rootOnScreen ?: return null
+        val same = nodes(b).filter { it.id == where }
+        val n = same.firstOrNull { it.hit } ?: same.firstOrNull() ?: return null
+        val r = n.rect.intersect(Frame(root).bounds)
+        return if (r.isEmpty) null else r.center - on
     }
 
     private fun show(b: Bound, a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {

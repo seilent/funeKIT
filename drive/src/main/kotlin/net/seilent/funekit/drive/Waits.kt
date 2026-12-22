@@ -14,7 +14,7 @@ import kotlin.io.encoding.Base64
 
 internal const val MAX_WAIT = 120_000L
 internal const val TICK_MS = 50L
-private const val STILL = 2
+internal const val STILL = 2
 private const val REST = "rest"
 private const val VALUE = "value "
 private const val SETTING = "setting "
@@ -36,10 +36,10 @@ internal suspend fun tick() {
     Drive.nextStep()
 }
 
-internal fun calm(b: Bound, after: Int?): Boolean {
+internal fun calm(b: Bound, after: Int?, rising: Boolean = false): Boolean {
     val h = b.host
     val s = h.stack
-    if (s != null && (s.phase != Phase.Rest || s.moving || s.due || s.armed)) return false
+    if (s != null && (s.phase != Phase.Rest || !rising && s.moving || s.due || s.armed)) return false
     if (h.gate?.drained == false) return false
     if (h.arbiter?.finger == true || h.arbiter?.listsIdle == false) return false
     if (h.music?.pivotMoving == true) return false
