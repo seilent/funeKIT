@@ -454,7 +454,7 @@ net/seilent/funekit/kit/saver/SaverScenes.kt TEN 10 fos player/ui/nowplaying.cpp
 net/seilent/funekit/kit/saver/SaverScenes.kt MINUTE 60L fos player/ui/nowplaying.cpp:133 the time reads minutes and seconds (funeOS ui/nowplaying.cpp format_time)
 net/seilent/funekit/kit/saver/SaverScenes.kt SECOND 1000L fos player/ui/saver.cpp:1399 the position in ms to whole seconds (funeOS ui/saver.cpp lay, travel, wake_at; ui/nowplaying.cpp:131)
 net/seilent/funekit/kit/saver/SaverScenes.kt TWO 2 fos player/ui/saver.cpp:1389 halves and the two parts of a lane (funeOS ui/saver.cpp lay, compose, place)
-net/seilent/funekit/kit/saver/SaverScenes.kt ASK_HOLD_MS 3000L fos player/ui/saver.h:85 the interlude lays its next scene 3 s after its last ask, or at its next start if sooner (funeOS kAskHoldMs, ui/saver.cpp step :3876)
+net/seilent/funekit/kit/saver/SaverScenes.kt ASK_HOLD_MS 3000L fos player/ui/saver.h:85 the interlude lays its next scene 3 s after its last ask, or at its next start if sooner, and on a ground cut board the saver asks a new photo's blur 3 s after a track change in the show, or a whoosh and 3 s after a skip (funeOS kAskHoldMs, ui/saver.cpp step :3876, app.cpp:13264, :13965)
 net/seilent/funekit/kit/saver/SaverLegs.kt TWO 2L fos player/core/curves.cpp:193 the ease out curve t(2 - t) and the smooth step 3 - 2t in fixed point (funeOS curve EaseOut, SmoothStep :201)
 net/seilent/funekit/kit/saver/SaverLegs.kt THREE 3L fos player/core/curves.cpp:201 the smooth step curve t t (3 - 2t) in fixed point (funeOS curve SmoothStep)
 net/seilent/funekit/kit/np/NpParts.kt NP_OPAQUE 256 fos player/ui/nowplaying.h:55 a now playing part at full in 256ths (funeOS NpParts)

@@ -84,6 +84,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
     var soon by mutableStateOf(false)
     var groundSoon by mutableStateOf(false)
     var slotWant by mutableStateOf(true)
+    var groundHeld by mutableStateOf(false)
     var slot: SaverSlot? = null
     var slotFailed = false
     private var fullNow by mutableStateOf(false)
@@ -237,6 +238,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         ground?.release()
         hiding = false
         full = false
+        groundHeld = false
         up = false
     }
 
@@ -251,6 +253,7 @@ internal class SaverRun(private val uncover: () -> Unit = {}) {
         tiles?.drop()
         hiding = false
         full = false
+        groundHeld = false
         up = false
     }
 

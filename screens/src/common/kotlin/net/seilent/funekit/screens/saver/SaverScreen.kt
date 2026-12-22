@@ -132,7 +132,7 @@ internal fun saverGround(r: SaverRun, s: Scale, work: CoroutineContext, soon: Bo
     val g = r.gate?.value
     val shown = r.up && !r.hiding
     val live = shown || (g != null && g.mode != SaverMode.Off)
-    f.tick(r.photo()?.takeIf { g?.blur == true && live && !r.mvDue }, s.widthPx + grow.left + grow.right, s.heightPx + grow.top + grow.bottom, pad, shown || soon, s, work)
+    f.tick(r.photo()?.takeIf { g?.blur == true && live && !r.mvDue }, s.widthPx + grow.left + grow.right, s.heightPx + grow.top + grow.bottom, pad, (shown || soon) && !r.groundHeld, s, work)
 }
 
 @Composable
@@ -236,7 +236,7 @@ internal fun SaverLaneFeeds(
     val grown = rememberUpdatedState(grow)
     val padded = rememberUpdatedState(pad)
     LaunchedEffect(r) {
-        snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, scale.value, grown.value, padded.value) }.collect {
+        snapshotFlow { listOf(gate.value, backdrop.revision, r.up, r.hiding, r.groundSoon, r.groundHeld, scale.value, grown.value, padded.value) }.collect {
             saverGround(r, scale.value, np.workContext, r.groundSoon, grown.value, padded.value)
             r.poke()
         }
@@ -251,6 +251,7 @@ internal fun SaverParts.frame(r: SaverRun, t: Long, backdrop: NpBackdrop, photo:
     ground.feed(e, t, backdrop, store.frameOf(photo), blur, staged, e.startAt >= 0 && shown != null && !r.hiding && !current(shown))
     e.step(t)
     r.slotWant = e.slotWanted(t)
+    r.groundHeld = e.groundHeld(t)
     ground.step(e, t, r.hiding)
     r.npReady(t, art)
     r.tick = t

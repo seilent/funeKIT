@@ -92,6 +92,7 @@ class SaverScenes(
     private val tracking = fx(Tok.tracking)
     internal val whoosh = ms(fx(Tok.motion_saverWhoosh)).toLong()
     private val slotLead = if (board.saverSlotLead) SLOT_LEAD_MS else 0L
+    private var askAt = -1L
     internal val openHold = secsMs(fx(Tok.motion_saverOpenHold))
     internal val pairBudget = secsMs(fx(Tok.motion_saverPairBudget))
     internal val pass = secsMs(fx(Tok.motion_saverPass))
@@ -275,8 +276,11 @@ class SaverScenes(
         startAt = -1
         cutDue = -1
         keyUntil = -1
+        askAt = -1
         gen++
     }
+
+    fun groundHeld(now: Long): Boolean = askAt > now
 
     fun mvGround(due: Boolean, want: Long, set: Boolean, key: Long, g: MvGround?) {
         mvAskDue = due
@@ -398,8 +402,7 @@ class SaverScenes(
             mv?.track(now)
             return
         }
-        if (cutDue >= 0) return
-        when (val st = stage(now)) {
+        if (cutDue < 0) when (val st = stage(now)) {
             SaverStage.Scene, SaverStage.Whoosh, SaverStage.Gap -> cut(now)
             SaverStage.Cut -> {
                 readyAt = -1
@@ -427,12 +430,14 @@ class SaverScenes(
                 ilude = false
             }
         }
+        if (board.saverGroundCut) askAt = now + ASK_HOLD_MS
     }
 
     fun skip(now: Long, window: Long) {
         if (!shown) return
         step(now)
         keyUntil = now + window
+        if (board.saverGroundCut) askAt = now + whoosh + ASK_HOLD_MS
         if (mvOn || cutDue >= 0) return
         when (stage(now)) {
             SaverStage.Scene -> {
@@ -1333,6 +1338,7 @@ class SaverScenes(
         wake = -1L
         take(cutDue, now)
         take(keyUntil, now)
+        take(askAt, now)
         if (startAt >= 0) {
             take(lightAt, now)
             if (lightAt >= 0) take(npZoom() + legsMs, now)
