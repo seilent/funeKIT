@@ -1101,7 +1101,7 @@ class MusicHost<S : Any> internal constructor(
                 else -> 0
             }
             val t = now()
-            val queued = src?.library?.state?.value?.card == Card.Present
+            val queued = src?.library?.state?.value?.queueOk() == true
             if (np.slideUp(t, if (queued) d else 0, npArtHalf.g.s.w, npNanosAt(t))) scope.launch(FailFast) { act("slide", PLAYING) { if (d > 0) src?.player?.next() else src?.player?.prev() } }
         }
 
@@ -1688,7 +1688,7 @@ class MusicHost<S : Any> internal constructor(
     private fun seekStart(dir: Int, h: Hold, t: Long, held: () -> Boolean, open: () -> Boolean) {
         val s = src ?: return
         val st = s.player.state.value
-        if (!seekHold.start(dir, h, t, s.player, st, posOf(st), Refuse(np.variant, s.library.state.value.card), held, open)) return
+        if (!seekHold.start(dir, h, t, s.player, st, posOf(st), Refuse(np.variant, s.library.state.value.queueOk()), held, open)) return
         if (seekLoop?.isActive != true) {
             seekLoop = scope.launch(FailFast) {
                 while (seekHold.on) {
@@ -4253,7 +4253,7 @@ class MusicHost<S : Any> internal constructor(
         val s = src ?: return
         val st = s.player.state.value
         val track = st.track ?: return
-        if (np.variant || s.library.state.value.card != Card.Present || st.queueSize == 0) return
+        if (np.variant || !s.library.state.value.queueOk() || st.queueSize == 0) return
         val from = if (hold && rep && padSeekTrack == track) padSeekPos else posOf(st)
         val dur = st.durationMs
         if (dir > 0 && dur <= 0) return

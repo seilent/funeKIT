@@ -102,6 +102,7 @@ data class LibraryState(
     val first: Boolean = false,
     val switching: Boolean = false,
     val down: Down = Down.None,
+    val cardQueue: Boolean? = null,
 )
 
 private val present: StateFlow<LibraryState> = MutableStateFlow(LibraryState()).asStateFlow()

@@ -14,6 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.EngineEvent
 import net.seilent.funekit.api.FailFast
+import net.seilent.funekit.api.LibraryState
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Repeat
@@ -23,7 +24,9 @@ import net.seilent.funekit.kit.scrub.SeekRamp
 
 internal enum class Hold { Glyph, Key }
 
-internal class Refuse(val variant: Boolean, val card: Card)
+internal class Refuse(val variant: Boolean, val queued: Boolean)
+
+internal fun LibraryState.queueOk(): Boolean = cardQueue ?: (card == Card.Present)
 
 internal class SeekHold(
     private val scope: CoroutineScope,
@@ -79,7 +82,7 @@ internal class SeekHold(
     }
 
     fun start(dir: Int, h: Hold, at: Long, p: Player, st: PlayerState, pos: Long, from: Refuse, held: () -> Boolean, open: () -> Boolean): Boolean {
-        if (from.variant || from.card != Card.Present || st.queueSize == 0 || (st.track == null && st.service == null)) return false
+        if (from.variant || !from.queued || st.queueSize == 0 || (st.track == null && st.service == null)) return false
         if (h == Hold.Glyph && st.durationMs <= 0) return false
         if (ramp.on) {
             ramp.join(dir, at)
