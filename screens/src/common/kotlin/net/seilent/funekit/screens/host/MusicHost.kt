@@ -247,8 +247,10 @@ import net.seilent.funekit.screens.music.nowplaying.NpMeasure
 import net.seilent.funekit.screens.music.nowplaying.NpPaint
 import net.seilent.funekit.screens.music.nowplaying.NpPart
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
+import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.NpSplit
 import net.seilent.funekit.screens.music.nowplaying.OffsetSheet
+import net.seilent.funekit.screens.music.nowplaying.Variant
 import net.seilent.funekit.screens.music.nowplaying.holding
 import net.seilent.funekit.screens.music.nowplaying.npHalf
 import net.seilent.funekit.screens.music.nowplaying.npStatusAlpha
@@ -556,6 +558,7 @@ class MusicHost<S : Any> internal constructor(
     private var scanOwed by mutableStateOf(false)
     private var mounts = 0
     private var trackOwed = false
+    private var wakeIds: List<Long> = emptyList()
     internal var volDue by mutableStateOf(false)
     var feed: NpFeed? = null
         private set
@@ -1964,6 +1967,29 @@ class MusicHost<S : Any> internal constructor(
         toast.show(now(), leadOf(np), np.shown.title, track = true)
     }
 
+    private fun screenWoke(on: Boolean) {
+        if (!on) {
+            wakeIds = emptyList()
+            return
+        }
+        val s = src
+        val own = s?.player?.state?.value
+        val ph = app.phone.value?.track
+        val pick = Variant.pick(if (s != null) own else null, ph)
+        val held = when {
+            (pick is NpFeed.Phone) == np.variant -> null
+            np.variant -> ph?.let { NpShown.of(it).track }
+            s != null -> own?.track
+            else -> null
+        }
+        val picked = when (pick) {
+            is NpFeed.Own -> pick.state.track
+            is NpFeed.Phone -> NpShown.of(pick.track).track
+            null -> null
+        }
+        wakeIds = listOfNotNull(held, picked).filter { it != np.shown.track }.distinct()
+    }
+
     private fun failTick(fits: (String) -> Boolean) {
         val t = now()
         val kind = stack.overlay?.kind
@@ -1972,7 +1998,7 @@ class MusicHost<S : Any> internal constructor(
         if (!trackOwed) return
         if (listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) {
             trackOwed = false
-        } else if (idle?.lit != false && !fails.busy(toast, t)) {
+        } else if (idle?.lit != false && wakeIds.isEmpty() && !fails.busy(toast, t)) {
             trackOwed = false
             if (np.shown.track != null) trackToast()
         }
@@ -2575,8 +2601,13 @@ class MusicHost<S : Any> internal constructor(
                 repeat.stop()
                 padSeekEnd()
             }
+            val woke: (Boolean) -> Unit = { screenWoke(it) }
             c?.onDown = stop
-            onDispose { if (c != null && c.onDown === stop) c.onDown = {} }
+            c?.onScreen = woke
+            onDispose {
+                if (c != null && c.onDown === stop) c.onDown = {}
+                if (c != null && c.onScreen === woke) c.onScreen = {}
+            }
         }
         LaunchedEffect(stack) { snapshotFlow { stack.armed }.collect { if (!it) opened = null } }
         LaunchedEffect(npHalfInks, stack) {
@@ -2680,8 +2711,15 @@ class MusicHost<S : Any> internal constructor(
                 if (track == null) return@collect
                 val first = !seen
                 seen = true
-                if (first || listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) return@collect
-                if (fails.busy(toast, now())) trackOwed = true else trackToast()
+                val i = wakeIds.indexOf(track)
+                wakeIds = if (i >= 0) wakeIds.drop(i + 1) else emptyList()
+                if (first || i >= 0 || idle?.lit == false || listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) return@collect
+                if (fails.busy(toast, now())) {
+                    trackOwed = true
+                } else {
+                    trackOwed = false
+                    trackToast()
+                }
             }
         }
         LaunchedEffect(src) {

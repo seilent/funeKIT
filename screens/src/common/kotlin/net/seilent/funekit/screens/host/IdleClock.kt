@@ -33,6 +33,7 @@ class IdleClock(now0: Long) {
     var spent by mutableStateOf(false)
         private set
     internal var onDown: () -> Unit = {}
+    internal var onScreen: (Boolean) -> Unit = {}
     private var finger = false
     private val keys = HashSet<Int>()
     val keysDown: Set<Int> get() = keys
@@ -77,6 +78,7 @@ class IdleClock(now0: Long) {
     fun screen(on: Boolean, now: Long) {
         lit = on
         turn(on, now)
+        onScreen(on)
     }
 
     fun stamp(now: Long) {
