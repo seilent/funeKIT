@@ -31,6 +31,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -560,9 +561,30 @@ class Arbiter(val scale: Scale) {
     }
 
     fun edgeAt(x: Float, width: Int): Gesture.Edge = when {
-        x < px(Tok.gesture_edge, scale.touchPpu) -> Gesture.Edge.Left
-        x >= width - px(Tok.gesture_edgeRight, scale.touchPpu) -> Gesture.Edge.Right
+        x < leftBand() -> Gesture.Edge.Left
+        x >= width - rightBand() -> Gesture.Edge.Right
         else -> Gesture.Edge.None
+    }
+
+    private fun leftBand(): Int = px(Tok.gesture_edge, scale.touchPpu)
+
+    private fun rightBand(): Int = px(Tok.gesture_edgeRight, scale.touchPpu)
+
+    internal fun bottomBand(): Int = px(Tok.gesture_bottom, scale.touchPpu)
+
+    var swipes: Swipes? = null
+        internal set
+
+    val rootSize: IntSize? get() = root?.takeIf { it.isAttached }?.size
+
+    class EdgeBands(val edges: Boolean, val bottom: Boolean, val left: Rect, val right: Rect, val floor: Rect)
+
+    fun bands(): EdgeBands? {
+        val s = swipes ?: return null
+        val z = rootSize ?: return null
+        val w = z.width.toFloat()
+        val h = z.height.toFloat()
+        return EdgeBands(s.edges, s.bottom && modal == 0, Rect(0f, 0f, leftBand().toFloat(), h), Rect(w - rightBand(), 0f, w, h), Rect(0f, h - bottomBand(), w, h))
     }
 }
 
@@ -618,6 +640,8 @@ class Swipes(
 @Composable
 fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
     val page by rememberUpdatedState(swipes)
+    SideEffect { a.swipes = swipes }
+    DisposableEffect(a) { onDispose { if (a.swipes === page) a.swipes = null } }
     return onGloballyPositioned { a.root(it) }.pointerInput(a) {
         val longMs = Tok.input_keyHoldMs.toLong()
         awaitEachGesture {
@@ -655,7 +679,7 @@ fun Modifier.arbiter(a: Arbiter, swipes: Swipes): Modifier {
             var panned: Pan? = null
             val edge = if (page.edges) a.edgeAt(x0, size.width) else Gesture.Edge.None
             val open = a.modal == 0
-            val bottom = open && page.bottom && y0 >= size.height - px(Tok.gesture_bottom, a.scale.touchPpu)
+            val bottom = open && page.bottom && y0 >= size.height - a.bottomBand()
             a.gesture.arm(x0, y0, edge, bottom, open && page.turn, t0)
             if (bottom) {
                 list = null
