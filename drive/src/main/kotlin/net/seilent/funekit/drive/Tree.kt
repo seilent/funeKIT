@@ -328,6 +328,7 @@ internal fun describeReply(c: Call, b: Bound): String {
             endObject()
         }
         name("volumeSeek").value(m?.volumeSeek == true)
+        name("volumeLevel").value(m?.volumeLevel)
         name("overlay").value(m?.overlay)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)

@@ -99,6 +99,7 @@ private fun fits(k: String, v: String): Boolean = when {
     k == "saverScene" -> SaverScene.entries.any { it.name == v }
     k == "saverStage" -> SaverStage.entries.any { it.name.lowercase() == v }
     k == "npTrack" -> v.toLongOrNull()?.toString() == v
+    k == "volumeLevel" -> v.toIntOrNull()?.toString() == v
     else -> true
 }
 
@@ -143,6 +144,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
         k == "volumeRest" -> eq((l.music?.volumeRest == true).toString())
         k == "volumeLinesRest" -> eq((l.music?.volumeLines?.rest == true).toString())
         k == "volumeSeek" -> eq((l.music?.volumeSeek == true).toString())
+        k == "volumeLevel" -> eq(l.music?.volumeLevel?.toString())
         k == "finger" -> eq(h.arbiter?.finger?.toString())
         k == "keys" -> h.idle?.keysDown.let { d -> (d != null && v.split(',').none { it.toInt() in d }) to d?.sorted()?.joinToString(",")?.ifEmpty { NONE } }
         k == "library" -> eq(l.music?.library)
