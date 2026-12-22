@@ -94,6 +94,7 @@ class PageStack<P : Any>(
     var motionAt = -1L
         private set
     var keyBegun: () -> Unit = {}
+    var begun: () -> Unit = {}
     private var inputAt = -1L
     private var begins = 0
     private var riseAt = -1
@@ -191,6 +192,7 @@ class PageStack<P : Any>(
     private fun begin(now: Long, turns: Boolean = true) {
         begins++
         motionAt = if (!turns) -1L else if (inputAt >= 0) minOf(inputAt, Kit.host.uptimeMs()) else now
+        begun()
         if (inputAt >= 0) keyBegun()
     }
 

@@ -1600,27 +1600,23 @@ class MusicHost<S : Any> internal constructor(
             volDue = true
             return
         }
-        if (stack.phase != Phase.Rest) {
-            stack.touch()
-            volDue = true
-            return
-        }
+        if (stack.held != null) return
         val o = stack.overlay
-        if (o != null && o !== volumeOverlay) {
-            if (o.hud == null && (o.closing || o.moving(t))) {
-                stack.touch()
-                if (o.closing) volDue = true
-            }
+        if (o === volumeOverlay) {
+            if (stack.phase != Phase.Rest) stack.touch()
+            volShow(t)
             return
         }
-        if (o == null) {
-            stack.open(volumeOverlay, hides = false, covers = false) { at ->
-                opened(false)
-                volShow(at)
-            }
+        val rest = stack.phase == Phase.Rest
+        if (rest && o != null && !(o.hud == null && o.closing)) {
+            if (o.hud == null && o.moving(t)) stack.touch()
             return
         }
-        volShow(t)
+        if (!rest || o != null) stack.touch()
+        stack.open(volumeOverlay, hides = false, covers = false) { at ->
+            opened(false)
+            volShow(at)
+        }
     }
 
     private fun volShow(at: Long) {
@@ -2507,10 +2503,8 @@ class MusicHost<S : Any> internal constructor(
         SideEffect {
             backPress = press
             padRepeat = repeat
-            stack.keyBegun = {
-                volDue = false
-                home?.drop(now())
-            }
+            stack.begun = { volDue = false }
+            stack.keyBegun = { home?.drop(now()) }
         }
         DisposableEffect(repeat) {
             onDispose {
