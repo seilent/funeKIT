@@ -62,6 +62,7 @@ interface DriveHost {
     fun passes(): Set<String> = emptySet()
     fun keys(): Set<HostKey> = emptySet()
     fun hostFocus(): String? = null
+    fun photoSettled(): Boolean? = null
 }
 
 internal class Bound(val host: DriveHost, val window: DriveWindow) {

@@ -19,7 +19,7 @@ private const val DOWN = "down"
 private const val UP = "up"
 private const val CANCEL = "cancel"
 
-internal class Seen(val held: Boolean, val last: Long, val returned: Long)
+internal class Seen(val held: Boolean, val last: Long, val returned: Long, val photo: Boolean?)
 
 internal class Aimed(val seq: Int, val at: Offset, val expect: String, val ok: Set<String>, val quiet: Boolean) {
     var down: String? = null
@@ -136,7 +136,7 @@ internal object Watch : TouchWatch {
 
     private fun later(f: () -> Unit) = Choreographer.getInstance().postFrameCallback { f() }
 
-    private fun seen(): Seen? = Drive.bound?.host?.idle?.let { Seen(it.held, it.last, it.returned) }
+    private fun seen(): Seen? = Drive.bound?.host?.let { h -> h.idle?.let { Seen(it.held, it.last, it.returned, h.photoSettled()) } }
 
     suspend fun resolved(c: Call, words: String): String {
         val t = words.split(' ').filter { it.isNotEmpty() }
@@ -169,6 +169,8 @@ internal object Watch : TouchWatch {
         name("held").value(s.held)
         name("last").value(s.last)
         uptime("returned", s.returned)
+        name("photoSettled")
+        s.photo?.let { value(it) } ?: nullValue()
         endObject()
     }
 }
