@@ -23,6 +23,7 @@ private const val NOT_REST = "not-rest"
 private const val NOT_HIT = "not-hit"
 private const val COVERED = "covered-by"
 private const val NO_FREE = "no-free"
+private const val NO_BAND = "no-band"
 private const val NOT_DISPLAY_0 = "not-display-0"
 private const val EXCLUDED = "excluded"
 private const val NO_FOCUS = "no-focus"
@@ -59,7 +60,9 @@ private val FORMS = setOf(TAP, LONG, PRESS, SWIPE, FLING, SHOW)
 
 private class Pt(val ms: Long, val action: String, val x: Float, val y: Float)
 
-private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero, val ok: Set<String> = emptySet(), val quiet: Boolean = false)
+private class BandAt(val side: String, val armed: Boolean, val rect: Rect)
+
+private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero, val ok: Set<String> = emptySet(), val quiet: Boolean = false, val band: BandAt? = null)
 
 internal object Aims {
     private var seq = 0
@@ -86,9 +89,10 @@ internal object Aims {
         if (form !in FORMS) throw Refusal("$UNKNOWN $form")
         if (form != SHOW) back = null
         val edge = where.startsWith(EDGE)
+        val band = where.startsWith(BAND)
         val free = where == FREE || where.startsWith("$FREE:")
-        if (form == SHOW && (edge || free)) throw Refusal("$UNKNOWN $form")
-        if (hold != null && (form != SWIPE && form != PRESS || edge)) throw Refusal("$UNKNOWN $HOLD")
+        if (form == SHOW && (edge || band || free)) throw Refusal("$UNKNOWN $form")
+        if (hold != null && (form != SWIPE && form != PRESS || edge || band)) throw Refusal("$UNKNOWN $HOLD")
         if (end != null && hold == null) throw Refusal("$UNKNOWN $END")
         if (away(b)) throw Refusal(AWAY)
         val root = b.window.root ?: throw Refusal(NOT_SHOWN)
@@ -114,6 +118,7 @@ internal object Aims {
         val plan = when {
             free -> free(a, wins, f, off, ns, where.substringAfter(':', "").ifEmpty { null })
             edge -> edge(a, hosted, f, off, ns, where.removePrefix(EDGE))
+            band -> band(a, wins, f, off, ns, where.removePrefix(BAND))
             form == SHOW -> if (wins) ownShow(f, ns, where) else show(b, a, f, off, ns, where)
             else -> target(a, wins, f, off, ns, where)
         }
@@ -161,6 +166,15 @@ internal object Aims {
             name("down").value(plan.expect)
             name("end").value(end ?: if (edge) CANCEL else UP)
             endObject()
+            plan.band?.let {
+                name("band")
+                beginObject()
+                name("side").value(it.side)
+                name("armed").value(it.armed)
+                name("rect")
+                rect(it.rect)
+                endObject()
+            }
             name("rest").value(rest)
             epoch(c)
         }
@@ -262,6 +276,31 @@ internal object Aims {
         throw Refusal(EXCLUDED)
     }
 
+    private fun band(a: Arbiter?, wins: Boolean, f: Frame, off: Offset, ns: List<Node>, side: String): Plan {
+        if (side != Frame.LEFT && side != Frame.RIGHT) throw Refusal("$UNKNOWN $BAND$side")
+        a ?: throw Refusal(NOT_SHOWN)
+        val bs = a.bands() ?: throw Refusal(NOT_SHOWN)
+        val r = if (side == Frame.LEFT) bs.left else bs.right
+        val step = px(STEP_U, a.scale.touchPpu).coerceAtLeast(1).toFloat()
+        val x = r.center.x + off.x
+        val mid = f.bounds.center.y
+        val ys = ArrayList<Float>()
+        var y = r.top + step / HALF
+        while (y < r.bottom) {
+            ys += y + off.y
+            y += step
+        }
+        for (yy in ys.sortedBy { abs(it - mid) }) {
+            val p = Offset(x, yy)
+            if (!f.aimable(p)) continue
+            if (wins) throw Refusal("$NOT_HIT $BAND$side $COVERED ${ownAt(ns, p)?.id ?: NONE}")
+            val rp = p - off
+            val h = a.resolve(rp)
+            return Plan(p, hitWord(h, if (h == null) a.listName(rp) else null), band = BandAt(side, bs.edges, r.translate(off)))
+        }
+        throw Refusal(NO_BAND)
+    }
+
     private fun show(b: Bound, a: Arbiter?, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {
         a ?: throw Refusal(NOT_SHOWN)
         val lists = ns.filter { it.kind == Target.LIST && !it.modal }
@@ -312,7 +351,7 @@ internal object Aims {
         return Plan(start, hitWord(hitOf(list.id), null), Offset(0f, endY - start.y), chain(top, list.id))
     }
 
-    private fun inward(where: String): String = when (where.removePrefix(EDGE)) {
+    private fun inward(where: String): String = when (where.removePrefix(EDGE).removePrefix(BAND)) {
         Frame.LEFT -> DIR_RIGHT
         Frame.RIGHT -> DIR_LEFT
         else -> throw Refusal("$UNKNOWN direction")

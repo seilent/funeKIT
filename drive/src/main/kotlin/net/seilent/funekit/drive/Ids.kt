@@ -8,6 +8,7 @@ import net.seilent.funekit.screens.host.screenId as kitScreenId
 internal const val OWN = "own"
 internal const val FREE = "free"
 internal const val EDGE = "edge:"
+internal const val BAND = "band:"
 internal const val NONE = "none"
 private const val PAGE = "page."
 internal const val HIT_NONE = "hit none"
