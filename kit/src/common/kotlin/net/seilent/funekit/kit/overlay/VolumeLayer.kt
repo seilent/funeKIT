@@ -134,6 +134,8 @@ class VolumeInk(
     val oldTitlePx: Int,
     val artistBase: Int,
     val titleBase: Int,
+    val oldArtistBase: Int,
+    val oldTitleBase: Int,
     val seekLeft: Word = Word.none,
     val seekRight: Word = Word.none,
 )
@@ -633,6 +635,8 @@ fun TextMeasurer.volumeInk(
         oldTitlePx = oldPx,
         artistBase = ab,
         titleBase = tb,
+        oldArtistBase = oldLines?.artistBase ?: ab,
+        oldTitleBase = oldLines?.titleBase ?: tb,
         seekLeft = if (hud.seekLeft.isEmpty()) Word.none else of(hud.seekLeft, Roles.volSeek),
         seekRight = if (hud.seekRight.isEmpty()) Word.none else of(hud.seekRight, Roles.volSeek),
     )
@@ -739,8 +743,8 @@ inline fun VolumeParts.eachLine(ink: VolumeInk, d: VolumeDraw, f: (name: String,
     val (artist, title) = d.lines
     val (oldArtist, oldTitle) = d.old
     if (d.cross) {
-        f("volume.title.old", ink.oldTitle, x + oldTitle.dx, oldTitle.dx, ink.titleBase, ink.oldTitlePx, oldTitle.alpha)
-        f("volume.artist.old", ink.oldArtist, x + oldArtist.dx, oldArtist.dx, ink.artistBase, ink.artistPx, oldArtist.alpha)
+        f("volume.title.old", ink.oldTitle, x + oldTitle.dx, oldTitle.dx, ink.oldTitleBase, ink.oldTitlePx, oldTitle.alpha)
+        f("volume.artist.old", ink.oldArtist, x + oldArtist.dx, oldArtist.dx, ink.oldArtistBase, ink.artistPx, oldArtist.alpha)
     }
     f("volume.title", ink.title, x + title.dx, title.dx, ink.titleBase, ink.titlePx, title.alpha)
     f("volume.artist", ink.artist, x + artist.dx, artist.dx, ink.artistBase, ink.artistPx, artist.alpha)
