@@ -1652,6 +1652,7 @@ class MusicHost<S : Any> internal constructor(
         openVolume(now())
         scope.launch(FailFast) {
             val stepped = act("volume step", LEVEL) { volume.step(d) } != null
+            if (stepped && key) hud.anchor(volume.percent())
             if (stepped && stack.overlay === volumeOverlay) volShow(now())
             if (key) plateKey(PlateKind.Step, d, stepped)
         }
