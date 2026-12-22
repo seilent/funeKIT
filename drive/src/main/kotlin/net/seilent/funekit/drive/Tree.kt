@@ -227,6 +227,15 @@ internal fun JsonWriter.rect(r: Rect) {
     endArray()
 }
 
+private fun JsonWriter.band(side: String, armed: Boolean, r: Rect) {
+    name(side)
+    beginObject()
+    name("armed").value(armed)
+    name("rect")
+    rect(r)
+    endObject()
+}
+
 internal fun pageOf(words: String): Int = words.trim().ifEmpty { "0" }.toIntOrNull()?.takeIf { it >= 0 } ?: throw Refusal("$UNKNOWN $words")
 
 internal fun tree(c: Call, b: Bound, words: String): String {
@@ -312,6 +321,19 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         endArray()
         name("hostFocus").value(h.hostFocus())
+        name("bands")
+        val ab = arbiterOf(b)
+        val bands = ab?.bands()
+        val abOn = ab?.rootOnScreen
+        if (bands == null || abOn == null) {
+            nullValue()
+        } else {
+            beginObject()
+            band("left", bands.edges, bands.left.translate(abOn))
+            band("right", bands.edges, bands.right.translate(abOn))
+            band("bottom", bands.bottom, bands.floor.translate(abOn))
+            endObject()
+        }
         name("npReady").value(m?.npReady)
         name("npIdle").value(m?.npIdle)
         name("npIdleAt").value(m?.npIdleAt)
