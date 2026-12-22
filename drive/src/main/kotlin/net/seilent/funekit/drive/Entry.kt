@@ -119,6 +119,7 @@ object Entry {
         "tree" -> tree(c, b, words)
         "wait" -> waitReply(c, b, words)
         "trace" -> Trace.call(c, words)
+        "plate" -> Plate.call(c, b, words)
         "aim" -> Aims.aim(c, b, words)
         "resolved" -> Watch.resolved(c, words)
         "saver" -> saverPin(c, b, words)

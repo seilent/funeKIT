@@ -569,6 +569,7 @@ class MusicHost<S : Any> internal constructor(
     internal val saver = SaverRun { np.stepTo(now(), false) }
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW, env.np.landscape)
     var volDrawn: VolumeDrawn? by mutableStateOf(null)
+    var plateLog: ((PlateMove) -> Unit)? = null
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
     private val volumeOverlay = Overlay(OverKind.Volume, hud) { if (hud.pendingSeek() != null) volSeek() }
@@ -1647,18 +1648,32 @@ class MusicHost<S : Any> internal constructor(
         if (holding() && !stack.holds(volumeOverlay)) return
         val t = now()
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.keyed(t)
-        volStep(d)
+        volStep(d, true)
     }
 
-    private fun volStep(d: Int) {
+    private fun volStep(d: Int, key: Boolean = false) {
+        if (key) plateKey(PlateKind.Key, d)
         openVolume(now())
         scope.launch(FailFast) {
-            if (act("volume step", LEVEL) { volume.step(d) } != null && stack.overlay === volumeOverlay) volShow(now())
+            val stepped = act("volume step", LEVEL) { volume.step(d) } != null
+            if (stepped && stack.overlay === volumeOverlay) volShow(now())
+            if (key) plateKey(PlateKind.Step, d, stepped)
         }
     }
 
     private fun plateTouched() {
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.touched(now())
+    }
+
+    private fun plateKey(kind: PlateKind, d: Int, stepped: Boolean? = null) {
+        plateLog?.invoke(PlateMove(kind, now(), volume.percent(), hud.number, hud.percent, hud.keep(), plateDrag(), volSets.size, d = d, stepped = stepped))
+    }
+
+    private fun plateDrag(): String = when {
+        hud.holding -> DRAG_HOLD
+        hud.keep() >= 0 -> DRAG_VOLUME
+        hud.pendingSeek() != null -> DRAG_SEEK
+        else -> DRAG_NONE
     }
 
     internal fun volSeekDue(): Boolean {
@@ -4107,7 +4122,8 @@ class MusicHost<S : Any> internal constructor(
                             if (c.isConsumed && !c.pressed) break
                             c.consume()
                             val (x, y) = u(c.position)
-                            hud.setStep(volume.stepPct())
+                            val pct = volume.stepPct()
+                            hud.setStep(pct)
                             plateTouched()
                             if (!c.pressed) {
                                 ended = true
@@ -4118,7 +4134,9 @@ class MusicHost<S : Any> internal constructor(
                             }
                             val p = volume.percent()
                             if (p in volSets) hud.took(p)
-                            volAct(hud.move(now(), x, y, p, volPos()))
+                            val a = hud.move(now(), x, y, p, volPos())
+                            plateLog?.invoke(PlateMove(PlateKind.Move, c.uptimeMillis, p, hud.number, hud.percent, hud.keep(), plateDrag(), volSets.size, stroke = d.uptimeMillis, y = y, act = a, step = pct, stride = hud.board.vol_slideStride.toDouble()))
+                            volAct(a)
                         }
                     } finally {
                         if (!ended) {

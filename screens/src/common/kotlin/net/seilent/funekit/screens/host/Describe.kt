@@ -90,6 +90,10 @@ const val LIBRARY_READY = "ready"
 const val TOAST_LINE = "line"
 const val TOAST_TITLE = "title"
 const val SIGNED_IN = "signed in"
+const val DRAG_HOLD = "hold"
+const val DRAG_VOLUME = "volume"
+const val DRAG_SEEK = "seek"
+const val DRAG_NONE = "none"
 
 class RowRead(
     val id: String,
@@ -150,6 +154,26 @@ class MusicRead(
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
 
 class PlateLines(val at: Long, val rest: Boolean, val clip: Rect, val lines: List<PlateLine>)
+
+enum class PlateKind { Move, Key, Step }
+
+class PlateMove(
+    val kind: PlateKind,
+    val t: Long,
+    val level: Int,
+    val number: Int,
+    val shown: Int,
+    val keep: Int,
+    val drag: String,
+    val sets: Int,
+    val stroke: Long? = null,
+    val y: Float? = null,
+    val act: VolumeHud.Act? = null,
+    val step: Int? = null,
+    val stride: Double? = null,
+    val d: Int? = null,
+    val stepped: Boolean? = null,
+)
 
 class HomeRead(val items: List<RowRead>, val front: Boolean, val tile: String?, val keyFocus: Boolean)
 
