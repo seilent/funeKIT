@@ -9,10 +9,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.DeadObjectException
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
 import android.util.JsonReader
 import android.util.JsonToken
+import android.util.JsonWriter
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
@@ -29,6 +31,17 @@ import java.util.concurrent.LinkedBlockingQueue
 import kotlin.system.exitProcess
 
 private const val ASYNC = 0
+private const val WAIT_FOR_RESULT = 1
+private const val SWITCH_TRIES = 25
+private const val SWITCH_GAP_MS = 100L
+private const val SWITCH_MS = 2500L
+private const val DUMP_MS = 2000L
+private const val DISPATCH_STATE = "Input Dispatcher State:"
+private const val DISPATCH_ANR = "Input Dispatcher State at time"
+private const val APP_SWITCH = "AppSwitch:"
+private const val NOT_PENDING = "AppSwitch: not pending"
+private const val FROZEN = "DispatchFrozen:"
+private const val SWITCH_ERR = "app-switch"
 private const val USER_SYSTEM = 0
 private const val TOUCH_DEVICE = 0
 private const val SYSTEM_UID = 1000
@@ -95,6 +108,16 @@ private class Sent(val t: Long, val a: String, val x: Float, val y: Float)
 
 private class Pressed(val downAt: Long, val code: Int)
 
+private class Press(val down: Long, val up: Long)
+
+private class Unsent(m: String) : Exception(m)
+
+private class Dispatch(val switch: String?, val frozen: String?, val at: Long, val ms: Long)
+
+private class SwitchRead(val reads: Int, val first: Dispatch, val last: Dispatch) {
+    val pending: Boolean get() = last.switch != null && last.switch != NOT_PENDING
+}
+
 private class Held(val seq: Int, val x: Float, val y: Float, val until: Long) {
     val fired = ArrayList<Sent>()
     var expired = false
@@ -111,6 +134,7 @@ object Inject {
     private var pressed: Pressed? = null
     private var dead: Thread? = null
     private var closed = false
+    @Volatile private var owed = false
     private var provider: Any? = null
     private var callMethod: Method? = null
 
@@ -141,6 +165,9 @@ object Inject {
             val b = Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "activity") as IBinder?
             Class.forName("android.app.IActivityManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, b)
         }
+    }
+    private val inputService: IBinder? = find("input service") {
+        Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "input") as IBinder?
     }
     private val getProvider: Method? = find("getContentProviderExternal") {
         manager?.javaClass?.let { c ->
@@ -225,6 +252,17 @@ object Inject {
         val verb = line.substringBefore(' ')
         val rest = line.substringAfter(' ', "").trim()
         held?.let { if (verb == "do" || verb == "show" || verb == "free" || verb == "key" && holdWord(rest) != null) return json { name("err").value("$HELD ${it.seq}") } }
+        if (owed && (verb == "do" || verb == "show" || verb == "key")) {
+            val r = try {
+                switchWait(SystemClock.uptimeMillis())
+            } catch (e: Exception) {
+                return json { name("err").value("$SWITCH_ERR owed ${text(e)}") }
+            }
+            if (r.pending) return json {
+                name("err").value("$SWITCH_ERR owed ${r.last.switch}")
+                switchRead(r)
+            }
+        }
         return when (verb) {
             "probe" -> probe()
             "call" -> {
@@ -297,6 +335,86 @@ object Inject {
         return r?.getString(REPLY_KEY) ?: json { name("err").value("$UNKNOWN reply") }
     }
 
+    private fun dispatch(): Dispatch {
+        val b = inputService ?: throw IllegalStateException("no input service")
+        val t = SystemClock.uptimeMillis()
+        val (r, w) = ParcelFileDescriptor.createPipe()
+        var dump: String? = null
+        var fault: Throwable? = null
+        val reader = Thread {
+            dump = try {
+                ParcelFileDescriptor.AutoCloseInputStream(r).bufferedReader().use { it.readText() }
+            } catch (e: IOException) {
+                null
+            }
+        }.also {
+            it.isDaemon = true
+            it.start()
+        }
+        val writer = Thread {
+            try {
+                w.use { b.dump(it.fileDescriptor, arrayOf()) }
+            } catch (e: Throwable) {
+                fault = e
+            }
+        }.also {
+            it.isDaemon = true
+            it.start()
+        }
+        writer.join(DUMP_MS)
+        reader.join(maxOf(1L, t + DUMP_MS - SystemClock.uptimeMillis()))
+        if (writer.isAlive || reader.isAlive) {
+            r.close()
+            throw IllegalStateException("input dump late")
+        }
+        fault?.let { throw it }
+        val s = dump ?: throw IllegalStateException("input dump unread")
+        if (DISPATCH_STATE !in s) throw IllegalStateException("no dispatcher state in the input dump")
+        val state = s.substringAfter(DISPATCH_STATE, "").substringBefore(DISPATCH_ANR).lineSequence().map { it.trim() }
+        return Dispatch(state.firstOrNull { it.startsWith(APP_SWITCH) }, state.firstOrNull { it.startsWith(FROZEN) }, t, SystemClock.uptimeMillis() - t)
+    }
+
+    private fun switchWait(from: Long): SwitchRead {
+        val first = dispatch()
+        var last = first
+        var reads = 1
+        while (last.switch != null && last.switch != NOT_PENDING && reads < SWITCH_TRIES && SystemClock.uptimeMillis() + SWITCH_GAP_MS - from <= SWITCH_MS) {
+            Thread.sleep(SWITCH_GAP_MS)
+            last = dispatch()
+            reads++
+        }
+        val r = SwitchRead(reads, first, last)
+        if (!r.pending) owed = false
+        return r
+    }
+
+    private fun JsonWriter.switchRead(r: SwitchRead) {
+        name("switch")
+        beginObject()
+        name("reads").value(r.reads)
+        name("first").value(r.first.switch)
+        name("firstAt").value(r.first.at)
+        name("last").value(r.last.switch)
+        name("lastAt").value(r.last.at)
+        name("frozen").value(r.last.frozen)
+        endObject()
+    }
+
+    private fun releaseRead(): String? {
+        if (!owed) return null
+        val j = try {
+            json { switchRead(switchWait(SystemClock.uptimeMillis())) }
+        } catch (e: Exception) {
+            json {
+                name("switch")
+                beginObject()
+                name("fault").value(text(e))
+                endObject()
+            }
+        }
+        return j.removeSurrounding("{", "}")
+    }
+
     private fun probe(): String {
         val fault = try {
             provider()
@@ -304,9 +422,26 @@ object Inject {
         } catch (e: Throwable) {
             text(e)
         }
-        val ok = inject != null && (setDisplay != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) && getProvider != null && callMethod != null && fault == null
+        var dumpFault: String? = null
+        val d = try {
+            dispatch()
+        } catch (e: Throwable) {
+            dumpFault = text(e)
+            null
+        }
+        if (d?.switch != null && d.switch != NOT_PENDING) owed = true
+        val ok = inject != null && (setDisplay != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) && getProvider != null && callMethod != null && fault == null && d != null
         return json {
             name("ok").value(ok)
+            name("dispatcher")
+            beginObject()
+            if (d != null) {
+                name("switch").value(d.switch)
+                name("ms").value(d.ms)
+            } else {
+                name("fault").value(dumpFault)
+            }
+            endObject()
             name("inject").value(inject?.let { "${it.declaringClass.name}.${it.name}" })
             name("display").value(0)
             name("setDisplayId").value(setDisplay != null)
@@ -334,14 +469,14 @@ object Inject {
         }
     }
 
-    private fun send(e: InputEvent, display: Int) {
+    private fun send(e: InputEvent, display: Int, mode: Int = ASYNC) {
         try {
             val i = inject ?: throw IllegalStateException("no injectInputEvent")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val d = setDisplay ?: throw IllegalStateException("no setDisplayId")
                 unwrap { d.invoke(e, display) }
             }
-            if (unwrap { i.invoke(input, e, ASYNC) } != true) throw IllegalStateException("injectInputEvent refused")
+            if (unwrap { i.invoke(input, e, mode) } != true) throw IllegalStateException("injectInputEvent refused")
         } finally {
             (e as? MotionEvent)?.recycle()
         }
@@ -381,7 +516,7 @@ object Inject {
             }
             synchronized(lock) {
                 if (closed) throw IllegalStateException("closed")
-                send(motion(t0, t, action, x, y), display)
+                send(motion(t0, t, action, x, y), display, if (action == MotionEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
                 open = when (action) {
                     MotionEvent.ACTION_DOWN -> Open(t0, x, y, display)
                     MotionEvent.ACTION_UP -> null
@@ -473,6 +608,7 @@ object Inject {
         } catch (e: InterruptedException) {
             return
         }
+        if (held === h) releaseRead()?.let { System.err.println(it) }
         synchronized(lock) {
             if (held !== h || closed) return
             h.fault = cancelOpen(h.fired)
@@ -482,6 +618,7 @@ object Inject {
 
     private fun lift(): String {
         val h = held ?: return json { name("err").value(NOT_HELD) }
+        val sw = releaseRead()
         val sent = ArrayList<Sent>()
         var expired = false
         val fault = synchronized(lock) {
@@ -506,7 +643,7 @@ object Inject {
             }
         }
         if (fault != null) cancelOpen(sent)
-        val head = "{\"seq\":${h.seq},"
+        val head = "{\"seq\":${h.seq}," + (sw?.let { "$it," } ?: "")
         if (fault != null) return "$head\"events\":${events(sent)}," + json { name("err").value("inject $fault") }.substring(1)
         val ev = events(if (expired) h.fired else sent)
         h.fault?.let { return "$head\"events\":$ev," + json { name("err").value("$EXPIRED inject $it") }.substring(1) }
@@ -520,6 +657,12 @@ object Inject {
     }
 
     private fun free(): String {
+        val sw = releaseRead()
+        val r = freeAll()
+        return if (sw == null) r else r.dropLast(1) + ",$sw}"
+    }
+
+    private fun freeAll(): String {
         val before = drive("state", null)
         val st = parse(before)
         (st["err"] as? String)?.let { return freed(it, emptyList(), before) }
@@ -605,33 +748,38 @@ object Inject {
     private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0) {
         synchronized(lock) {
             if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
-            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0)
+            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0, if (action == KeyEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
         }
     }
 
     private fun holdWord(rest: String): String? = rest.substringAfter(' ', "").trim().takeIf { it.startsWith(MS) }
 
-    private fun press(code: Int, meta: Int, ms: Long): Long {
+    private fun press(code: Int, meta: Int, ms: Long): Press {
         val t = SystemClock.uptimeMillis()
         synchronized(lock) {
-            sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
+            try {
+                sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
+            } catch (e: Exception) {
+                throw Unsent(text(e))
+            }
             pressed = Pressed(t, code)
         }
         val u = t + ms
-        var up = false
+        var up = -1L
         try {
             until(u)
         } finally {
             synchronized(lock) {
                 if (pressed != null) {
                     pressed = null
-                    sendKey(t, maxOf(u, SystemClock.uptimeMillis()), KeyEvent.ACTION_UP, code, meta)
-                    up = true
+                    val s = maxOf(u, SystemClock.uptimeMillis())
+                    sendKey(t, s, KeyEvent.ACTION_UP, code, meta)
+                    up = s
                 }
             }
         }
-        if (!up) throw IllegalStateException("closed")
-        return t
+        if (up < 0) throw IllegalStateException("closed")
+        return Press(t, up)
     }
 
     private fun hold(k: String, word: String): String {
@@ -642,23 +790,39 @@ object Inject {
         val ms = word.removePrefix(MS).toLongOrNull() ?: return json { name("err").value("$UNKNOWN $word") }
         if (ms !in 1..HOLD_MAX_MS) return json { name("err").value(BAD_BOUND) }
         if (host != null) admit(host)?.let { return it }
-        val t = press(code, 0, ms)
-        val u = t + ms
+        val p = try {
+            press(code, 0, ms)
+        } catch (e: Unsent) {
+            return unsent(n, ms, e)
+        }
         return json {
             name("key").value(n)
             name("ms").value(ms)
-            name("events")
-            beginArray()
-            beginObject()
-            name("t").value(t)
-            name("a").value(DOWN)
-            endObject()
-            beginObject()
-            name("t").value(u)
-            name("a").value(UP)
-            endObject()
-            endArray()
+            keyEvents(p)
         }
+    }
+
+    private fun unsent(k: String, ms: Long?, e: Unsent): String = json {
+        name("err").value("inject ${e.message}")
+        name("key").value(k)
+        ms?.let { name("ms").value(it) }
+        name("events")
+        beginArray()
+        endArray()
+    }
+
+    private fun JsonWriter.keyEvents(p: Press) {
+        name("events")
+        beginArray()
+        beginObject()
+        name("t").value(p.down)
+        name("a").value(DOWN)
+        endObject()
+        beginObject()
+        name("t").value(p.up)
+        name("a").value(UP)
+        endObject()
+        endArray()
     }
 
     private fun key(k: String): String {
@@ -676,21 +840,30 @@ object Inject {
             if (r["entry"] != true || r["field"] != true || r["window"] != true) return json { name("err").value("refused $NOT_FOCUSED") }
         }
         if (host != null) admit(host)?.let { return it }
-        val t = press(code, meta, KEY_MS)
-        val u = t + KEY_MS
-        return json {
+        val p = try {
+            press(code, meta, KEY_MS)
+        } catch (e: Unsent) {
+            return unsent(k, null, e)
+        }
+        if (code != KeyEvent.KEYCODE_HOME) return json {
             name("key").value(k)
-            name("events")
-            beginArray()
-            beginObject()
-            name("t").value(t)
-            name("a").value(DOWN)
-            endObject()
-            beginObject()
-            name("t").value(u)
-            name("a").value(UP)
-            endObject()
-            endArray()
+            keyEvents(p)
+        }
+        owed = true
+        val r = try {
+            switchWait(p.up)
+        } catch (e: Exception) {
+            return json {
+                name("err").value("$SWITCH_ERR ${text(e)}")
+                name("key").value(k)
+                keyEvents(p)
+            }
+        }
+        return json {
+            if (r.pending) name("err").value("$SWITCH_ERR ${r.last.switch}")
+            name("key").value(k)
+            keyEvents(p)
+            switchRead(r)
         }
     }
 
@@ -779,6 +952,7 @@ object Inject {
     }
 
     private fun close() {
+        if (!closed) releaseRead()?.let { System.err.println(it) }
         synchronized(lock) {
             if (closed) return
             closed = true
