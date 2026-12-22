@@ -1658,6 +1658,28 @@ class MusicHost<S : Any> internal constructor(
         }
     }
 
+    private var tabUp = false
+    private var tabDown = false
+
+    fun volumeDown(d: Int, repeat: Boolean, nav: Boolean) {
+        val o = stack.overlay
+        val f = fieldRun?.takeIf { o != null && it.over === o && it.sheet.hud.shown }
+        val adjust = o != null && (range?.first === o || f != null)
+        if (repeat) {
+            if (!(if (d > 0) tabUp else tabDown) && !adjust) volPress(d)
+            return
+        }
+        val tab = nav && o != null && adjust && !o.closing && !(f?.sheet?.hud ?: rangeHud).hiding
+        if (d > 0) tabUp = tab else tabDown = tab
+        if (!adjust) volPress(d)
+    }
+
+    fun volumeUp(d: Int, heldMs: Long, canceled: Boolean) {
+        val tab = if (d > 0) tabUp else tabDown
+        if (d > 0) tabUp = false else tabDown = false
+        if (tab && !canceled && heldMs < Tok.input_volumeHoldMs.toLong()) fieldKey(d)
+    }
+
     private fun plateTouched() {
         if (stack.phase == Phase.Rest && stack.top?.let(::isNp) == true) np.touched(now())
     }

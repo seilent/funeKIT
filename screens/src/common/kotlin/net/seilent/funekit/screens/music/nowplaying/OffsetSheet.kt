@@ -118,7 +118,7 @@ class OffsetSheet(val edit: OffsetEdit, private val input: () -> Unit, private v
     }
 
     override fun key(d: Int): Boolean {
-        if (!hud.shown) return false
+        if (!hud.shown || hud.hiding) return false
         input()
         edit.coarse(d)
         refresh()
