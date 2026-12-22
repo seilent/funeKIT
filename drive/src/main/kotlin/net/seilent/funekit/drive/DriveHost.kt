@@ -32,6 +32,7 @@ enum class HostKey(val code: Int, val saver: Boolean) {
     BUTTON_R2(KeyEvent.KEYCODE_BUTTON_R2, false),
     BUTTON_START(KeyEvent.KEYCODE_BUTTON_START, false),
     BUTTON_SELECT(KeyEvent.KEYCODE_BUTTON_SELECT, false),
+    MEDIA_PLAY_PAUSE(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, false),
     ;
 
     companion object {
@@ -39,7 +40,8 @@ enum class HostKey(val code: Int, val saver: Boolean) {
             BUTTON_A, BUTTON_B, BUTTON_X, BUTTON_Y, BUTTON_L1, BUTTON_R1, BUTTON_L2, BUTTON_R2, BUTTON_START,
             BUTTON_SELECT,
         )
-        val held: Set<HostKey> = setOf(BUTTON_L2, BUTTON_R2)
+        val held: Set<HostKey> = setOf(BUTTON_L2, BUTTON_R2, MEDIA_PLAY_PAUSE)
+        val long: Set<HostKey> = setOf(MEDIA_PLAY_PAUSE)
     }
 }
 
@@ -63,6 +65,7 @@ interface DriveHost {
     fun keys(): Set<HostKey> = emptySet()
     fun hostFocus(): String? = null
     fun photoSettled(): Boolean? = null
+    fun admits(k: HostKey): Boolean = true
 }
 
 internal class Bound(val host: DriveHost, val window: DriveWindow) {

@@ -42,6 +42,9 @@ private const val APP_SWITCH = "AppSwitch:"
 private const val NOT_PENDING = "AppSwitch: not pending"
 private const val FROZEN = "DispatchFrozen:"
 private const val SWITCH_ERR = "app-switch"
+private const val ADMIT_LEAD_MS = 50L
+private const val SHORT = "short"
+private const val REPEAT = "repeat"
 private const val USER_SYSTEM = 0
 private const val TOUCH_DEVICE = 0
 private const val SYSTEM_UID = 1000
@@ -745,10 +748,10 @@ object Inject {
         return parts.joinToString(",", "{", "}")
     }
 
-    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0) {
+    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0, repeat: Int = 0) {
         synchronized(lock) {
             if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
-            send(KeyEvent(downAt, t, action, code, 0, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0, if (action == KeyEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
+            send(KeyEvent(downAt, t, action, code, repeat, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0, if (action == KeyEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
         }
     }
 
@@ -789,6 +792,7 @@ object Inject {
         val code = dpad ?: host?.code ?: return json { name("err").value("refused $k") }
         val ms = word.removePrefix(MS).toLongOrNull() ?: return json { name("err").value("$UNKNOWN $word") }
         if (ms !in 1..HOLD_MAX_MS) return json { name("err").value(BAD_BOUND) }
+        if (host != null && host in HostKey.long) return longHold(host, ms)
         if (host != null) admit(host)?.let { return it }
         val p = try {
             press(code, 0, ms)
@@ -811,6 +815,98 @@ object Inject {
         endArray()
     }
 
+    private fun admitted(read: String, host: HostKey): String? {
+        val r = parse(read)
+        if (r["err"] != null) return read
+        if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
+        return null
+    }
+
+    private fun longHold(host: HostKey, ms: Long): String {
+        val first = drive("keys", null)
+        admitted(first, host)?.let { return it }
+        val l = (parse(first)["longPress"] as? Number)?.toLong() ?: return json { name("err").value("$UNKNOWN longPress") }
+        if (ms <= l) return json { name("err").value("refused $SHORT $l") }
+        val t = SystemClock.uptimeMillis()
+        synchronized(lock) {
+            try {
+                sendKey(t, t, KeyEvent.ACTION_DOWN, host.code, 0)
+            } catch (e: Exception) {
+                return unsent(host.name, ms, Unsent(text(e)))
+            }
+            pressed = Pressed(t, host.code)
+        }
+        var repeatAt = -1L
+        var readAt = -1L
+        var readEnd = -1L
+        var refusal: String? = null
+        var upAt = -1L
+        try {
+            until(t + l - ADMIT_LEAD_MS)
+            readAt = SystemClock.uptimeMillis()
+            refusal = try {
+                admitted(drive("keys", null), host)
+            } catch (e: Exception) {
+                json { name("err").value(text(e)) }
+            }
+            readEnd = SystemClock.uptimeMillis()
+            if (refusal == null) {
+                until(t + l)
+                synchronized(lock) {
+                    if (pressed == null) throw IllegalStateException("closed")
+                    val s = SystemClock.uptimeMillis()
+                    refusal = try {
+                        sendKey(t, s, KeyEvent.ACTION_DOWN, host.code, 0, KeyEvent.FLAG_LONG_PRESS, 1)
+                        repeatAt = s
+                        null
+                    } catch (e: Exception) {
+                        json { name("err").value("inject ${text(e)}") }
+                    }
+                }
+                if (refusal == null) until(t + ms)
+            }
+        } finally {
+            synchronized(lock) {
+                if (pressed != null) {
+                    pressed = null
+                    val s = SystemClock.uptimeMillis()
+                    sendKey(t, s, KeyEvent.ACTION_UP, host.code, 0, KeyEvent.FLAG_CANCELED)
+                    upAt = s
+                }
+            }
+        }
+        if (upAt < 0) throw IllegalStateException("closed")
+        val body = json {
+            name("key").value(host.name)
+            name("ms").value(ms)
+            name("longPress").value(l)
+            name("late").value(repeatAt >= 0 && readEnd > t + l)
+            name("admit")
+            beginObject()
+            name("start").value(readAt)
+            name("end").value(readEnd)
+            endObject()
+            name("events")
+            beginArray()
+            beginObject()
+            name("t").value(t)
+            name("a").value(DOWN)
+            endObject()
+            if (repeatAt >= 0) {
+                beginObject()
+                name("t").value(repeatAt)
+                name("a").value(REPEAT)
+                endObject()
+            }
+            beginObject()
+            name("t").value(upAt)
+            name("a").value(UP)
+            endObject()
+            endArray()
+        }
+        return if (refusal == null) body else "${refusal.dropLast(1)},${body.drop(1)}"
+    }
+
     private fun JsonWriter.keyEvents(p: Press) {
         name("events")
         beginArray()
@@ -830,7 +926,7 @@ object Inject {
         val shift = k.startsWith(SHIFT)
         val n = k.removePrefix(SHIFT)
         val plain = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' }
-        val host = if (plain == null && own) HostKey.entries.firstOrNull { it.name == k } else null
+        val host = if (plain == null && own) HostKey.entries.firstOrNull { it.name == k && it !in HostKey.long } else null
         val code = plain ?: host?.code ?: return json { name("err").value("refused $k") }
         val meta = if (shift || n == COLON) SHIFT_META else 0
         if (n in TEXT_KEYS) {
@@ -867,13 +963,7 @@ object Inject {
         }
     }
 
-    private fun admit(host: HostKey): String? {
-        val read = drive("keys", null)
-        val r = parse(read)
-        if (r["err"] != null) return read
-        if ((r["keys"] as? List<*>)?.contains(host.name) != true) return json { name("err").value("refused $NOT_ADMITTED") }
-        return null
-    }
+    private fun admit(host: HostKey): String? = admitted(drive("keys", null), host)
 
     private fun code(e: String): String = e.substringBefore(' ')
 

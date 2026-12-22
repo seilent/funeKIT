@@ -2,6 +2,7 @@ package net.seilent.funekit.drive
 
 import android.util.JsonWriter
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
@@ -476,7 +477,7 @@ internal fun keysReply(c: Call, b: Bound): String {
         epoch(c)
         name("keys")
         beginArray()
-        if (open) for (k in listed) if (!k.saver || saver) value(k.name)
+        if (open) for (k in listed) if ((!k.saver || saver) && b.host.admits(k)) value(k.name)
         endArray()
         name("listed")
         beginArray()
@@ -484,6 +485,7 @@ internal fun keysReply(c: Call, b: Bound): String {
         endArray()
         name("window").value(window)
         name("saver").value(saver)
+        name("longPress").value(ViewConfiguration.getLongPressTimeout())
     }
 }
 
