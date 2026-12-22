@@ -36,9 +36,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val BISECT = 17
-private const val HALF = 2
-
 const val TOAST = "toast"
 
 enum class ToastPlace { Top, Bottom }
@@ -55,16 +52,6 @@ fun toastOver(over: OverKind?, holdUp: Boolean = false): Boolean = when (over) {
 }
 
 fun toastSurface(s: Scale, navHere: Boolean): Int = if (navHere) navBand(s).y0 else s.heightPx
-
-fun expOut6Inverse(e: Float): Float {
-    var lo = 0f
-    var hi = 1f
-    repeat(BISECT) {
-        val mid = (lo + hi) / HALF
-        if (Curves.expOut6.at(mid) < e) lo = mid else hi = mid
-    }
-    return hi
-}
 
 class ToastLook(val y: Int, val h: Int, val stripBottom: Int, val scrim: Float, val clip: Edges, val alpha: Float, val lit: Float)
 

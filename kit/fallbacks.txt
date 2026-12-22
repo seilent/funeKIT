@@ -3,7 +3,6 @@ FB-slide 2026-11-13 the committed swipe from home to the drawer slides home out 
 FB-page 2026-11-11 a phone page takes the A105 physical size: the 407.94 ppi reference, a 0.9 deadband, a 0.5 floor and a 1.1 axis trust on the density report
 FB-lit-1 pending the pillarbox offset is half the spare width
 FB-lit-2 pending Selawik SemiLight keyed at weight 350
-FB-lit-5 pending the toast expOut6 inverse in 17 bisections, cited at the funeOS seed set, absent at v0.5.3.1
 FB-lit-7 pending icons and software covers share 1/16 of the memory class, provisional
 FB-lit-8 pending a low RAM device gives icons and covers 1/32 of the memory class, provisional
 FB-lit-9 pending the T7 pane scales about its vertical centre, cited at the funeOS seed set, the funeOS T7 differs
