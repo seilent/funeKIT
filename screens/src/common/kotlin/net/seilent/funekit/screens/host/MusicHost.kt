@@ -1418,11 +1418,30 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun screenOff() {
+        volDue = false
+        tabUp = false
+        tabDown = false
+        padRepeat?.stop()
+        padSeekEnd()
+        offRange()
         val shown = stack.overlay?.takeIf(::offCloses)
         val queued = menuOvers.firstOrNull { stack.holds(it) && offCloses(it) }
         if (shown != null) offShown(shown)
         if (queued != null) offQueued(queued)
+        fieldRun?.takeIf { it.entry }?.dropped = true
+        if (stack.overlay === volumeOverlay) stack.dropNow(volumeOverlay) else if (stack.holds(volumeOverlay)) stack.cutOverlay(volumeOverlay)
         stack.landAll(stack.clock)
+        toast.hide()
+        fails.tick(toast, true, false, mounts, now(), failFits())
+    }
+
+    private fun offRange() {
+        val (o, src) = range ?: return
+        val shown = stack.overlay === o
+        if (!shown && !stack.holds(o)) return
+        rangeKeep(o, src)
+        range = null
+        if (shown) stack.dropNow(o) else stack.cutOverlay(o)
     }
 
     private fun offCloses(o: Overlay): Boolean =
@@ -1495,16 +1514,20 @@ class MusicHost<S : Any> internal constructor(
 
     private fun rangeEnd(typed: Boolean) {
         val (o, src) = range ?: return
-        src.finish()
-        edit?.takeIf { it.first === o }?.let { (_, m) ->
-            m.endEdit()
-            edit = null
-        }
+        rangeKeep(o, src)
         if (typed) {
             range = null
             stack.cut()
         } else {
             stack.close()
+        }
+    }
+
+    private fun rangeKeep(o: Overlay, src: RowAdjust) {
+        src.finish()
+        edit?.takeIf { it.first === o }?.let { (_, m) ->
+            m.endEdit()
+            edit = null
         }
     }
 
@@ -1944,12 +1967,12 @@ class MusicHost<S : Any> internal constructor(
     private fun failTick(fits: (String) -> Boolean) {
         val t = now()
         val kind = stack.overlay?.kind
-        val blocked = kind == OverKind.Dlg || kind == OverKind.Jump || kind == OverKind.Volume
+        val blocked = kind == OverKind.Dlg || kind == OverKind.Jump || kind == OverKind.Volume || idle?.lit == false
         fails.tick(toast, blocked, !blocked && stack.phase == Phase.Rest && !homeBusy(t), mounts, t, fits)
         if (!trackOwed) return
         if (listOfNotNull(stack.top, stack.turn?.to).any(::isNp)) {
             trackOwed = false
-        } else if (!fails.busy(toast, t)) {
+        } else if (idle?.lit != false && !fails.busy(toast, t)) {
             trackOwed = false
             if (np.shown.track != null) trackToast()
         }
@@ -3793,7 +3816,7 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             while (stack.overlay != null || stack.moving) withFrameMillis { }
             if (fieldRun !== r || r.gen != gen) return@launch
-            if (!r.reopens()) {
+            if (r.dropped || !r.reopens()) {
                 fieldEnd()
                 return@launch
             }
@@ -5214,6 +5237,7 @@ private class FieldRun(val sheet: FieldSheet, val owner: Any?, val reopens: () -
     var over: Overlay? = null
     var entry by mutableStateOf(false)
     var reopen = false
+    var dropped = false
     var gen = 0
     var held = 0
     var at = 0

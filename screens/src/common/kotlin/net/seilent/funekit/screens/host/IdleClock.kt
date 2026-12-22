@@ -39,7 +39,8 @@ class IdleClock(now0: Long) {
     private val holds = HashSet<HostHold>()
     private var live = false
     private var focused = true
-    private var lit = true
+    internal var lit = true
+        private set
 
     fun touch(action: Int, now: Long) {
         when (action) {
