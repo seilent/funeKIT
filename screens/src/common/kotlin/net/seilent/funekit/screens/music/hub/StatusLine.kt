@@ -21,6 +21,7 @@ import net.seilent.funekit.screens.music.pivots
 
 const val NO_CARD = "no card"
 const val CARD_ERROR = "card error"
+const val FORMAT_NOT_FINISHED = "format not finished"
 const val LIBRARY_ERROR = "library error"
 
 fun statusWord(card: Card, down: Down): String = when (down) {
@@ -28,6 +29,7 @@ fun statusWord(card: Card, down: Down): String = when (down) {
     Down.None -> when (card) {
         Card.Out -> NO_CARD
         Card.Error -> CARD_ERROR
+        Card.Unfinished -> FORMAT_NOT_FINISHED
         Card.Present, Card.Held -> ""
     }
 }

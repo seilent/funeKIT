@@ -93,7 +93,7 @@ class NoCard : Exception("card not available")
 
 class NoSpace : Exception("no space")
 
-enum class Card { Present, Out, Error, Held }
+enum class Card { Present, Out, Error, Held, Unfinished }
 
 enum class Down { None, Open }
 
