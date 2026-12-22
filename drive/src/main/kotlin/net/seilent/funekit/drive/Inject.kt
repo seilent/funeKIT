@@ -77,6 +77,9 @@ private const val SHIFT = "SHIFT+"
 private const val COLON = "COLON"
 private const val SHIFT_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
 private const val NOT_ADMITTED = "not-admitted"
+private const val NO_TARGET_INJECT = "no-target-inject"
+private const val TARGET_MISMATCH = "target-mismatch"
+private const val MISMATCH_TEXT = "was not directed at a window owned by uid"
 private const val MS = "ms="
 private const val KEY_UP = "keyup"
 private const val KEY_DOWN = "key-down"
@@ -109,11 +112,13 @@ private class Open(val downAt: Long, var x: Float, var y: Float, val display: In
 
 private class Sent(val t: Long, val a: String, val x: Float, val y: Float)
 
-private class Pressed(val downAt: Long, val code: Int)
+private class Pressed(val downAt: Long, val code: Int, val uid: Int? = null)
 
 private class Press(val down: Long, val up: Long)
 
 private class Unsent(m: String) : Exception(m)
+
+private class Mismatch(m: String) : Exception(m)
 
 private class Dispatch(val switch: String?, val frozen: String?, val at: Long, val ms: Long)
 
@@ -171,6 +176,12 @@ object Inject {
     }
     private val inputService: IBinder? = find("input service") {
         Class.forName("android.os.ServiceManager").getMethod("getService", String::class.java).invoke(null, "input") as IBinder?
+    }
+    private val inputManager: Any? = find("IInputManager") {
+        inputService?.let { Class.forName("android.hardware.input.IInputManager\$Stub").getMethod("asInterface", IBinder::class.java).invoke(null, it) }
+    }
+    private val injectTarget: Method? = find("injectInputEventToTarget") {
+        inputManager?.javaClass?.getMethod("injectInputEventToTarget", InputEvent::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
     }
     private val getProvider: Method? = find("getContentProviderExternal") {
         manager?.javaClass?.let { c ->
@@ -446,6 +457,7 @@ object Inject {
             }
             endObject()
             name("inject").value(inject?.let { "${it.declaringClass.name}.${it.name}" })
+            name("target").value(injectTarget?.let { "${it.declaringClass.name}.${it.name}" })
             name("display").value(0)
             name("setDisplayId").value(setDisplay != null)
             name("methods")
@@ -472,17 +484,29 @@ object Inject {
         }
     }
 
-    private fun send(e: InputEvent, display: Int, mode: Int = ASYNC) {
+    private fun send(e: InputEvent, display: Int, mode: Int = ASYNC, uid: Int? = null) {
         try {
-            val i = inject ?: throw IllegalStateException("no injectInputEvent")
+            val i = if (uid == null) inject ?: throw IllegalStateException("no injectInputEvent") else injectTarget ?: throw IllegalStateException("no injectInputEventToTarget")
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val d = setDisplay ?: throw IllegalStateException("no setDisplayId")
                 unwrap { d.invoke(e, display) }
             }
-            if (unwrap { i.invoke(input, e, mode) } != true) throw IllegalStateException("injectInputEvent refused")
+            if (uid == null) {
+                if (unwrap { i.invoke(input, e, mode) } != true) throw IllegalStateException("injectInputEvent refused")
+            } else if (targeted(i, e, mode, uid) != true) {
+                throw IllegalStateException("injectInputEventToTarget refused")
+            }
         } finally {
             (e as? MotionEvent)?.recycle()
         }
+    }
+
+    private fun targeted(i: Method, e: InputEvent, mode: Int, uid: Int): Any? = try {
+        i.invoke(inputManager, e, mode, uid)
+    } catch (x: InvocationTargetException) {
+        val t = x.targetException
+        if (t is IllegalArgumentException && t.message?.contains(MISMATCH_TEXT) == true) throw Mismatch(text(t))
+        throw t
     }
 
     private fun motion(downAt: Long, t: Long, action: Int, x: Float, y: Float): MotionEvent {
@@ -670,20 +694,23 @@ object Inject {
         val st = parse(before)
         (st["err"] as? String)?.let { return freed(it, emptyList(), before) }
         val down = (st["keys"] as? List<*>).orEmpty().mapNotNull { (it as? Number)?.toInt() }
-        val listed = if (own && down.any { it !in PAD_KEYS.values }) {
+        val keys = if (own && down.any { it !in PAD_KEYS.values }) {
             val r = parse(drive("keys", null))
             (r["err"] as? String)?.let { return freed(it, emptyList(), before) }
-            val names = (r["listed"] as? List<*>).orEmpty()
-            HostKey.entries.filter { it.name in names }.map { it.code }
+            r
         } else {
-            emptyList()
+            null
         }
+        val hostUid = (keys?.get("hostUid") as? Number)?.toInt()?.takeIf { injectTarget != null }
+        val names = (keys?.get("listed") as? List<*>).orEmpty()
+        val long = HostKey.long.map { it.code }
+        val listed = HostKey.entries.filter { it.name in names && (it !in HostKey.long || hostUid != null) }.map { it.code }
         val (ours, kept) = down.partition { it in PAD_KEYS.values || it in listed }
         val ups = ArrayList<String>()
         for (code in ours) {
             val t = SystemClock.uptimeMillis()
             try {
-                sendKey(t, t, KeyEvent.ACTION_UP, code, 0, KeyEvent.FLAG_CANCELED)
+                sendKey(t, t, KeyEvent.ACTION_UP, code, 0, KeyEvent.FLAG_CANCELED, uid = if (code in long) hostUid else null)
             } catch (e: Exception) {
                 return freed("inject ${text(e)}", ups, before, kept)
             }
@@ -748,10 +775,10 @@ object Inject {
         return parts.joinToString(",", "{", "}")
     }
 
-    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0, repeat: Int = 0) {
+    private fun sendKey(downAt: Long, t: Long, action: Int, code: Int, meta: Int, flags: Int = 0, repeat: Int = 0, uid: Int? = null) {
         synchronized(lock) {
             if (closed && action == KeyEvent.ACTION_DOWN) throw IllegalStateException("closed")
-            send(KeyEvent(downAt, t, action, code, repeat, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0, if (action == KeyEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
+            send(KeyEvent(downAt, t, action, code, repeat, meta, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags, InputDevice.SOURCE_KEYBOARD), 0, if (action == KeyEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC, uid)
         }
     }
 
@@ -806,8 +833,10 @@ object Inject {
         }
     }
 
-    private fun unsent(k: String, ms: Long?, e: Unsent): String = json {
-        name("err").value("inject ${e.message}")
+    private fun unsent(k: String, ms: Long?, e: Unsent): String = noEvents("inject ${e.message}", k, ms)
+
+    private fun noEvents(err: String, k: String, ms: Long?): String = json {
+        name("err").value(err)
         name("key").value(k)
         ms?.let { name("ms").value(it) }
         name("events")
@@ -823,18 +852,23 @@ object Inject {
     }
 
     private fun longHold(host: HostKey, ms: Long): String {
+        if (injectTarget == null) return json { name("err").value("refused $NO_TARGET_INJECT") }
         val first = drive("keys", null)
         admitted(first, host)?.let { return it }
-        val l = (parse(first)["longPress"] as? Number)?.toLong() ?: return json { name("err").value("$UNKNOWN longPress") }
+        val r = parse(first)
+        val l = (r["longPress"] as? Number)?.toLong() ?: return json { name("err").value("$UNKNOWN longPress") }
+        val uid = (r["hostUid"] as? Number)?.toInt() ?: return json { name("err").value("$UNKNOWN hostUid") }
         if (ms <= l) return json { name("err").value("refused $SHORT $l") }
         val t = SystemClock.uptimeMillis()
         synchronized(lock) {
             try {
-                sendKey(t, t, KeyEvent.ACTION_DOWN, host.code, 0)
+                sendKey(t, t, KeyEvent.ACTION_DOWN, host.code, 0, uid = uid)
+            } catch (e: Mismatch) {
+                return noEvents("refused $TARGET_MISMATCH", host.name, ms)
             } catch (e: Exception) {
                 return unsent(host.name, ms, Unsent(text(e)))
             }
-            pressed = Pressed(t, host.code)
+            pressed = Pressed(t, host.code, uid)
         }
         var repeatAt = -1L
         var readAt = -1L
@@ -856,9 +890,11 @@ object Inject {
                     if (pressed == null) throw IllegalStateException("closed")
                     val s = SystemClock.uptimeMillis()
                     refusal = try {
-                        sendKey(t, s, KeyEvent.ACTION_DOWN, host.code, 0, KeyEvent.FLAG_LONG_PRESS, 1)
+                        sendKey(t, s, KeyEvent.ACTION_DOWN, host.code, 0, KeyEvent.FLAG_LONG_PRESS, 1, uid)
                         repeatAt = s
                         null
+                    } catch (e: Mismatch) {
+                        json { name("err").value("refused $TARGET_MISMATCH") }
                     } catch (e: Exception) {
                         json { name("err").value("inject ${text(e)}") }
                     }
@@ -870,7 +906,7 @@ object Inject {
                 if (pressed != null) {
                     pressed = null
                     val s = SystemClock.uptimeMillis()
-                    sendKey(t, s, KeyEvent.ACTION_UP, host.code, 0, KeyEvent.FLAG_CANCELED)
+                    sendKey(t, s, KeyEvent.ACTION_UP, host.code, 0, KeyEvent.FLAG_CANCELED, uid = uid)
                     upAt = s
                 }
             }
@@ -1050,7 +1086,7 @@ object Inject {
             pressed?.let {
                 pressed = null
                 try {
-                    sendKey(it.downAt, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, it.code, 0, KeyEvent.FLAG_CANCELED)
+                    sendKey(it.downAt, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, it.code, 0, KeyEvent.FLAG_CANCELED, uid = it.uid)
                 } catch (e: Exception) {
                     System.err.println(text(e))
                 }

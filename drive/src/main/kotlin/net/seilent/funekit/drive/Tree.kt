@@ -1,5 +1,6 @@
 package net.seilent.funekit.drive
 
+import android.os.Process
 import android.util.JsonWriter
 import android.view.View
 import android.view.ViewConfiguration
@@ -508,6 +509,7 @@ internal fun keysReply(c: Call, b: Bound): String {
         name("window").value(window)
         name("saver").value(saver)
         name("longPress").value(ViewConfiguration.getLongPressTimeout())
+        name("hostUid").value(Process.myUid())
     }
 }
 
