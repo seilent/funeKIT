@@ -249,6 +249,7 @@ import net.seilent.funekit.screens.music.nowplaying.NpPart
 import net.seilent.funekit.screens.music.nowplaying.NpPicture
 import net.seilent.funekit.screens.music.nowplaying.NpShown
 import net.seilent.funekit.screens.music.nowplaying.NpSplit
+import net.seilent.funekit.screens.music.nowplaying.NpStill
 import net.seilent.funekit.screens.music.nowplaying.OffsetSheet
 import net.seilent.funekit.screens.music.nowplaying.Variant
 import net.seilent.funekit.screens.music.nowplaying.holding
@@ -539,6 +540,7 @@ class MusicHost<S : Any> internal constructor(
     private var saverGrow by mutableStateOf(Bleed())
     private var sceneTail by mutableStateOf(false)
     private var groundSeen by mutableStateOf(false to false)
+    private var hideReady by mutableStateOf(false)
     private var coverAsked = false
     private val saverCover = SaverCover()
     private val sceneNow = derivedStateOf { saverShown || sceneTail }
@@ -3106,6 +3108,11 @@ class MusicHost<S : Any> internal constructor(
                             clipped = { !sceneShown },
                             halfInks = npHalfInks,
                             under = ::npUnder,
+                            still = when {
+                                !saver.up || stack.top != sc -> NpStill.Live
+                                saver.hiding -> if (hideReady) NpStill.Hide else NpStill.Live
+                                else -> NpStill.Show
+                            },
                         )
                     }
                 }
@@ -3391,7 +3398,8 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     private fun NpBackdropFeed() {
         val shown = saverShown
-        val asked = saver.up && !saver.hiding && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
+        val hiding = saver.hiding
+        val asked = saver.up && !hiding && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && !app.backdropWanted(np.shown.track)
         val cover = np.lyricsShown() || asked
         val drop = coverAsked && !asked
         val behind = saverGrow != grow && (saver.up || saver.soon) && saver.scenes?.mvOn != true && saver.scenes?.mvOnly != true && app.backdropWanted(np.shown.track) && np.artFor == np.shown.track
@@ -3420,6 +3428,7 @@ class MusicHost<S : Any> internal constructor(
             saverCover.want(npGeo.s.widthPx + saverGrow.left + saverGrow.right, npGeo.s.heightPx + saverGrow.top + saverGrow.bottom)
             groundSeen = shown to pending
             coverAsked = asked
+            hideReady = hiding && (hideReady || !pending)
         }
         LaunchedEffect(backdrop) {
             try {
