@@ -211,7 +211,7 @@ internal fun MenuOverlay(
                 val tap = Tap(
                     onPress = { if (gate.down(overlay, now(), a.downAt)) menu.press(i, now()) },
                     onCancel = { menu.press(-1, now()) },
-                    onTap = { if (!gate.passes(overlay, menu.confirm) || !onPick(i)) menu.press(-1, now()) },
+                    onTap = { if (!gate.passes(overlay, menu.confirm || overlay.unprompted) || !onPick(i)) menu.press(-1, now()) },
                     onLong = onHold?.let { h -> { gate.live(overlay) && !overlay.closing && !overlay.moving(now()) && h(i) } },
                 )
                 Box(Modifier.pxAt(e).tapTarget(a, tap, layer, name = { sheetItemId(menu, i) }))
