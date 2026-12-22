@@ -76,7 +76,18 @@ sealed interface Content {
     class Lift(val bands: Bands?, val at: Place, val cut: Float?, val tail: Int = 0, val barX: Float = Float.MAX_VALUE, val lineTop: Int = -1) : Content
 }
 
-class WordSide(val text: String, val s: Float, val look: Float, val x: Float, val y: Float, val pivot: Int, val header: Boolean, val word: Word)
+class WordSide(
+    val text: String,
+    val s: Float,
+    val look: Float,
+    val x: Float,
+    val y: Float,
+    val pivot: Int,
+    val header: Boolean,
+    val word: Word,
+    val size: Float = Roles.pageHeader.size,
+    val measure: ((Float) -> WordSide)? = null,
+)
 
 class TileHide(val album: Long, val ring: Boolean)
 
@@ -459,7 +470,15 @@ private fun formOf(kind: PageKind, f: MoveForms): ContentForm = when (kind) {
 private fun headerBase(s: Scale): Float = px(Tok.page_headerBaseline, s.stdPpu).toFloat() + s.headerDrop
 
 
-private fun WordSide.at(drop: Int): WordSide = WordSide(text, s, look, x, y + drop, pivot, header, word)
+private fun WordSide.at(drop: Int): WordSide = WordSide(text, s, look, x, y + drop, pivot, header, word, size, measure)
+
+private fun WordSide.headerSize(): Float = if (header) size else 0f
+
+private fun WordSide.based(base: Float): WordSide {
+    if (base >= Roles.pageHeader.size) return this
+    val m = measure?.invoke(base) ?: return this
+    return WordSide(text, m.s, look, x, y, pivot, header, m.word, size, measure)
+}
 
 private fun stdPx(u: Float, s: Scale): Float = u * s.stdPpu
 
@@ -833,9 +852,12 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         if (push) e = e.copy(rowWord = rs?.text)
         val hs = if (rs != null) hp.paint.wordSide(false)?.at(hp.scale.headerDrop) else null
         val byRow = rs != null && hs != null && hs.header && foldWord(rs.text) == foldWord(hs.text)
-        val a = if (byRow) (if (push) rs else hs) else from.paint.wordSide(push)?.at(from.scale.headerDrop)
-        val b = if (byRow) (if (push) hs else rs) else to.paint.wordSide(!push)?.at(to.scale.headerDrop)
-        if (a != null && b != null && (byRow || !(a.text == b.text && a.header == b.header)) && (a.header || b.header)) {
+        val a0 = if (byRow) (if (push) rs else hs) else from.paint.wordSide(push)?.at(from.scale.headerDrop)
+        val b0 = if (byRow) (if (push) hs else rs) else to.paint.wordSide(!push)?.at(to.scale.headerDrop)
+        if (a0 != null && b0 != null && (byRow || !(a0.text == b0.text && a0.header == b0.header)) && (a0.header || b0.header)) {
+            val big = max(a0.headerSize(), b0.headerSize())
+            val a = a0.based(big)
+            val b = b0.based(big)
             val m = Morph(a, b, push)
             morph = m
             morphLook = if (!push && !byRow && lit && a.header) Tok.alpha_full else m.word.look

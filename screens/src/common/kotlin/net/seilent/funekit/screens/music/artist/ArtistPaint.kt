@@ -429,7 +429,7 @@ class ArtistPaint(
     }
 
     override fun wordSide(pivot: Boolean): WordSide? =
-        if (pivot) d.sides.getOrNull(chrome.active)?.let { WordSide(it.text, it.s, it.look, chrome.pivotX(chrome.active), it.y, it.pivot, it.header, it.word) } else d.headerSide
+        if (pivot) d.sides.getOrNull(chrome.active)?.let { WordSide(it.text, it.s, it.look, chrome.pivotX(chrome.active), it.y, it.pivot, it.header, it.word, it.size, it.measure) } else d.headerSide
 
     override fun pivotRow(): Edges = Edges(0, geo.pivotTop, geo.s.widthPx, geo.contentTop)
 
