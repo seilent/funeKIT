@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
@@ -320,6 +321,53 @@ fun VolumeParts.partPoints(p: VolumePart, ink: VolumeInk): List<Offset>? {
 }
 
 fun VolumeParts.partBox(p: VolumePart, ink: VolumeInk): IntArray? = partPoints(p, ink)?.let { whole(screenBox(it, FLAT)) }
+
+internal class PlateBox(val r: IntArray, val flat: Boolean)
+
+private fun noBox(): IntArray = intArrayOf(0, 0, 0, 0)
+
+private fun unite(a: IntArray, b: IntArray): IntArray {
+    val (l0, t0, r0, b0) = a
+    val (l1, t1, r1, b1) = b
+    if (r0 <= l0 || b0 <= t0) return b
+    if (r1 <= l1 || b1 <= t1) return a
+    return intArrayOf(min(l0, l1), min(t0, t1), max(r0, r1), max(b0, b1))
+}
+
+private fun wordBox(w: Word, x: Float, base: Int): IntArray =
+    if (w.inked) intArrayOf((x + w.inkLeft).toInt(), (base + w.inkTop).toInt(), (x + w.inkRight).toInt(), (base + w.inkBottom).toInt()) else noBox()
+
+internal fun VolumeParts.plateBoxes(hud: VolumeHud, ink: VolumeInk): List<PlateBox> {
+    fun box(p: VolumePart): IntArray = partBox(p, ink) ?: noBox()
+    val number = if (hud.seekShown) unite(box(VolumePart.Number), box(VolumePart.Seek)) else box(VolumePart.Number)
+    val play = if (hud.playing) VolumePart.Pause else VolumePart.Play
+    val row = listOf(VolumePart.Next, VolumePart.Ring, play).fold(box(VolumePart.Prev)) { r, p -> unite(r, box(p)) }
+    val x = Tok.vol_textX * ppu
+    return listOf(
+        PlateBox(wordBox(ink.exit, exitX(ink.exit), exitBase()), true),
+        PlateBox(number, true),
+        PlateBox(box(VolumePart.Plus), false),
+        PlateBox(if (hud.seeking) unite(row, box(VolumePart.Readout)) else row, false),
+        PlateBox(box(VolumePart.Minus), false),
+        PlateBox(box(VolumePart.Label), false),
+        PlateBox(wordBox(ink.artist, x, ink.artistBase), true),
+        PlateBox(wordBox(ink.title, x, ink.titleBase), true),
+    )
+}
+
+private class PlateBoxes {
+    private var key: List<Any>? = null
+    private var boxes: List<PlateBox> = emptyList()
+
+    fun of(v: VolumeParts, ink: VolumeInk, hud: VolumeHud): List<PlateBox> {
+        val k = listOf(v, ink, hud.seekShown, hud.playing, hud.seeking)
+        if (k != key) {
+            boxes = v.plateBoxes(hud, ink)
+            key = k
+        }
+        return boxes
+    }
+}
 
 fun VolumeParts.drawn(hud: VolumeHud, ink: VolumeInk, now: Long): VolumeDraw? {
     if (now < 0 || !hud.visible(now)) return null
@@ -750,12 +798,16 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: 
         m.volumeInk(hud, v, fonts, density, covers, old, lines, oldLines)
     }
     var frameAt by remember { mutableLongStateOf(-1L) }
+    val parts = rememberUpdatedState(v)
+    val inks = rememberUpdatedState(ink)
+    val boxes = remember { PlateBoxes() }
     LaunchedEffect(hud, rev) {
         while (true) {
             withFrameMillis {
                 frameAt = it
                 hud.tiltFrame(it)
                 hud.seekFrame(it)
+                if (hud.visible(it)) hud.drawn(it, parts.value) { boxes.of(parts.value, inks.value, hud) }
             }
             if (!hud.visible(frameAt)) break
             if (!hud.moving(frameAt)) {

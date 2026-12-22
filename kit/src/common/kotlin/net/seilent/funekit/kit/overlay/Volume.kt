@@ -19,14 +19,20 @@ import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.np.npDy
 import net.seilent.funekit.kit.proj.TiltPose
 import net.seilent.funekit.kit.proj.platePose
+import net.seilent.funekit.kit.proj.tiltPoint
+import net.seilent.funekit.kit.saver.alpha256
+import net.seilent.funekit.kit.saver.lround
 import net.seilent.funekit.kit.touch.Axis
 import net.seilent.funekit.kit.touch.axisOf
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 private const val HALF = 2
+private const val KEY_SHIFT = 6
 private const val PAD = 10
 private const val PCT = 100
 private const val MS_S = 1000
@@ -188,10 +194,21 @@ class VolumeHud(
     private var numSeek = false
     private var seekDur = 0L
     private var seekPos = -1L
+    private var tx = 0f
+    private var ty = 0f
+    private var drawnTx = 0f
+    private var drawnTy = 0f
+    private var drawnK = 0f
+    private var drawnKey: List<Int> = emptyList()
+    private var drawnParts: VolumeParts? = null
+    private var drawnBoxes: List<PlateBox>? = null
+    private var drawnCorners: List<Int>? = null
 
     val holding: Boolean get() = holdDir != 0
 
     val touchHit: Hit get() = if (owns) hit else Hit.None
+
+    internal val seekShown: Boolean get() = seekIn >= 0
 
     private fun bump() {
         revision++
@@ -642,6 +659,7 @@ class VolumeHud(
         if (!owns) return Act.None
         if (holdTouch) {
             if (tilt) tiltAt(x, y)
+            val plateMoved = tilt && far(x, y) && cornersMoved()
             val g = glyphHit(x, y)
             val was = holdDir
             val from = glyph
@@ -660,9 +678,13 @@ class VolumeHud(
                     pressEnd = Up.Held
                 }
             }
-            bump()
-            if (was != 0 && holdDir == 0) return Act.SeekEnd
-            return if (tilt || glyph != from || (if (pressUp < 0) press else Hit.None) != lit) Act.Draw else Act.None
+            val r = when {
+                was != 0 && holdDir == 0 -> Act.SeekEnd
+                plateMoved || glyph != from || (if (pressUp < 0) press else Hit.None) != lit -> Act.Draw
+                else -> Act.None
+            }
+            if (r != Act.None || moving(now)) bump()
+            return r
         }
         if (glyph != Hit.None && !tap(x, y)) {
             glyph = Hit.None
@@ -674,6 +696,7 @@ class VolumeHud(
         if (seeking && !slid && seekDir == 0 && seekIn >= 0 && seekOut < 0) seekOut = now
         if (drag != Drag.Tap && (!tilt || upAt >= 0)) tiltIn(now, false)
         if (tilt && upAt < 0) tiltAt(x, y)
+        val plateMoved = tilt && upAt < 0 && far(x, y) && cornersMoved()
         val lit = exitLit
         val pressed = press != Hit.None && pressUp < 0
         exitLit = lit && drag == Drag.Tap
@@ -682,9 +705,12 @@ class VolumeHud(
             pressUp = now
             pressEnd = Up.Cancelled
         }
-        bump()
-        return if (a == Act.None && (tilt || lit != exitLit || (pressed && pressUp >= 0))) Act.Draw else a
+        val r = if (a == Act.None && (plateMoved || lit != exitLit || (pressed && pressUp >= 0))) Act.Draw else a
+        if (r == Act.Draw || (r == Act.Volume && plateMoved) || moving(now)) bump()
+        return r
     }
+
+    private fun far(x: Float, y: Float): Boolean = max(abs(x - drawnTx), abs(y - drawnTy)) >= 1f
 
     fun up(now: Long, x: Float, y: Float): Act {
         if (!owns) return Act.None
@@ -893,6 +919,8 @@ class VolumeHud(
         val p = platePose((x - w / HALF).toDouble(), (y - h / HALF).toDouble(), Tok.vol_tiltReach.toDouble(), Tok.vol_tilt.toDouble())
         rx = p.rx
         ry = p.ry
+        tx = x
+        ty = y
     }
 
     fun tiltK(now: Long): Float {
@@ -922,6 +950,55 @@ class VolumeHud(
     fun pose(now: Long): TiltPose = poseAt(tiltK(now))
 
     fun plate(): TiltPose = TiltPose(rx, ry)
+
+    internal fun drawn(now: Long, v: VolumeParts, boxes: () -> List<PlateBox>) {
+        drawnKey = lookKey(look(now), v.ppu)
+        drawnParts = v
+        val k = tiltK(now)
+        drawnK = k
+        if (k == 0f) return
+        val b = boxes()
+        drawnBoxes = b
+        drawnCorners = cornersOf(b, v.plate(this, k))
+        drawnTx = tx
+        drawnTy = ty
+    }
+
+    private fun lookKey(l: VolumeLook, ppu: Float): List<Int> {
+        fun f(v: Float): Long = lround(v.toDouble() * FX_ONE)
+        fun a(v: Float): Int = alpha256(f(v))
+        fun s(v: Float): Int = (f(v) shr KEY_SHIFT).toInt()
+        fun d(v: Float): Int = (v * ppu).roundToInt()
+        val (line0, line1) = l.line
+        val (old0, old1) = l.old
+        return listOf(
+            a(l.group), a(l.number), a(l.exit), a(l.text), a(l.scrim), s(l.k), s(l.size), d(l.textDx),
+            a(line0.a), d(line0.dx), a(line1.a), d(line1.dx),
+            if (l.cross) a(old0.a) else 0, if (l.cross) d(old0.dx) else 0,
+            if (l.cross) a(old1.a) else 0, if (l.cross) d(old1.dx) else 0,
+            a(l.exitGlow), a(l.press), a(l.seek),
+        )
+    }
+
+    private fun cornersOf(boxes: List<PlateBox>, m: DoubleArray): List<Int> {
+        val out = ArrayList<Int>()
+        for (b in boxes) {
+            val (x0, y0, x1, y1) = b.r
+            for (y in intArrayOf(y0, y1)) for (x in intArrayOf(x0, x1)) {
+                val (sx, sy) = if (b.flat) x.toDouble() to y.toDouble() else tiltPoint(m, x.toDouble(), y.toDouble())
+                out += lround(sx).toInt()
+                out += lround(sy).toInt()
+            }
+        }
+        return out
+    }
+
+    private fun cornersMoved(): Boolean {
+        val c = drawnCorners ?: return true
+        val v = drawnParts ?: return true
+        val b = drawnBoxes ?: return true
+        return cornersOf(b, v.plate(this, 1f)) != c
+    }
 
     fun pressed(): Hit = press
 
@@ -958,8 +1035,9 @@ class VolumeHud(
             (chgAt >= 0 && numFrom < 1f && now < chgAt + numberBack(numSeek)) ||
             (backAt >= 0 && now < backAt + back) || (pressEnd == Up.Cancelled && now < pressEnd()) ||
             (numCut >= 0 && now < numCut + Tok.motion_volumeNumberFade.toLong()) || seekLegs
-        return now < endAt() || legs || exitPress.moving(now.toFloat()) || (crossAt >= 0 && now < crossAt + crossMs()) ||
-            (tilt && upAt >= 0 && tiltK(now) > 0f) || (tilt && upAt < 0 && tiltK(now) < 1f)
+        val key = drawnParts?.let { lookKey(look(now), it.ppu) != drawnKey } ?: true
+        return now < endAt() || legs || key || exitPress.moving(now.toFloat()) || (crossAt >= 0 && now < crossAt + crossMs()) ||
+            tiltK(now) != drawnK || (tilt && upAt >= 0 && now >= upAt + tiltHold() && drawnK != 0f) || (tilt && upAt < 0 && drawnK != 1f)
     }
 
     override fun wakeAt(now: Long): Long? {
