@@ -79,6 +79,8 @@ class Menu {
         private set
     var wrapLead = false
         private set
+    var readLead = false
+        private set
     var swatches: List<Color> = emptyList()
         private set
     var status = ""
@@ -129,6 +131,8 @@ class Menu {
 
     fun wakeAt(now: Long): Long? = listOfNotNull(glow.due(now), fade.wakeAt(now).takeIf { it >= 0 }).minOrNull()
 
+    fun mixedAt(i: Int): Boolean = i == mixedRow || mixed.getOrElse(i) { false }
+
     fun lift(now: Long) {
         val was = held
         held = false
@@ -172,6 +176,7 @@ class Menu {
         wraps = emptyList()
         subs = emptyList()
         wrapLead = false
+        readLead = false
         swatches = emptyList()
         status = ""
         pin = 0
@@ -238,6 +243,10 @@ class Menu {
     fun wrapLead() {
         wrapLead = true
         change()
+    }
+
+    fun readLead() {
+        readLead = true
     }
 
     fun swatches(colors: List<Color>) {
@@ -569,7 +578,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
         val t = leadRows.firstOrNull()?.takeIf { i == 0 } ?: item
         val line = menu.readOnly || i < menu.lead
         val note = menu.valueSheet && i < menu.lead && !menu.wrapLead
-        val isMixed = i == menu.mixedRow || menu.mixed.getOrElse(i) { false }
+        val isMixed = menu.mixedAt(i)
         val split = menu.splits.getOrElse(i) { false }
         val role = if (note) Roles.settingsValue else if (isMixed) mixedItem else itemRole
         val rolePx = if (note) valuePx else itemPx
