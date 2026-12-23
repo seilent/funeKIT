@@ -105,6 +105,7 @@ class RowRead(
     val focused: Boolean,
     val lit: Boolean,
     val dimmed: Boolean,
+    val ring: Boolean? = null,
 )
 
 class MusicRead(
@@ -239,6 +240,8 @@ fun listId(page: PageId?): String = "${screenId(page).orEmpty()}/list"
 
 fun homeItemId(e: HomeEntry): String = "home/item/${idWord(e.word)}"
 
+fun homeRingId(e: HomeEntry): String = "$HOME_RING/${idWord(e.word)}"
+
 fun <R : Any> settingRowId(m: RowsPage<R>, r: R): String = "${screenId(m.page).orEmpty()}/row/${idWord(m.keyOf(r))}"
 
 fun pivotWords(m: PageModel): List<String> = when (m) {
@@ -354,7 +357,7 @@ fun toastWords(lines: List<String>): List<String> = lines.mapIndexedNotNull { i,
 fun HomeState.describe(): HomeRead {
     val t = now()
     val m = menu
-    return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false) }, front, qpLayout.tiles.getOrNull(qp.focus)?.let(::qpTileId), qp.keyFocus)
+    return HomeRead(inks.keys.mapIndexed { i, e -> RowRead(homeItemId(e), null, null, null, null, m.focus.row == i, m.lit.on(i, t), false, e.entryRing?.lit) }, front, qpLayout.tiles.getOrNull(qp.focus)?.let(::qpTileId), qp.keyFocus)
 }
 
 private fun npLyricsWord(np: NowPlayingModel): String {

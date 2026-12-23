@@ -138,10 +138,15 @@ import kotlin.math.min
 private const val HIDDEN = -1
 private const val CUT_GROW = 2
 private const val PEEK = 1
+private const val PEEK_UNDER = -2
 
 private val cutPaints = HashMap<Scheme, Paint>()
 
 private val cutPaint: Paint get() = cutPaints.getOrPut(Ink.scheme) { Paint().apply { colorFilter = ColorFilter.tint(Ink.bg) } }
+
+private val entryCutPaints = HashMap<Scheme, Paint>()
+
+private fun entryCutPaint(a: Float): Paint = entryCutPaints.getOrPut(Ink.scheme) { Paint().apply { colorFilter = ColorFilter.tint(Ink.bg) } }.also { it.alpha = a }
 
 fun playlistsSub(lists: Int, none: HomeEntry): String = if (lists > 0) playlistsCount(lists) else none.sub
 
@@ -161,6 +166,8 @@ fun HomeLayer(
     onSelect: (HomeEntry) -> Unit,
     onRing: () -> Unit = {},
     onDown: () -> Unit = {},
+    overlaid: Boolean = false,
+    onEntryRing: (HomeEntry) -> Unit = {},
 ) {
     val s = geo.s
     val sp = s.stdPpu
@@ -185,6 +192,7 @@ fun HomeLayer(
     val cut = {
         menu.ring.drop()
         menu.items.drop()
+        menu.entryRings.drop()
         menu.lit.up()
         menu.glow.clear()
         poke()
@@ -202,6 +210,22 @@ fun HomeLayer(
             menu.tap(now())
             poke()
             onRing()
+        },
+        onCut = cut,
+    )
+    fun entryRingTap(i: Int): Tap = Tap(
+        onPress = {
+            menu.entryRingDown(i, now())
+            poke()
+        },
+        onCancel = {
+            menu.cancel(now())
+            poke()
+        },
+        onTap = {
+            menu.tap(now())
+            poke()
+            onEntryRing(ink.keys[i])
         },
         onCut = cut,
     )
@@ -228,7 +252,7 @@ fun HomeLayer(
         )
     }
     PageLayer(visible, !visible) { covered ->
-        val rest = rememberLook(menu, geo, ink, covered = covered) { menu.restAt(frame(), ringLit) }
+        val rest = rememberLook(menu, geo, ink, covered = covered) { menu.restAt(frame(), ringLit, ink.rings) }
         FuneList(a, touch, Modifier.pxSize(s.widthPx, s.heightPx), if (live) 0 else HIDDEN, name = { HOME_LIST }) {
             item {
                 Box(Modifier.pxSize(s.widthPx, geo.contentPx)) {
@@ -236,6 +260,7 @@ fun HomeLayer(
                     if (live) {
                         Box(Modifier.pxAt(geo.ringHit()).tapTarget(a, ringTap, name = { HOME_RING }))
                         for (i in ink.keys.indices) Box(Modifier.pxAt(geo.itemHit(i)).tapTarget(a, itemTap(i), name = { homeItemId(ink.keys[i]) }))
+                        if (!overlaid) for (r in ink.rings) Box(Modifier.pxAt(geo.entryRingHit(r.item)).tapTarget(a, entryRingTap(r.item), PEEK, rank = -1, name = { homeRingId(ink.keys[r.item]) }))
                     }
                 }
             }
@@ -247,7 +272,7 @@ fun DrawScope.homeT6(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringL
     val m = t6(t, geo.s).compose()
     withTransform({ transform(m) }) {
         clipRect(0f, 0f, geo.s.widthPx.toFloat(), geo.s.heightPx.toFloat()) {
-            homeMenu(ink, menu, geo, menu.restAt(now, ringLit), look, off)
+            homeMenu(ink, menu, geo, menu.restAt(now, ringLit, ink.rings), look, off)
         }
     }
 }
@@ -269,15 +294,15 @@ fun projectedBounds(r: Edges, m: M3, grow: Int): Edges {
     return Edges(x0 - grow, y0 - grow, x1 + grow, y1 + grow)
 }
 
-fun homeRingAt(s: Scale, homeOff: Float, t: Float, grow: Int): Edges = projectedBounds(homeRingRect(s, homeOff, false), t6(t, s), grow)
+fun homeRingAt(s: Scale, homeOff: Float, t: Float, grow: Int, y: Float = s.homeLay.ringY): Edges = projectedBounds(homeRingRect(s, homeOff, false, y), t6(t, s), grow)
 
-fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: QpBoxes, look: QpLook, active: Boolean, geo: HomeGeo, t: Float, homeOff: Float, qpOff: Long) {
+fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: QpBoxes, look: QpLook, active: Boolean, geo: HomeGeo, t: Float, homeOff: Float, qpOff: Long, y: Float = geo.lay.ringY, paint: Paint = cutPaint, alpha: Float = 1f) {
     val s = geo.s
-    val rb = homeRingAt(s, homeOff, t, CUT_GROW).and(Edges(0, 0, s.widthPx, s.heightPx))
+    val rb = homeRingAt(s, homeOff, t, CUT_GROW, y).and(Edges(0, 0, s.widthPx, s.heightPx))
     if (rb.w <= 0 || rb.h <= 0) return
     val r = Rect(rb.x0.toFloat(), rb.y0.toFloat(), rb.x1.toFloat(), rb.y1.toFloat())
     clipRect(r.left, r.top, r.right, r.bottom) {
-        drawContext.canvas.saveLayer(r, cutPaint)
+        drawContext.canvas.saveLayer(r, paint)
         qpPanel(l, words, st, boxes, t, 1f, active, look, qpOff)
         drawContext.canvas.restore()
     }
@@ -290,7 +315,7 @@ fun DrawScope.qpRingCut(l: QpLayout, words: QpInk, st: QuickplayState, boxes: Qp
         if (y0 >= y1 || y0 + l.pxOf(l.tileSide(i)) + b <= l.bandTop) continue
         val e = l.rect(i, qpOff)
         val d = projectedBounds(e, pq, 0).and(rb)
-        if (d.w > 0 && d.h > 0) drawRect(Ink.bg, Offset(d.x0.toFloat(), d.y0.toFloat()), Size(d.w.toFloat(), d.h.toFloat()))
+        if (d.w > 0 && d.h > 0) drawRect(Ink.bg, Offset(d.x0.toFloat(), d.y0.toFloat()), Size(d.w.toFloat(), d.h.toFloat()), alpha)
     }
 }
 
@@ -303,6 +328,7 @@ fun DrawScope.panFrame(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, pan: QpPan, n
     if (under) {
         homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
         qpRingCut(l, words, st, boxes, look, pan.active, geo, p, homeOff, qpOff)
+        for (r in ink.rings) qpRingCut(l, words, st, boxes, look, pan.active, geo, p, homeOff, qpOff, geo.entryRingY(r.item), entryCutPaint(p), p)
     }
     if (!(pan.front && pan.still)) qpPanel(l, words, st, boxes, p, qpAlpha(p, menu.peek(now), l.lay), pan.active, look, qpOff)
     if (!under) homeT6(ink, menu, geo, p, ringLit, now, homeOff, ring)
@@ -489,6 +515,7 @@ class HomeState internal constructor(
         if (front == p.front || (front && !gate)) return
         val t = now()
         menu.ring.drop()
+        menu.entryRings.drop()
         qpLandAim(qp, qpTouch, qpLayout)
         if (front) {
             val vis = qpLayout.visible(qp.focus, qpPos(qpTouch, qp, qpLayout), qpLayout.headerAsc())
@@ -594,6 +621,7 @@ class HomeState internal constructor(
 
     fun tick(t: Long) {
         menu.items.look(t)
+        menu.entryRings.look(t)
         menu.ring.draw(t.toFloat())
         qp.press.look(t)
         frame = t
@@ -703,6 +731,7 @@ fun rememberHomeState(
     log: (String) -> Unit,
 ): HomeState {
     require(entries.isNotEmpty() && entries.distinctBy { it.word }.size == entries.size) { "home lists at least one entry, each once" }
+    require(entries[0].entryRing == null) { "the first home entry has the play ring" }
     val applied = remember { mutableStateOf(entries) }
     val list = if (sameWords(entries, applied.value)) entries else applied.value
     val words = remember(list) { list.map { it.word } }
@@ -874,6 +903,7 @@ fun <S : Any> HomeLayer(
     a: Arbiter,
     onEntry: (HomeEntry) -> Unit,
     onRing: () -> Unit = { host.playOpen(npOpenForm(true, false)) { shuffleLibrary(it) } },
+    onEntryRing: (HomeEntry) -> Unit = {},
 ) {
     val scope = host.scope
     val stack = host.stack
@@ -989,8 +1019,10 @@ fun <S : Any> HomeLayer(
         onRing = onRing,
         onSelect = onEntry,
         onDown = { if (landscape) state.focus(false) },
+        overlaid = ink.rings.isNotEmpty() && over != null,
+        onEntryRing = { e -> state.ink.keys.firstOrNull { it.word == e.word }?.takeIf { it.entryRing != null }?.let(onEntryRing) },
     )
-    if (homeLive && !landscape) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK, name = { HOME_PEEK }))
+    if (homeLive && !landscape) Box(Modifier.pxAt(peekHit(scale)).tapTarget(a, Tap(onPress = {}, onCancel = {}, onTap = { state.show(true) }), PEEK, rank = if (ink.rings.isEmpty()) 0 else PEEK_UNDER, name = { HOME_PEEK }))
     if (shown.pan) {
         Canvas(Modifier.pxSize(page.widthPx, page.heightPx)) {
             panFrame(ink, menu, geo, pan, state.frame, ringLit, state.off(), qpLayout, qpWords, qp, qpBox, qpOff(qpTouch, qp, qpLayout))
