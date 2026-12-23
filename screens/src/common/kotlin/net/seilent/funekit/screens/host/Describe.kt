@@ -23,6 +23,7 @@ import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.listRowId
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.eq.EqId
+import net.seilent.funekit.screens.eq.EqPaneLine
 import net.seilent.funekit.screens.music.MusicPage
 import net.seilent.funekit.screens.music.PageId
 import net.seilent.funekit.screens.music.PageModel
@@ -424,9 +425,11 @@ private fun pivotWord(m: PageModel?): String? = m?.let { pivotWords(it).getOrNul
 
 private fun <R : Any> rowsRead(m: RowsPage<R>, now: Long): List<RowRead> = m.rows(m.pivot).mapIndexed { i, r ->
     val s = r as? SettingRow
+    val e = r as? EqPaneLine
     val name = s?.takeIf { SettingFlag.Account in it.flags }?.value
     val sub = s?.sub?.let { if (!name.isNullOrEmpty() && name in it) SIGNED_IN else it }
-    RowRead(settingRowId(m, r), s?.title, sub, if (name != null) SIGNED_IN else s?.value, s?.kind?.name?.lowercase(), m.pane.focus.row == i, m.lit.on(i, now), s != null && SettingFlag.ReadOnly in s.flags)
+    val value = if (name != null) SIGNED_IN else s?.value ?: e?.value
+    RowRead(settingRowId(m, r), s?.title ?: e?.title, sub, value, s?.kind?.name?.lowercase(), m.pane.focus.row == i, m.lit.on(i, now), s != null && SettingFlag.ReadOnly in s.flags)
 }
 
 private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
