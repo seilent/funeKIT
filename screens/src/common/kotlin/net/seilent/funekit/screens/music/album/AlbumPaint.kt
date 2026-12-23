@@ -139,8 +139,9 @@ class AlbumDraw(
     fun DrawScope.row(look: AlbumLook, k: RowInk?, rec: DrawRecord?, name: String, focusShown: Boolean) {
         if (k == null) return
         val glow = look.glow?.let { RowGlow(if (look.back) m.glow.back else m.glow.glow, it) }
-        listRow(k, geo.rowScale, look.alpha, false, 1f, accent, accentOff, glow, null, focusShown)
-        rec?.row(name, k, geo.rowScale, size.width.toInt(), look.alpha, false, 1f, glow != null, accent, accentOff, focusShown)
+        val shown = focusShown && !m.onRings
+        listRow(k, geo.rowScale, look.alpha, false, 1f, accent, accentOff, glow, null, shown)
+        rec?.row(name, k, geo.rowScale, size.width.toInt(), look.alpha, false, 1f, glow != null, accent, accentOff, shown)
     }
 
     fun DrawScope.art(liftPx: Int, rec: DrawRecord?, name: String) {
