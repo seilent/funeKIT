@@ -418,7 +418,7 @@ class ArtistPaint(
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         val look = m.look(p, i, now, false)
-        shifted(rec, 0f, y.toFloat()) { with(d) { row(p, i, look, rec, "$name.row$i", true) } }
+        shifted(rec, 0f, y.toFloat()) { with(d) { row(p, i, look, rec, "$name.row$i", !m.onRings) } }
     }
 
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
