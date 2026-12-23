@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import net.seilent.funekit.BidiBase
+import net.seilent.funekit.CharDir
 import net.seilent.funekit.Fonts
 import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
@@ -145,6 +146,23 @@ private fun shiftOf(m: WordMetrics, p: WordFace, c: String): Float {
 fun bidiIgnorable(cp: Int): Boolean = cp == ALM || cp == CGJ || cp == BOM || cp in ZWSP..RLM || cp in LRE..RLO ||
     cp in WJ..INVISIBLE_PLUS || cp in LRI..PDI || cp in VS1..VS16 || cp in VS17..VS256
 
+fun bidiPlain(t: String, base: Int): Boolean {
+    if (base == BidiBase.RTL) return false
+    val x = Kit.host.text
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codeAt(i)
+        if (cp >= CGJ) {
+            if (bidiIgnorable(cp)) return false
+            when (x.direction(cp)) {
+                CharDir.RIGHT_TO_LEFT, CharDir.RIGHT_TO_LEFT_ARABIC, CharDir.ARABIC_NUMBER -> return false
+            }
+        }
+        i += charCount(cp)
+    }
+    return true
+}
+
 private fun tracked(t: String, start: Int, end: Int): Int {
     var n = 0
     var i = start
@@ -207,8 +225,8 @@ private fun spacedRuns(ps: Paints, p: WordFace, flat: WordFace, track: Float, t:
     }
 }
 
-private fun reportedTracks(m: WordMetrics, p: WordFace, flat: WordFace, track: Float, t: String, rtl: Boolean): Int =
-    if (track == 0f) 0 else ((advance(m, p, t, 0, t.length, rtl) - advance(m, flat, t, 0, t.length, rtl)) / track).roundToInt()
+private fun reportedTracks(m: WordMetrics, p: WordFace, flat: WordFace, track: Float, t: String, rtl: Boolean, start: Int = 0, end: Int = t.length, at: Int = end): Int =
+    if (track == 0f) 0 else ((m.advance(p, t, start, end, start, end, rtl, at) - m.advance(flat, t, start, end, start, end, rtl, at)) / track).roundToInt()
 
 private fun width64Of(ps: Paints, p: WordFace, flat: WordFace, track: Float, t: String, start: Int, end: Int, rtl: Boolean): Float =
     advance(ps.m, flat, t, start, end, rtl) + spacedRuns(ps, p, flat, track, t, start, end, rtl).sumOf { tracked(t, it.start, it.end) } * track
@@ -323,29 +341,46 @@ private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordF
     }
 }
 
-private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float): Float = pieces.fold(0f) { w, r ->
-    if (r.blank) return@fold w + blankAdvance(t, r, ps.m.size(ps.paint), track)
-    val full = width64Of(ps, ps.paintFor(r), ps.flatFor(r), track, t, r.start, r.end, r.rtl)
-    if (!r.han) return@fold w + full
-    val adv = advance(ps.m, ps.flatFor(r), t, r.start, r.end, r.rtl)
-    w.roundToInt() + adv.roundToInt() + full - adv
+private fun runTracks(ps: Paints, r: Piece, t: String, track: Float, last: Boolean): Int {
+    if (track == 0f) return 0
+    fun upTo(at: Int) = reportedTracks(ps.m, ps.paintFor(r), ps.flatFor(r), track, t, r.rtl, r.start, r.end, at)
+    if (!last) return upTo(r.end)
+    val b = Kit.host.text.clusters(t.substring(r.start, r.end))
+    val seen = (0 until b.size - 1).filter { tracked(t, r.start + b[it], r.start + b[it + 1]) > 0 }
+    return if (r.rtl) upTo(r.end) - upTo(r.start + b[seen.first() + 1]) else upTo(r.start + b[seen.last()])
+}
+
+private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float, run: Boolean): Float {
+    val last = if (run) pieces.lastOrNull { !it.blank && tracked(t, it.start, it.end) > 0 } else null
+    return pieces.fold(0f) { w, r ->
+        if (r.blank) return@fold w + blankAdvance(t, r, ps.m.size(ps.paint), track)
+        val flat = ps.flatFor(r)
+        val full = if (run) {
+            advance(ps.m, flat, t, r.start, r.end, r.rtl) + runTracks(ps, r, t, track, r === last) * track
+        } else {
+            width64Of(ps, ps.paintFor(r), flat, track, t, r.start, r.end, r.rtl)
+        }
+        if (!r.han) return@fold w + full
+        val adv = advance(ps.m, flat, t, r.start, r.end, r.rtl)
+        w.roundToInt() + adv.roundToInt() + full - adv
+    }
 }
 
 private fun shown(t: String, pieces: List<Piece>, ps: Paints, hanMinPx: Float): List<Piece> = if (cjkIn(t)) cjkSplit(t, pieces, hanOn(ps.m, ps.paint, hanMinPx)) else pieces
 
-fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): (String) -> Float {
+fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR, run: Boolean = false): (String) -> Float {
     val m = Kit.parts.words()
     val paint = m.face(style, fonts, density)
     val track = m.letterSpacing(paint) * m.size(paint)
     val cover = if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)
     if (cover == null) {
         val ps = Paints(m, paint, paint, style, fonts, density)
-        return { cased(it, role).let { t -> widthOf(shown(t, whole(t, base), ps, hanMinPx), t, ps, track) } }
+        return { cased(it, role).let { t -> widthOf(shown(t, whole(t, base), ps, hanMinPx), t, ps, track, run || !bidiPlain(t, base)) } }
     }
     val ps = Paints(m, paint, m.face(style.copy(fontWeight = FontWeight.Normal), fonts, density), style, fonts, density)
     return { s ->
         val t = cased(s, role)
-        widthOf(shown(t, visual(t, cover.runs(t), base), ps, hanMinPx), t, ps, track)
+        widthOf(shown(t, visual(t, cover.runs(t), base), ps, hanMinPx), t, ps, track, run || !bidiPlain(t, base))
     }
 }
 
@@ -358,6 +393,7 @@ fun TextMeasurer.word(
     covers: Covers?,
     hanMinPx: Float,
     base: Int = BidiBase.DEFAULT_LTR,
+    run: Boolean = false,
 ): Word {
     val t = cased(text, role)
     if (t.isEmpty()) return Word.none
@@ -412,7 +448,7 @@ fun TextMeasurer.word(
         out += WordRun(layout, pen, dx - layout.getLineLeft(0), dy)
         if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(m, p, fp, track, part, r.rtl) * track
     }
-    val width = widthOf(if (lacked == null) levels else pieces, t, ps, track)
+    val width = widthOf(if (lacked == null) levels else pieces, t, ps, track, run || !bidiPlain(t, base))
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }

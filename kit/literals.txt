@@ -35,6 +35,7 @@ net/seilent/funekit/Platform.kt import android.graphics.Color.TRANSPARENT platfo
 net/seilent/funekit/Fonts.kt SEMI_LIGHT 350 FB FB-lit-2 Selawik SemiLight: its OS/2 weight class is 300 like Light, so the family keys it at 350, the SemiLight class
 net/seilent/funekit/Fonts.kt style TextUnitType.Sp platform TextUnitType.Sp text px expressed as sp under the given Density, the one unit conversion for text
 net/seilent/funekit/KitText.kt DEFAULT_LTR 2 platform java.text.Bidi.DIRECTION_DEFAULT_LEFT_TO_RIGHT the paragraph base the first strong character sets, left to right when there is none, -2 in the platform bidi
+net/seilent/funekit/KitText.kt ARABIC_NUMBER 5 platform UCharacterDirection.ARABIC_NUMBER the bidi class AN, Arabic number, as the platform direction lookup numbers it
 net/seilent/funekit/KitText.kt RIGHT_TO_LEFT_ARABIC 13 platform UCharacterDirection.RIGHT_TO_LEFT_ARABIC the bidi class AL, Arabic letter, as the platform direction lookup numbers it
 net/seilent/funekit/KitText.kt FIRST_STRONG_ISOLATE 19 platform UCharacterDirection.FIRST_STRONG_ISOLATE the bidi class FSI, first strong isolate, as the platform direction lookup numbers it
 net/seilent/funekit/KitText.kt LEFT_TO_RIGHT_ISOLATE 20 platform UCharacterDirection.LEFT_TO_RIGHT_ISOLATE the bidi class LRI, left to right isolate, as the platform direction lookup numbers it

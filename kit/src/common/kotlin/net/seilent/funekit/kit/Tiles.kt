@@ -24,13 +24,11 @@ import net.seilent.funekit.px64
 private const val HALF = 2
 private const val PEN = 64
 
-class BoxInk(val lines: List<Word>, val rtl: Boolean, val x64: Int, val pitch: Long, val ppu: Long, val track64: Int) {
-    fun x(w: Word): Float = if (rtl) penPx(x64 - Tiles.placed64(w.width, track64)) else penPx(x64)
+class BoxInk(val lines: List<Word>, val rtl: Boolean, val x64: Int, val pitch: Long, val ppu: Long) {
+    fun x(w: Word): Float = penPx(if (rtl) x64 - pen64(w.width) else x64)
 }
 
 object Tiles {
-    fun placed64(width: Float, track64: Int): Int = pen64(width) - track64
-
     fun inner(t: Edges, ppu: Float): Edges {
         val g = px(Tok.boxInset + Tok.boxLine / HALF, ppu)
         return Edges(t.x0 + g, t.y0 + g, t.x1 - g, t.y1 - g)
@@ -55,14 +53,13 @@ fun boxInk(m: TextMeasurer, fonts: FontFamily.Resolver, name: String, role: Role
     val inset64 = pen64(Tok.boxInset + Tok.boxCaptionX, ppu)
     val inner = Tiles.inner(t, ppu)
     val x64 = if (rtl) t.x1 * PEN - inset64 else t.x0 * PEN + inset64
-    val track64 = pen64(role.tracking, ppu)
-    if (text.isEmpty() || lines <= 0) return BoxInk(emptyList(), rtl, x64, 0L, 0L, track64)
+    if (text.isEmpty() || lines <= 0) return BoxInk(emptyList(), rtl, x64, 0L, 0L)
     val avail = if (rtl) x64 - inner.x0 * PEN else inner.x1 * PEN - x64
     val base = if (rtl) BidiBase.RTL else BidiBase.LTR
-    val w = textWidth(role, style, fonts, density, covers, hanMinPx, base)
-    val rows = wrapRanges(text, avail, lines, { b, e -> if (e > b) Tiles.placed64(w(text.substring(b, e)), track64) else 0 }, { p, e -> nextCluster(text, p, e) })
+    val w = textWidth(role, style, fonts, density, covers, hanMinPx, base, true)
+    val rows = wrapRanges(text, avail, lines, { b, e -> if (e > b) pen64(w(text.substring(b, e))) else 0 }, { p, e -> nextCluster(text, p, e) })
     val words = rows.mapIndexed { i, r -> m.word(text.substring(r.first, if (i == rows.lastIndex) text.length else r.second), role, style, fonts, density, covers, hanMinPx, base) }
-    return BoxInk(words, rtl, x64, Tiles.pitch(role), fx(ppu), track64)
+    return BoxInk(words, rtl, x64, Tiles.pitch(role), fx(ppu))
 }
 
 private fun DrawScope.fill(e: Edges, alpha: Float, color: Color = Ink.white) =

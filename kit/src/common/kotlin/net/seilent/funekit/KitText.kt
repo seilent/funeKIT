@@ -26,6 +26,7 @@ object BidiBase {
 object CharDir {
     const val LEFT_TO_RIGHT = 0
     const val RIGHT_TO_LEFT = 1
+    const val ARABIC_NUMBER = 5
     const val RIGHT_TO_LEFT_ARABIC = 13
     const val FIRST_STRONG_ISOLATE = 19
     const val LEFT_TO_RIGHT_ISOLATE = 20

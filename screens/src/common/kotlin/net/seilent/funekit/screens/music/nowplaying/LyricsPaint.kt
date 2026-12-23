@@ -38,6 +38,7 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.bidiPlain
 import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.pen64
@@ -123,9 +124,10 @@ class LyricsInk(
     private fun wrap(text: String, role: Role, base: Int): List<Word> {
         if (text.isEmpty()) return emptyList()
         val style = roleStyle(role, g.s, density, Ink.white, ppu = g.p)
-        val tw = textWidth(role, style, fonts, density, covers, g.s.board.fontHanMinPx, base)
+        val run = !bidiPlain(text, base)
+        val tw = textWidth(role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run)
         val rows = wrapRanges(text, width64, Int.MAX_VALUE, { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }, { p, e -> nextCluster(text, p, e) })
-        return rows.map { (b, e) -> measurer.word(text.substring(b, e), role, style, fonts, density, covers, g.s.board.fontHanMinPx, base) }
+        return rows.map { (b, e) -> measurer.word(text.substring(b, e), role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run) }
     }
 
     fun words(line: Int, big: Boolean): List<Word> = cache.getOrPut(line to big) {
