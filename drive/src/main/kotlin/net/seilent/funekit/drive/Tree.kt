@@ -182,7 +182,11 @@ internal fun sheetOf(b: Bound): SheetRead? {
     b.host.sheet()?.let { s -> return if (s.shown) SheetRead(s.kind.ifEmpty { s.title }, s.items, null, s.lines, s.values, s.focus.takeIf { it >= 0 }) else null }
     val m = menuShown(b) ?: return null
     val keys = m.items.indices.map { sheetItemId(m, it).removePrefix(SHEET_ITEM) }
-    val lines = if (m.status.isNotEmpty() && m.items.isEmpty()) listOf(DriveLine(m.status, false)) else emptyList()
+    val lines = when {
+        m.status.isNotEmpty() && m.items.isEmpty() -> listOf(DriveLine(m.status, false))
+        m.readLead -> (0 until m.lead).map { DriveLine(m.items[it], m.mixedAt(it)) }
+        else -> emptyList()
+    }
     val bytes = m.items.indices.map { m.values.getOrElse(it) { "" }.encodeToByteArray().size }
     val focus = m.focus.row.takeIf { !m.readOnly && it in m.items.indices }
     return SheetRead(m.kind.ifEmpty { m.title }, keys, keys.getOrNull(m.mark), lines, focus = focus, valueBytes = bytes)
