@@ -499,7 +499,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun update(p: EqPivot, name: String, acts: EqActs): Boolean {
         val items = listOf(name, YES, NO)
-        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true), { i ->
+        return showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true, readLead = true), { i ->
             if (i == 1) {
                 send(acts, p.name, false, { rows.update(p.slot, name) }) { r -> if (r == EqOutcome.Refused || r == EqOutcome.Failed) acts.toast(NOT_SAVED, name) }
             }

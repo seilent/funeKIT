@@ -73,6 +73,7 @@ open class SettingSheet(
     val keys: List<String> = emptyList(),
     val splits: List<Boolean> = emptyList(),
     val rows: Boolean = false,
+    val readLead: Boolean = false,
 )
 
 fun valueSheet(row: SettingRow): SettingSheet {

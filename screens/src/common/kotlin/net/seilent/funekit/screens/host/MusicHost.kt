@@ -1171,6 +1171,7 @@ class MusicHost<S : Any> internal constructor(
             if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
             if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
             if (sheet.wrapLead) menu.wrapLead()
+            if (sheet.readLead) menu.readLead()
         } ?: return null
         rowOvers.retainAll { v -> menuOvers.any { it === v } }
         if (sheet.rows) rowOvers += o
@@ -1204,6 +1205,7 @@ class MusicHost<S : Any> internal constructor(
         if (sheet.values.isNotEmpty() || sheet.mixed.isNotEmpty()) menu.cells(sheet.values, sheet.mixed, -1)
         if (sheet.swatches.isNotEmpty()) menu.swatches(sheet.swatches)
         if (sheet.wrapLead) menu.wrapLead()
+        if (sheet.readLead) menu.readLead()
         frameMenu(menu, env.box)
         if (free) menu.viewAt(first, true)
         menuHost.act = pick
