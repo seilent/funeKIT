@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
@@ -43,20 +44,27 @@ import net.seilent.funekit.px
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 
 private const val HALF = 2
 private const val GROW = 3
 
 const val WATERMARK = "fune"
 
+data class HomeRing(val glyph: Glyph, val lit: Boolean)
+
 interface HomeEntry {
     val word: String
     val sub: String
     val ring: Boolean get() = false
+    val entryRing: HomeRing? get() = null
 }
+
+class EntryRing(val item: Int, val ring: HomeRing)
 
 class HomeInk(val s: Scale, val keys: List<HomeEntry>, val names: List<Word>, val subs: List<Word>, val watermark: Word, val drops: List<Float>) {
     val lay = s.homeLay
+    val rings: List<EntryRing> = keys.mapIndexedNotNull { i, e -> e.entryRing?.let { EntryRing(i, it) } }.ifEmpty { emptyList() }
     private val x64 = pen64(lay.textX, s.stdPpu)
     private val itemPx = rolePx(Roles.homeItem, s, s.stdPpu)
     private val bases = keys.indices.map { px(homeBaseline(it, lay), s.stdPpu) }
@@ -106,11 +114,19 @@ class HomeGeo(val s: Scale, val count: Int) {
 
     fun baseline(i: Int): Float = homeBaseline(i, lay)
 
+    fun entryRingY(i: Int): Float = baseline(i) + lay.ringY - lay.first
+
     fun ringHit(): Edges = Edges(if (lay.landscape) px(lay.qpW, sp) else 0, 0, px(lay.barX, sp), px(lay.ringHitBottom, sp))
 
     fun itemHit(i: Int): Edges {
         val top = baseline(i) - Tok.homeBarTop
         return Edges(px(lay.barX, sp), px(top, sp), s.widthPx, px(top + lay.pitch, sp))
+    }
+
+    fun entryRingHit(i: Int): Edges {
+        val play = ringHit()
+        val row = itemHit(i)
+        return Edges(play.x0, row.y0, play.x1, row.y1)
     }
 
     fun offU(offPx: Int): Float = offPx / sp
@@ -128,6 +144,7 @@ class HomeGeo(val s: Scale, val count: Int) {
 class HomeMenu(val count: Int) {
     val focus = FocusTrack()
     val items = PressSlots()
+    val entryRings = PressSlots()
     val ring = Press()
     val lit = LitRow()
     val glow = Glow()
@@ -199,10 +216,17 @@ class HomeMenu(val count: Int) {
         ring.down(now.toFloat())
     }
 
+    fun entryRingDown(i: Int, now: Long) {
+        lit.up()
+        glow.clear()
+        entryRings.down(i, now)
+    }
+
     fun land() {
         enterAt = null
         peekAt = null
         items.reset()
+        entryRings.reset()
         ring.reset()
         lit.drop()
         litUntil = 0L
@@ -212,6 +236,7 @@ class HomeMenu(val count: Int) {
     fun cancel(now: Long) {
         ring.cancel(now.toFloat())
         items.cancel(now)
+        entryRings.cancel(now)
         lit.up()
     }
 
@@ -220,6 +245,7 @@ class HomeMenu(val count: Int) {
         litUntil = max(litUntil, ends[focus.row])
         ring.tap(now.toFloat())
         items.tap(now)
+        entryRings.tap(now)
     }
 
     fun into(off: Float, geo: HomeGeo) {
@@ -268,17 +294,25 @@ class HomeMenu(val count: Int) {
     }
 
     fun animating(now: Long): Boolean =
-        entering(now) || peeking(now) || focus.animating(now) || items.stale(now) || ring.stale(now.toFloat()) || glow.moving(now)
+        entering(now) || peeking(now) || focus.animating(now) || items.stale(now) || ring.stale(now.toFloat()) || entryRings.stale(now) || glow.moving(now)
 
-    fun wakeAt(now: Long): Long? = listOfNotNull(items.due(now), ring.due(now.toFloat())?.let { ceil(it).toLong() }, litUntil.takeIf { it > now }).minOrNull()
+    fun wakeAt(now: Long): Long? {
+        val at = listOfNotNull(items.due(now), ring.due(now.toFloat())?.let { ceil(it).toLong() }, litUntil.takeIf { it > now }).minOrNull()
+        if (entryRings.on.item < 0 && entryRings.back.item < 0) return at
+        val due = entryRings.due(now) ?: return at
+        return if (at == null) due else min(at, due)
+    }
 
     fun ringAlpha(lit: Boolean, now: Long): Float = (if (lit || ring.held) Tok.alpha_full else Tok.alpha_mid) * peek(now)
 
-    fun restAt(now: Long, ringLit: Boolean): HomeRest {
+    fun entryRingAlpha(i: Int, lit: Boolean, now: Long): Float = (if (lit || (entryRings.on.item == i && entryRings.held)) Tok.alpha_full else Tok.alpha_mid) * peek(now)
+
+    fun restAt(now: Long, ringLit: Boolean, rings: List<EntryRing> = emptyList()): HomeRest {
         focus.revision
         items.revision
         ring.revision
         lit.revision
+        if (rings.isNotEmpty()) entryRings.revision
         val g = glow.key
         val out = (0 until count).map { i ->
             val e = enterAt(i, now)
@@ -293,25 +327,28 @@ class HomeMenu(val count: Int) {
                 if (g == i) items.lit(i, now) else null,
             )
         }
-        return HomeRest(out, ringAlpha(ringLit, now), ring.lit(now.toFloat()))
+        val own = if (rings.isEmpty()) emptyList() else rings.map { EntryRingRest(it.item, entryRingAlpha(it.item, it.ring.lit, now), entryRings.lit(it.item, now)) }
+        return HomeRest(out, ringAlpha(ringLit, now), ring.lit(now.toFloat()), own)
     }
 }
 
 data class HomeItemRest(val enter: Float, val alpha: Float, val focus: Float, val sub: Float, val zoom: Float, val glow: Float?)
 
-data class HomeRest(val items: List<HomeItemRest>, val ring: Float, val ringLit: Float)
+data class EntryRingRest(val item: Int, val alpha: Float, val light: Float)
 
-class HomeLook(val items: Float, val sel: Int, val selAlpha: Float, val sub: Float, val ring: Float = items, val mark: Float = items)
+data class HomeRest(val items: List<HomeItemRest>, val ring: Float, val ringLit: Float, val rings: List<EntryRingRest> = emptyList())
+
+class HomeLook(val items: Float, val sel: Int, val selAlpha: Float, val sub: Float, val ring: Float = items, val mark: Float = items, val rings: Float = ring)
 
 fun homeGlowReach(s: Scale): Int = px(s.board.homeGlowDilate, s.stdPpu) + px(s.board.homeGlow, s.stdPpu)
 
 fun homeRingHaloReach(ppu: Float): Int = px(Tok.homeRingHalo, ppu) + px(Tok.homeRingHaloSpread, ppu)
 
-fun homeRingRect(s: Scale, off: Float, halo: Boolean = true): Edges {
+fun homeRingRect(s: Scale, off: Float, halo: Boolean = true, y: Float = s.homeLay.ringY): Edges {
     val sp = s.stdPpu
     val lay = s.homeLay
     val cx = px(lay.ringX, sp)
-    val cy = px(lay.ringY - off, sp)
+    val cy = px(y - off, sp)
     val r = px(Tok.homeRingSize, sp) / HALF + 1 + if (halo) homeRingHaloReach(sp) else 0
     return Edges(cx - r, cy - r, cx + r, cy + r)
 }
@@ -347,6 +384,17 @@ fun DrawScope.homeMenu(ink: HomeInk, m: HomeMenu, geo: HomeGeo, rest: HomeRest, 
     glyph(Glyphs.play, c, (d.toInt() / HALF).toFloat(), Ink.white, ra)
     rec?.ring("home.ring", c, d, ra)
     rec?.glyphs("home.ring.glyph", listOf(Glyphs.play), c, (d.toInt() / HALF).toFloat(), ra, d, stroke)
+    for (k in rest.rings.indices) {
+        val r = rest.rings[k]
+        val g = ink.rings[k].ring.glyph
+        val ec = Offset(c.x, px(geo.entryRingY(r.item) - off, sp).toFloat())
+        val ea = r.alpha * (look?.rings ?: 1f)
+        if (look == null) ringPress(d.toInt(), stroke.toInt(), ec.x.toInt(), ec.y.toInt(), r.light, ea, px(Tok.homeRingHalo, sp), px(Tok.homeRingHaloSpread, sp), Tok.homeRingHaloAlpha)
+        ring(ec, d, stroke, Ink.white, ea)
+        glyph(g, ec, (d.toInt() / HALF).toFloat(), Ink.white, ea)
+        rec?.ring("home.ring${r.item}", ec, d, ea)
+        rec?.glyphs("home.ring${r.item}.glyph", listOf(g), ec, (d.toInt() / HALF).toFloat(), ea, d, stroke)
+    }
     val ip = rolePx(Roles.homeItem, s, sp)
     for (i in ink.keys.indices) {
         val item = rest.items[i]

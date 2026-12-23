@@ -753,7 +753,7 @@ fun DrawScope.qpMenu(ink: HomeInk, menu: HomeMenu, geo: HomeGeo, t: Float, ringL
     val m = t6(t, geo.s).compose()
     withTransform({ transform(m) }) {
         clipRect(0f, 0f, geo.s.widthPx.toFloat(), geo.s.heightPx.toFloat()) {
-            homeMenu(ink, menu, geo, menu.restAt(now, ringLit), qpMenuLook(t), homeOff)
+            homeMenu(ink, menu, geo, menu.restAt(now, ringLit, ink.rings), qpMenuLook(t), homeOff)
         }
     }
 }
