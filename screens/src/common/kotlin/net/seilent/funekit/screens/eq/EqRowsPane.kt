@@ -685,7 +685,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             EqField.Q -> b.q100
         }
 
-        private fun sendField(f: EqField, v: Int) = send(acts, name, false, { rows.band(slot, n, f, v) })
+        private fun sendField(f: EqField, v: Int, enters: Boolean = false) = send(acts, name, enters, { rows.band(slot, n, f, v) })
 
         private fun bandWith(b: EqBand, f: EqField, v: Int): EqBand = when (f) {
             EqField.Type -> b.copy(type = EqBandType.entries[v])
@@ -820,7 +820,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
                 { if (eqParse(f, false, it) == null) eqRangeText(f, false) else null },
                 { text ->
                     val v = eqParse(f, false, text)
-                    if (v != null && band() != null && gen(name) == gen0) sendField(f, v)
+                    if (v != null && band() != null && gen(name) == gen0) sendField(f, v, true)
                 },
                 reopen = true,
                 adjust = adjust,
