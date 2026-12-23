@@ -390,6 +390,7 @@ internal fun describeReply(c: Call, b: Bound): String {
                 name("id").value(r.id)
                 name("focused").value(r.focused)
                 name("lit").value(r.lit)
+                r.ring?.let { name("ring").value(it) }
                 endObject()
             }
             endArray()
