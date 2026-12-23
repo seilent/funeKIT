@@ -155,7 +155,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         else -> r.value
     }
 
-    private fun totalText(p: EqPivot, l: EqLevels): String = when {
+    private fun totalText(p: EqPivot, l: EqLevels): String = l.totalOff ?: when {
         eqOff(l, p.correction) -> "$EQ_OFF_AT ${eqCapText(l)}"
         l.dop -> EQ_OFF_DOP
         l.level == 1 -> eqGainText(p.preamp10, false)

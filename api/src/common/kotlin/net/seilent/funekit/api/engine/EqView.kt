@@ -26,6 +26,7 @@ data class EqLevels(
     val preamp10: Int? = null,
     val alonePeak10: Int? = null,
     val corrected: Boolean = false,
+    val totalOff: String? = null,
 )
 
 data class EqView(
