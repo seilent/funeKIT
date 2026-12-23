@@ -104,13 +104,15 @@ internal class EqRowInk(
 
 private class Run(val keys: Set<String>, val at: Long)
 
+private class Owed(val keys: Set<String>, val at: Long)
+
 private class Opened(val pivot: String, val slot: String, val acts: EqActs)
 
 internal fun eqKey(slot: String, kind: EqKind, band: Int = -1): String = if (kind == EqKind.Band || kind == EqKind.Gain) "$slot:${kind.name}:$band" else "$slot:${kind.name}"
 
 class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane {
     override val pivots: State<List<RowPivot<EqLine>>> = derivedStateOf { rows.pivots.value.map { p -> RowPivot(p.name, linesOf(p)) } }
-    private val owed = HashMap<String, Set<String>>()
+    private val owed = HashMap<String, Owed>()
     private val runs = HashMap<String, Run>()
     private val gens = mutableStateMapOf<String, Int>()
     private var ppu = 0f
@@ -291,9 +293,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     override fun enter(pivot: String, line: EqLine, now: Long): RowEnter {
         val o = owed[pivot]
-        if (o != null && line.key !in o) {
+        if (o != null && line.key !in o.keys) {
             owed.remove(pivot)
-            runs[pivot] = Run(keysOf(pivot) - o, now)
+            runs[pivot] = Run(keysOf(pivot) - o.keys, o.at)
         }
         val run = runs[pivot] ?: return RowEnter.Rest
         if (line.key !in run.keys) return RowEnter.Rest
@@ -304,8 +306,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
     }
 
     override fun moving(now: Long): Boolean {
+        owed.values.removeAll { now - it.at >= Tok.motion_listChange }
         runs.values.removeAll { now - it.at >= Tok.motion_listChange }
-        return runs.isNotEmpty()
+        return owed.isNotEmpty() || runs.isNotEmpty()
     }
 
     override fun opened() {
@@ -329,22 +332,24 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
     }
 
-    private fun settle(name: String, r: EqOutcome, now: Long) {
-        val o = owed.remove(name)
+    private fun settle(name: String, r: EqOutcome) {
         if (r != EqOutcome.Done) {
+            owed.remove(name)
             runs.remove(name)
             return
         }
-        if (o == null) return
-        val added = keysOf(name) - o
-        if (added.isNotEmpty()) runs[name] = Run(added, now)
+        val o = owed[name] ?: return
+        val added = keysOf(name) - o.keys
+        if (added.isEmpty()) return
+        owed.remove(name)
+        runs[name] = Run(added, o.at)
     }
 
     private fun send(acts: EqActs, name: String, enters: Boolean, call: suspend () -> EqOutcome, after: suspend (EqOutcome) -> Unit = {}) {
-        if (enters) owed[name] = keysOf(name)
+        if (enters) owed[name] = Owed(keysOf(name), acts.now()) else owed.remove(name)
         acts.launch {
             val r = call()
-            if (enters) settle(name, r, acts.now())
+            if (enters) settle(name, r)
             if (r == EqOutcome.NoSpace) acts.toast(TOO_MANY, "")
             after(r)
         }

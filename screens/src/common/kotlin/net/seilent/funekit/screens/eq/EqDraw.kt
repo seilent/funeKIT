@@ -51,7 +51,9 @@ class EqDraw(
     override fun look(p: Int, i: Int, now: Long): EqLook {
         val look = m.look(p, i, now)
         val line = m.rows(p).getOrNull(i) ?: return EqLook(look, RowEnter.Rest)
-        return EqLook(look, paneOf().enter(m.groups[p].name, line, now))
+        val e = paneOf().enter(m.groups[p].name, line, now)
+        if (e != RowEnter.Rest) m.poke()
+        return EqLook(look, e)
     }
 
     override fun DrawScope.row(r: EqLine, look: EqLook, rec: DrawRecord?, name: String) {
