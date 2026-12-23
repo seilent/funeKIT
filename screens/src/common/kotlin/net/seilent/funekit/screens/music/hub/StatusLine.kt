@@ -32,12 +32,12 @@ fun statusWord(card: Card, down: Down): String = when (down) {
     }
 }
 
-fun scanShown(scanning: Boolean, songs: Int): Boolean = scanning && songs == 0
+fun scanShown(scanning: Boolean, tracks: Int): Boolean = scanning && tracks == 0
 
-fun scanSongs(generation: Long, songs: Int): Int = if (generation == 0L) 0 else songs
+fun scanTracks(generation: Long, tracks: Int): Int = if (generation == 0L) 0 else tracks
 
-fun hubLine(pivot: Int, scanning: Boolean, found: Int, songs: Int, rows: Int, generation: Long): String {
-    if (scanShown(scanning, scanSongs(generation, songs))) return "scanning " + songsLabel(found)
+fun hubLine(pivot: Int, scan: Boolean, found: Int, songs: Int, rows: Int): String {
+    if (scan) return "scanning " + songsLabel(found)
     if (songs < 0 || pivot == HUB_PLAYLISTS) return ""
     if (rows > 0 || (pivot != HUB_GENRES && songs > 0)) return ""
     return "no " + MusicPage.Hub.pivots[pivot]

@@ -340,7 +340,7 @@ class HubDraw(
         val map = pn.map
         val text = m.line(p)
         if (text.isNotEmpty()) statusLine(s, line(text), rec, "$name.line")
-        if (map == null || map.count == 0 || m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return
+        if (map == null || map.count == 0 || m.carded || m.scanOn) return
         val t = pn.track
         val off = t.q
         val first = t.drawFirst
@@ -360,7 +360,7 @@ class HubDraw(
     internal fun glowsAt(p: Int, off: Int, now: Long, name: String, look: (Int) -> HubLook): TileLights? {
         val pn = m.panes[p]
         val map = pn.map ?: return null
-        if (!pn.press.glowing(now) || !m.grid(p) || map.count == 0 || m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return null
+        if (!pn.press.glowing(now) || !m.grid(p) || map.count == 0 || m.carded || m.scanOn) return null
         val t = pn.track
         val g = geo.grid
         val l = TileLights()
@@ -408,7 +408,7 @@ class HubPaint(
     override val top: Int = geo.top
     override val above: Int = geo.above
     override val bottom: Int = geo.bottom
-    override val count: Int get() = if (m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) 0 else m.panes[p].map?.count ?: 0
+    override val count: Int get() = if (m.carded || m.scanOn) 0 else m.panes[p].map?.count ?: 0
     override val scroll: Int get() = m.panes[p].track.q
 
     override fun rowY(i: Int): Int = geo.top + m.panes[p].track.topOf(i)

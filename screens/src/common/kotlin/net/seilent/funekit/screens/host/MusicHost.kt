@@ -209,8 +209,6 @@ import net.seilent.funekit.screens.music.hub.NOW_PLAYING
 import net.seilent.funekit.screens.music.hub.SEARCH_ALBUMS
 import net.seilent.funekit.screens.music.hub.hubPickAtDrop
 import net.seilent.funekit.screens.music.hub.hubPicked
-import net.seilent.funekit.screens.music.hub.scanShown
-import net.seilent.funekit.screens.music.hub.scanSongs
 import net.seilent.funekit.screens.music.hub.statusWord
 import net.seilent.funekit.screens.music.lists.HistoryModel
 import net.seilent.funekit.screens.music.lists.ListPane
@@ -4510,7 +4508,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun hubLive(h: HubModel, map: HubMap, t: Long): Boolean =
-        !h.motion.active(t) && !h.carded && !scanShown(h.scanning, scanSongs(h.generation, h.songs)) && map.count > 0
+        !h.motion.active(t) && !h.carded && !h.scanOn && map.count > 0
 
     private fun hubCol(pn: HubPane, map: HubMap, by: Int): Boolean {
         val c = (pn.col + by).coerceIn(0, maxOf(0, map.cells(pn.focus.row) - 1))

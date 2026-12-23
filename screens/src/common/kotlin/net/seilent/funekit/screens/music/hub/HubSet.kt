@@ -82,11 +82,11 @@ sealed interface HubSet {
 
 fun hubPick(set: HubSet, pivot: Int): HubPick = if (set !is HubSet.Search && pivot == set.grid) HubPick.Defer else HubPick.Scroll
 
-fun hubLine(set: HubSet, pivot: Int, scanning: Boolean, found: Int, songs: Int, rows: Int, generation: Long): String = when (set) {
-    HubSet.Music -> hubLine(pivot, scanning, found, songs, rows, generation)
-    is HubSet.Search -> if (scanShown(scanning, scanSongs(generation, songs))) "scanning " + songsLabel(found) else ""
+fun hubLine(set: HubSet, pivot: Int, scan: Boolean, found: Int, songs: Int, rows: Int): String = when (set) {
+    HubSet.Music -> hubLine(pivot, scan, found, songs, rows)
+    is HubSet.Search -> if (scan) "scanning " + songsLabel(found) else ""
     HubSet.Books -> when {
-        scanShown(scanning, scanSongs(generation, songs)) -> "scanning " + songsLabel(found)
+        scan -> "scanning " + songsLabel(found)
         songs < 0 || rows > 0 -> ""
         else -> "no $BOOKS"
     }

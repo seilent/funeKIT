@@ -234,7 +234,7 @@ fun hubSide(m: HubModel, now: Long): Int {
 }
 
 fun hubTopRing(m: HubModel, geo: HubGeo, over: Float, focusShown: Boolean, now: Long): Pair<Int, Int>? {
-    if (!focusShown || !m.grid(m.pivot) || m.switching(now) || m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return null
+    if (!focusShown || !m.grid(m.pivot) || m.switching(now) || m.carded || m.scanOn) return null
     val pn = m.pane
     pn.focus.revision
     val c = m.cellAt(pn.focus.row, pn.col) ?: return null
@@ -245,7 +245,7 @@ fun hubTopRing(m: HubModel, geo: HubGeo, over: Float, focusShown: Boolean, now: 
 }
 
 fun hubThumbAt(m: HubModel, geo: HubGeo, p: Int, off: Int): ThumbRect? {
-    if (m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) return null
+    if (m.carded || m.scanOn) return null
     val n = m.panes[p].map?.count ?: return null
     return thumbOf(geo.s, geo.top, geo.bottom, geo.view.toLong(), m.panes[p].track.topOf(n).toLong(), off.toLong())
 }
@@ -485,7 +485,10 @@ fun HubLayer(
                     if (map != null && to != null) place(pn, tt, map.count, to, m.anchor?.let { pn.track.topOf(to) + px(it.off, s.ppu) })
                     m.hold(p, mark)
                 }
-                m.songs = v.page(Listing.Songs, 0, 0).total
+                val songs = v.page(Listing.Songs, 0, 0).total
+                val books = if (songs == 0 && src.player.caps.speeds.isNotEmpty()) v.page(Listing.Books, 0, 0).total else 0
+                m.books = books
+                m.songs = songs
             }
         }
         m.poke()
@@ -694,7 +697,7 @@ fun HubLayer(
         }
     }
 
-    val count = if (m.carded || scanShown(m.scanning, scanSongs(m.generation, m.songs))) 0 else pn.map?.count ?: 0
+    val count = if (m.carded || m.scanOn) 0 else pn.map?.count ?: 0
     val text = m.line(p)
     val map = m.pane.map
     val buckets = remember(map) { (0 until Section.count).filter { map?.has(it) == true } }
@@ -776,7 +779,7 @@ fun HubLayer(
         }
         if (text.isNotEmpty() && !switching) Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(text), null, "") }
         val found = m.found(p)
-        if (found.isNotEmpty() && q?.open != true && !switching && !m.carded && !scanShown(m.scanning, scanSongs(m.generation, m.songs))) {
+        if (found.isNotEmpty() && q?.open != true && !switching && !m.carded && !m.scanOn) {
             Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { statusLine(s, draw.line(found), null, "", draw.foundBase(m, p).toFloat()) }
         }
         if (q != null && insets != null) {

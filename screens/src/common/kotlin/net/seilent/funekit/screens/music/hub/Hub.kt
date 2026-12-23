@@ -348,6 +348,7 @@ class HubState(first: HubSet = HubSet.Music) {
     var settleFrom = 0L
     var entered = false
     var songs by mutableIntStateOf(-1)
+    var books by mutableIntStateOf(0)
     val fade = ThumbFade()
     internal var home = false
 
@@ -394,6 +395,12 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         set(v) {
             st.songs = v
         }
+    var books: Int
+        get() = st.books
+        set(v) {
+            st.books = v
+        }
+    val scanOn: Boolean get() = scanShown(scanning, scanTracks(generation, if (songs < 0) -1 else songs + books))
     var generation by mutableLongStateOf(-1L)
     var revisions = -1L to -1L
     var restoring = true
@@ -533,12 +540,12 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         q.shut(t)
     }
 
-    fun line(p: Int): String = if (carded) statusWord(card, down) else hubLine(set, p, scanning, found, songs, panes[p].map?.count ?: 0, generation)
+    fun line(p: Int): String = if (carded) statusWord(card, down) else hubLine(set, p, scanOn, found, songs, panes[p].map?.count ?: 0)
 
     override val ready: Boolean
         get() {
             if (search != null && committed().isEmpty()) return true
-            if (carded || scanShown(scanning, scanSongs(generation, songs))) return true
+            if (carded || scanOn) return true
             val pn = pane
             val m = pn.map ?: return false
             for (row in pn.track.first until m.count) {
@@ -723,7 +730,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     }
 
     fun target(p: Int, row: Int, col: Int): SheetTarget? {
-        if (carded || scanShown(scanning, scanSongs(generation, songs))) return null
+        if (carded || scanOn) return null
         val pn = panes[p]
         val v = pn.cell(row, col)
         if (letterOf(v) >= 0 || v == NO_CELL || v == LABEL_CELL || v == NOW_CELL) return null
