@@ -20,7 +20,6 @@ import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.core.CharType
 import net.seilent.funekit.core.Host
-import net.seilent.funekit.core.Script
 import net.seilent.funekit.core.charCount
 import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.core.codeBefore
@@ -67,18 +66,6 @@ private const val VS1 = 0xFE00
 private const val VS16 = 0xFE0F
 private const val VS17 = 0xE0100
 private const val VS256 = 0xE01EF
-private const val ARABIC = 0x0600
-private const val ARABIC_END = 0x06FF
-private const val ARABIC_SUPPLEMENT = 0x0750
-private const val ARABIC_SUPPLEMENT_END = 0x077F
-private const val ARABIC_EXTENDED = 0x0870
-private const val ARABIC_EXTENDED_END = 0x08FF
-private const val ARABIC_FORMS_A = 0xFB50
-private const val ARABIC_FORMS_A_END = 0xFDFF
-private const val ARABIC_FORMS_B = 0xFE70
-private const val ARABIC_FORMS_B_END = 0xFEFF
-private const val ARABIC_EXTENDED_C = 0x10EFD
-private const val ARABIC_EXTENDED_C_END = 0x10EFF
 
 private val shifts = HashMap<List<Any?>, Float>()
 
@@ -174,62 +161,8 @@ private fun tracked(t: String, start: Int, end: Int): Int {
     return n
 }
 
-private fun joinedArabic(cp: Int): Boolean = cp in ARABIC..ARABIC_END || cp in ARABIC_SUPPLEMENT..ARABIC_SUPPLEMENT_END ||
-    cp in ARABIC_EXTENDED..ARABIC_EXTENDED_END || cp in ARABIC_FORMS_A..ARABIC_FORMS_A_END || cp in ARABIC_FORMS_B..ARABIC_FORMS_B_END ||
-    cp in ARABIC_EXTENDED_C..ARABIC_EXTENDED_C_END
-
-private fun scriptOf(ps: Paints, t: String, start: Int, end: Int): Int? {
-    var i = start
-    while (i < end) {
-        val cp = t.codeAt(i)
-        if (joinedArabic(cp)) return ps.arabic
-        val s = Host.sys.script(cp)
-        if (s != ps.inherited) return s
-        i += charCount(cp)
-    }
-    return null
-}
-
-private class ScriptRun(val start: Int, val end: Int, val script: Int?)
-
-private fun scriptRuns(ps: Paints, t: String, start: Int, end: Int): List<ScriptRun> {
-    val b = Kit.host.text.clusters(t.substring(start, end))
-    val out = ArrayList<ScriptRun>()
-    var from = start
-    var script: Int? = null
-    for (k in 0 until b.size - 1) {
-        val at = b[k]
-        val next = b[k + 1]
-        val s = scriptOf(ps, t, start + at, start + next)
-        if (s != null) {
-            if (script != null && s != script) {
-                out += ScriptRun(from, start + at, script)
-                from = start + at
-            }
-            script = s
-        }
-    }
-    out += ScriptRun(from, end, script)
-    return out
-}
-
-private val spacedScripts = HashMap<Pair<Any, Int?>, Boolean>()
-
-private fun spacedRuns(ps: Paints, p: WordFace, flat: WordFace, track: Float, t: String, start: Int, end: Int, rtl: Boolean): List<ScriptRun> {
-    if (track == 0f) return emptyList()
-    val m = ps.m
-    return scriptRuns(ps, t, start, end).filter { r ->
-        tracked(t, r.start, r.end) > 0 && r.script != ps.arabic && spacedScripts.getOrPut(Pair(m.key(p), r.script)) {
-            abs(advance(m, p, t, r.start, r.end, rtl) - advance(m, flat, t, r.start, r.end, rtl)) >= abs(track) / HALF
-        }
-    }
-}
-
 private fun reportedTracks(m: WordMetrics, p: WordFace, flat: WordFace, track: Float, t: String, rtl: Boolean, start: Int = 0, end: Int = t.length, at: Int = end): Int =
     if (track == 0f) 0 else ((m.advance(p, t, start, end, start, end, rtl, at) - m.advance(flat, t, start, end, start, end, rtl, at)) / track).roundToInt()
-
-private fun width64Of(ps: Paints, p: WordFace, flat: WordFace, track: Float, t: String, start: Int, end: Int, rtl: Boolean): Float =
-    advance(ps.m, flat, t, start, end, rtl) + spacedRuns(ps, p, flat, track, t, start, end, rtl).sumOf { tracked(t, it.start, it.end) } * track
 
 private enum class Cjk { None, Han, Noto, Korean, Blank }
 
@@ -315,8 +248,6 @@ private fun visual(t: String, runs: List<CoverRun>, base: Int): List<Piece> {
 private fun whole(t: String, base: Int): List<Piece> = visual(t, listOf(CoverRun(0, t.length, true)), base)
 
 private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordFace, style: TextStyle, fonts: FontFamily.Resolver, density: Density) {
-    val arabic = Host.sys.scriptId(Script.ARABIC)
-    val inherited = Host.sys.scriptId(Script.INHERITED)
     val flat = m.flat(paint)
     val flatRegular = if (regular === paint) flat else m.flat(regular)
     val cjk by lazy { m.face(style.copy(fontFamily = Fonts.cjk), fonts, density) }
@@ -341,10 +272,11 @@ private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordF
     }
 }
 
-private fun runTracks(ps: Paints, r: Piece, t: String, track: Float, last: Boolean): Int {
+private fun runTracks(ps: Paints, r: Piece, t: String, track: Float, adv: Float, last: Boolean): Int {
     if (track == 0f) return 0
-    fun upTo(at: Int) = reportedTracks(ps.m, ps.paintFor(r), ps.flatFor(r), track, t, r.rtl, r.start, r.end, at)
-    if (!last) return upTo(r.end)
+    val p = ps.paintFor(r)
+    if (!last) return ((advance(ps.m, p, t, r.start, r.end, r.rtl) - adv) / track).roundToInt()
+    fun upTo(at: Int) = reportedTracks(ps.m, p, ps.flatFor(r), track, t, r.rtl, r.start, r.end, at)
     val b = Kit.host.text.clusters(t.substring(r.start, r.end))
     val seen = (0 until b.size - 1).filter { tracked(t, r.start + b[it], r.start + b[it + 1]) > 0 }
     return if (r.rtl) upTo(r.end) - upTo(r.start + b[seen.first() + 1]) else upTo(r.start + b[seen.last()])
@@ -354,15 +286,9 @@ private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float, ru
     val last = if (run) pieces.lastOrNull { !it.blank && tracked(t, it.start, it.end) > 0 } else null
     return pieces.fold(0f) { w, r ->
         if (r.blank) return@fold w + blankAdvance(t, r, ps.m.size(ps.paint), track)
-        val flat = ps.flatFor(r)
-        val full = if (run) {
-            advance(ps.m, flat, t, r.start, r.end, r.rtl) + runTracks(ps, r, t, track, r === last) * track
-        } else {
-            width64Of(ps, ps.paintFor(r), flat, track, t, r.start, r.end, r.rtl)
-        }
-        if (!r.han) return@fold w + full
-        val adv = advance(ps.m, flat, t, r.start, r.end, r.rtl)
-        w.roundToInt() + adv.roundToInt() + full - adv
+        val adv = advance(ps.m, ps.flatFor(r), t, r.start, r.end, r.rtl)
+        val full = adv + runTracks(ps, r, t, track, adv, r === last) * track
+        if (r.han) w.roundToInt() + adv.roundToInt() + full - adv else w + full
     }
 }
 
