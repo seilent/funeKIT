@@ -13,20 +13,26 @@ private fun stacks(c: Char): Boolean = c == '\u17D2' || c == '\u1039'
 
 private fun joined(a: Char, b: Char): Boolean = leads(a) || (a != b && trails(b))
 
+internal fun repeatCp(c: Int): Boolean = c == '\u0E46'.code || c == '\u0EC6'.code || c == '\u17D7'.code
+
+private fun again(s: String, at: Int): Boolean = at < s.length && repeatCp(s[at].code)
+
+private fun tied(s: String, at: Int): Boolean = again(s, at) || (s[at] == ' ' && again(s, at + 1))
+
 private fun stops(s: String): IntArray {
     val b = Kit.host.text.clusters(s)
     val out = IntArray(s.length)
     var stop = s.length
     for (k in b.lastIndex - 1 downTo 0) {
         out.fill(stop, b[k], b[k + 1])
-        if (k > 0 && !joined(s[b[k - 1]], s[b[k]]) && !stacks(s[b[k] - 1])) stop = b[k]
+        if (k > 0 && !joined(s[b[k - 1]], s[b[k]]) && !stacks(s[b[k] - 1]) && !tied(s, b[k])) stop = b[k]
     }
     return out
 }
 
 private fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
 
-private fun repeats(c: Char): Boolean = c == '\u0E46' || c == '\u0EAF' || c == '\u0EC6' || c == '\u17D7'
+private fun repeats(c: Char): Boolean = repeatCp(c.code) || c == '\u0EAF'
 
 private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {
     val b = Kit.host.text.lineBreaks(s.substring(from, to))
@@ -70,7 +76,8 @@ private fun rowsOf(
     var i = 0
     var line = false
     while (i < s.length && out.size < maxRows) {
-        val sp = s.indexOf(' ', i)
+        var sp = s.indexOf(' ', i)
+        while (sp > i && again(s, sp + 1)) sp = s.indexOf(' ', sp + 1)
         val we = if (sp < 0) s.length else sp
         val next = if (sp < 0) s.length else sp + 1
         val cb = if (line) lb else i
