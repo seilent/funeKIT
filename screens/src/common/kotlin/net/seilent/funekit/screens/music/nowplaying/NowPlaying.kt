@@ -6,8 +6,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.yield
 import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
@@ -27,6 +32,7 @@ import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.PadKey
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Library
+import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Repeat
 import kotlin.coroutines.CoroutineContext
@@ -56,6 +62,8 @@ class NpSlide {
     internal var sides: List<NpSide> = emptyList()
     internal var leaving: ImageBitmap? = null
 }
+
+private class SeekAsk(val track: Long?, val ms: Long)
 
 enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
 
@@ -190,6 +198,7 @@ class NowPlayingModel {
     internal var keySeekDur by mutableLongStateOf(0L)
         private set
     internal val keySeeking: Boolean get() = keySeekPos >= 0
+    private var asked by mutableStateOf<SeekAsk?>(null)
     private var inputAt = 0L
     internal var knobAt = -1L
     internal var idle = false
@@ -613,7 +622,28 @@ class NowPlayingModel {
         if (p != null) return p.position(elapsedNanos / NANOS_MS)
         if (seeking) return geoSeek
         if (keySeeking) return keySeekPos
-        return state.anchor.ms(elapsedNanos)
+        return askedMs(state.track) ?: state.anchor.ms(elapsedNanos)
+    }
+
+    internal fun askedMs(track: Long?): Long? = asked?.takeIf { it.track == track }?.ms
+
+    internal suspend fun seek(p: Player, ms: Long, after: Job? = null) {
+        val ask = SeekAsk(p.state.value.track, ms)
+        asked = ask
+        bump()
+        try {
+            yield()
+            after?.join()
+            if (asked !== ask) return
+            p.seek(ms)
+            val shown = snapshotFlow { (asked !== ask || phone != null) to state }
+            p.state.combine(shown) { s, (over, seen) -> over || seen == s || seen.track != ask.track }.first { it }
+        } finally {
+            if (asked === ask) {
+                asked = null
+                bump()
+            }
+        }
     }
 
     internal fun keySeek(dir: Int, pos: Long, dur: Long) {

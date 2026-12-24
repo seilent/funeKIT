@@ -576,7 +576,7 @@ class MusicHost<S : Any> internal constructor(
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW, env.np.landscape)
     var volDrawn: VolumeDrawn? by mutableStateOf(null)
     var plateLog: ((PlateMove) -> Unit)? = null
-    private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }) { d, t, u -> np.keySeek(d, t, u) }
+    private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }, np::seek) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
     private val volumeOverlay = Overlay(OverKind.Volume, hud) { if (hud.pendingSeek() != null) volSeek() }
     private val menuOvers = ArrayList<Overlay>()
@@ -1057,7 +1057,8 @@ class MusicHost<S : Any> internal constructor(
     private suspend fun <T> act(what: String, met: Set<KClass<out Exception>>, block: suspend () -> T): T? = acted(app::log, what, met, block)
 
     private fun seekTo(ms: Long, s: MusicSource?) {
-        scope.launch(FailFast) { act("seek", PLAYING) { s?.player?.seek(ms) } }
+        val p = s?.player ?: return
+        scope.launch(FailFast, CoroutineStart.UNDISPATCHED) { act("seek", PLAYING) { np.seek(p, ms) } }
     }
 
     private fun skipBy(d: Int, s: MusicSource?) {
@@ -1745,7 +1746,7 @@ class MusicHost<S : Any> internal constructor(
         seekTo(ms, s)
     }
 
-    private fun posOf(st: PlayerState): Long = st.anchor.ms(Kit.host.elapsedNs())
+    private fun posOf(st: PlayerState): Long = np.askedMs(st.track) ?: st.anchor.ms(Kit.host.elapsedNs())
 
     private fun seekTick(t: Long) {
         val st = src?.player?.state?.value
@@ -1836,7 +1837,7 @@ class MusicHost<S : Any> internal constructor(
         val st = src?.player?.state?.value ?: return VolumeHud.Pos()
         val track = st.track ?: return VolumeHud.Pos()
         val dur = st.anchor.durationMs
-        return VolumeHud.Pos(!np.variant && dur > 0, st.anchor.ms(Kit.host.elapsedNs()), dur, track)
+        return VolumeHud.Pos(!np.variant && dur > 0, posOf(st), dur, track)
     }
 
     fun goNp(knob: Boolean = false) {

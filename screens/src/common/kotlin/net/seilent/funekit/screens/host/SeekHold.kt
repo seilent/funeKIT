@@ -33,6 +33,7 @@ internal class SeekHold(
     private val hud: VolumeHud,
     private val log: (String) -> Unit,
     private val now: () -> Long,
+    private val seek: suspend (Player, Long, Job?) -> Unit,
     private val moved: (Int, Long, Long) -> Unit,
 ) {
     private val ramp = SeekRamp()
@@ -226,10 +227,9 @@ internal class SeekHold(
     private fun send(ms: Long, after: Job?) {
         val p = player ?: return
         val g = gen
-        call = scope.launch(FailFast) {
-            after?.join()
+        call = scope.launch(FailFast, CoroutineStart.UNDISPATCHED) {
             try {
-                p.seek(ms)
+                seek(p, ms, after)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
