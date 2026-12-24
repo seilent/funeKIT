@@ -276,7 +276,8 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
             }
             ids += a.id
         }
-        for (k in art.keys.toList()) if (k !in keys) art.remove(k)
+        val unread = ids.isEmpty() && count > 0
+        for (k in art.keys.toList()) if (k !in keys && !(unread && art[k] != null && (k as? ArtKey.Cover)?.ref is ArtRef.Track)) art.remove(k)
         for (k in tracks.keys.toList()) if (k !in ids) tracks.remove(k)
     }
 
