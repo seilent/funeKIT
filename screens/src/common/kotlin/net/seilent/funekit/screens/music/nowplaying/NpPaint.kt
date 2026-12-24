@@ -185,7 +185,7 @@ fun npCovers(m: NowPlayingModel, g: NpLayout, now: Long): List<NpCover> {
     if (t != null) return listOf(NpCover(o, m.shown.track == t), NpCover(o - sl.dir * w, m.shown.track == sl.start))
     val out = mutableListOf(NpCover(o, true))
     if (sl.next != null) out += NpCover(o + w, false)
-    if (sl.prev != null) out += NpCover(o - w, false)
+    if (sl.prev != null) out += NpCover(o - w, m.shown.track == sl.prev)
     return out
 }
 

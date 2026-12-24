@@ -107,7 +107,11 @@ suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Triple<Lo
     val from = if (s.index > 0) s.index - 1 else 0
     val page = source.viewed { it.page(Listing.Queue, from, s.index - from + 1 + next) }
     val got = page.rows
-    val prev = if (s.index > 0) got.firstOrNull()?.id else null
+    val prev = when {
+        s.index > 0 -> got.firstOrNull()
+        s.repeat == Repeat.All && s.queueSize > 1 -> source.viewed { it.page(Listing.Queue, s.queueSize - 1, 1).rows }.firstOrNull()
+        else -> null
+    }?.id
     val rows = got.drop(s.index - from).take(1 + next).toMutableList()
     val wrap = minOf(next, s.queueSize - 1) - (rows.size - 1)
     if (s.repeat == Repeat.All && rows.isNotEmpty() && wrap > 0) rows += source.viewed { it.page(Listing.Queue, 0, wrap).rows }.take(wrap)

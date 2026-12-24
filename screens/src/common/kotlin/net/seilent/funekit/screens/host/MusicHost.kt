@@ -1090,7 +1090,7 @@ class MusicHost<S : Any> internal constructor(
         override fun begin(x: Float, origin: Float, down: Offset): Boolean {
             if (stack.phase != Phase.Rest || env.a.gesture.edge != Gesture.Edge.None) return false
             if (np.seeking) return true
-            val ok = np.slideLock(npArtHalf.ux(x - npX))
+            val ok = np.slideLock(npArtHalf.ux(x - npX), npNanosAt(now()))
             if (ok) env.poke()
             return ok
         }

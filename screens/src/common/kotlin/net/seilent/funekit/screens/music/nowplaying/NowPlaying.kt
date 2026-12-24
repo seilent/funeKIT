@@ -770,14 +770,14 @@ class NowPlayingModel {
 
     fun slideBusy(): Boolean = slide.live || slide.up || slide.landAt >= 0 || slide.target != null
 
-    fun slideLock(x: Float): Boolean {
+    fun slideLock(x: Float, nanos: Long): Boolean {
         if (!slide.armed) return false
         slide.live = true
         slide.locked = true
         slide.lock = x
         slide.d = 0f
         slide.next = shown.nextId
-        slide.prev = prevId
+        slide.prev = prevId?.takeIf { state.anchor.ms(nanos) < RESTART_MS } ?: shown.track
         titleFocus = false
         bump()
         return true
@@ -888,6 +888,7 @@ class NowPlayingModel {
         val SLIDE_TEXT_DELAY: Long = Tok.motion_npSlideTextDelay.toLong()
         const val SLIDE_REST = 1f
         const val HOLD_CAP = 500L
+        const val RESTART_MS = 3000L
         const val NANOS_MS = 1000000L
         const val SHUFFLE = "shuffle"
         const val REPEAT = "repeat"
