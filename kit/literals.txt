@@ -416,8 +416,8 @@ net/seilent/funekit/kit/saver/SaverText.kt OTHER 5 fx the kit text source's face
 net/seilent/funekit/kit/saver/SaverText.kt HALF_KANA 6 fx the kit text source's face for half width kana on the saver faces (funeOS gfx/font.cpp:84 kSaverHalf)
 net/seilent/funekit/kit/saver/SaverText.kt HANGUL 7 fx the kit text source's face for Hangul on the saver faces (funeOS gfx/font.cpp:85 kSaverHangul)
 net/seilent/funekit/kit/saver/SaverText.kt HAN_PLAIN 8 fx the kit text source's face for Han off the saver faces (funeOS gfx/font.cpp:61 kHanFaces)
-net/seilent/funekit/kit/saver/SaverText.kt OTHER_PLAIN 9 fx the kit text source's face for other CJK off the saver faces, the whole default.otf at 1 em (funeOS gfx/font.cpp:524-525 open_faces, after its Han view)
-net/seilent/funekit/kit/saver/SaverText.kt HANGUL_PLAIN 10 fx the kit text source's face for Hangul off the saver faces, the whole Korean.ttf at 1 em (funeOS gfx/font.cpp:524-525 open_faces, the fallback after default.otf)
+net/seilent/funekit/kit/saver/SaverText.kt OTHER_PLAIN 9 fx the kit text source's face for other CJK off the saver faces, the whole default.otf at 1 em, after its Han view (funeOS app/main.cpp:11786 passes default.otf first, gfx/font.cpp:524-525 open_faces opens it whole)
+net/seilent/funekit/kit/saver/SaverText.kt HANGUL_PLAIN 10 fx the kit text source's face for Hangul off the saver faces, the whole Korean.ttf at 1 em (funeOS app/main.cpp:11786 passes Korean.ttf after default.otf, gfx/font.cpp:524-525 open_faces opens it whole)
 net/seilent/funekit/kit/saver/SaverText.kt SERIF 11 fx the kit text source's face for the serif, taken first for each code point it holds in a serif style, the whole NotoSerifJP-Regular cut at 1 em (funeOS gfx/font.cpp:817-818 resolve, :558-569 open_serif)
 net/seilent/funekit/kit/saver/SaverText.kt FACE_BITS 40 fx the kit text source keys a face above its px and cluster id
 net/seilent/funekit/kit/saver/SaverText.kt PX_BITS 24 fx the kit text source keys a px above its cluster id
