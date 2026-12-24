@@ -635,6 +635,9 @@ class MusicHost<S : Any> internal constructor(
 
         override fun number(side: Int): Boolean = range?.second?.number(side) == true
     }
+    private var pickOver: Overlay? = null
+    private var listsOff by mutableStateOf(false)
+    private var historyOff by mutableStateOf(false)
     private var liftModel: RowsPage<*>? = null
     private val infoRole = Role(Roles.dialogItem.size, Roles.dialogItem.weight, Case.Mixed, Roles.dialogItem.alpha, Roles.dialogItem.tracking)
     val popKind: (Turn<S>) -> MoveKind = { t ->
@@ -2075,6 +2078,7 @@ class MusicHost<S : Any> internal constructor(
         scope.launch(FailFast) {
             val p = act("picker", READ) { picker(s, t.listing) } ?: return@launch refuse(over)
             stack.swapMenu(over) { at ->
+                pickOver = over
                 menuHost.menu.open(MenuForm.Sheet, t.title, p.items, at, mixedTitle = true, kind = t.kind.word)
                 menuHost.act = { k ->
                     menuHost.act = { false }
@@ -2247,6 +2251,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun renameAsk(t: SheetTarget, rows: List<Row>, start: String, s: MusicSource) {
+        if (listsOff) return
         val refusal = { n: String ->
             when {
                 n == t.title -> null
@@ -2398,6 +2403,44 @@ class MusicHost<S : Any> internal constructor(
         types.eq.panes.values.forEach { (it as? EqRowsPane)?.cut() }
     }
 
+    private fun offPage(p: MusicPage?): Boolean = when (p) {
+        MusicPage.Playlists -> listsOff
+        is MusicPage.ListView -> listsOff && p.listing is Listing.PlaylistTracks
+        MusicPage.History -> historyOff
+        else -> false
+    }
+
+    private fun offOver(): Overlay? {
+        menuHost.menu.content
+        val r = entry
+        val o = menuOvers.firstOrNull { stack.holds(it) } ?: r?.over?.takeIf { stack.holds(it) } ?: stack.overlay ?: return null
+        if (o.closing || r != null && r.over === o && r.ended) return null
+        val covers = o.kind == OverKind.Sheet || o.kind == OverKind.Dlg || o.kind == OverKind.Keyboard
+        if (covers && stack.phase == Phase.Rest && offPage(entryOf(stack.top)?.page)) return o
+        return o.takeIf { listsOff && (menuLists(it) || r != null && r.over === it && r.ask.title == RENAME_PLAYLIST) }
+    }
+
+    private fun menuLists(o: Overlay): Boolean {
+        if (menuOvers.none { it === o }) return false
+        val m = menuHost.menu
+        return o === pickOver || ADD_TO_PLAYLIST in m.items || m.kind == SheetKind.Playlist.word || m.kind == SheetKind.Favorites.word || m.title == DELETE_ASK
+    }
+
+    private fun offEnd(o: Overlay) {
+        val r = entry?.takeIf { it.over === o }
+        if (r != null) {
+            if (!r.up) entryCut(r) else if (r.asking) entryDiscard(r) else entryClose(r)
+            return
+        }
+        if (menuOvers.any { it === o }) {
+            menuHost.act = { false }
+            menuHost.hold = null
+            menuHost.scrim = { false }
+        }
+        env.a.cancel()
+        if (stack.holds(o)) stack.cutOverlay(o, after = { env.a.cancel() }) else stack.close()
+    }
+
     private fun isHub(s: S): Boolean = entryOf(s)?.page == MusicPage.Hub
 
     private fun hubFree(): Boolean {
@@ -2460,7 +2503,7 @@ class MusicHost<S : Any> internal constructor(
         val offers = t.kind == SheetKind.Song || t.kind == SheetKind.Album || t.kind == SheetKind.Book || t.kind == SheetKind.Chapter
         fun open(pinned: Boolean, del: SheetDelete?, goArtist: Boolean = false, goAlbum: Boolean = true) {
             val extras = app.sheetExtras(t)
-            val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum)
+            val words = sheetWords(t, pinned, del != null, extras, pins, s.playlists.renames, goArtist, goAlbum, !listsOff)
             openMenu(MenuForm.Sheet, t.title, words, false, -1, 0, false, { i -> pickMusic(t, words, i, s, del, extras) }, mixedTitle = true, kind = t.kind.word)?.let(::libraryOver)
         }
         if (!offers) {
@@ -2840,6 +2883,22 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect
             s.player.events.collect { e -> if (e is EngineEvent.NotRenamed) toast.show(now(), NOT_RENAMED, e.name) }
+        }
+        LaunchedEffect(src) {
+            val s = src
+            if (s == null) {
+                listsOff = false
+                historyOff = false
+                return@LaunchedEffect
+            }
+            launch { s.playlists.available.collect { listsOff = !it } }
+            s.quickplay.historyOn.collect { historyOff = !it }
+        }
+        LaunchedEffect(stack) {
+            snapshotFlow { offOver() to stack.pages.any { offPage(entryOf(it)?.page) } }.collect { (o, leaves) ->
+                if (o != null) offEnd(o)
+                if (leaves) stack.leave({ offPage(entryOf(it)?.page) }, popKind)
+            }
         }
         LaunchedEffect(src, stack) {
             val s = src ?: return@LaunchedEffect

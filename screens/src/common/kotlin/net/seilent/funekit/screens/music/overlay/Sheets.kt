@@ -76,10 +76,11 @@ fun sheetWords(
     renames: Boolean = false,
     goArtist: Boolean = false,
     goAlbum: Boolean = true,
+    lists: Boolean = true,
 ): List<String> {
     for (e in extras) require(e.word !in kitWords) { "an extra takes a word no kit sheet shows: ${e.word}" }
     val del = delete && (t.kind == SheetKind.Song || t.kind == SheetKind.Album || t.kind == SheetKind.Book || t.kind == SheetKind.Chapter)
-    return sheetItems(t, pinned, pins, renames, goArtist, goAlbum) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
+    return sheetItems(t, pinned, pins, renames, goArtist, goAlbum, lists) + listOfNotNull(DELETE.takeIf { del }) + extras.map { it.word }
 }
 
 fun sheetItems(
@@ -89,22 +90,24 @@ fun sheetItems(
     renames: Boolean = false,
     goArtist: Boolean = false,
     goAlbum: Boolean = true,
+    lists: Boolean = true,
 ): List<String> {
     val pin = if (!pins) null else if (pinned) UNPIN_QP else PIN
+    val playlist = ADD_TO_PLAYLIST.takeIf { lists }
     return when (t.kind) {
         SheetKind.Song -> buildList {
-            addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, pin, INFO))
+            addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, playlist, pin, INFO))
             if (t.from != SheetFrom.Album) add(GO_TO_ALBUM)
             if (goArtist) add(GO_TO_ARTIST)
         }
         SheetKind.Album, SheetKind.Artist -> listOfNotNull(
             PLAY, PLAY_NEXT, ADD, SHUFFLE,
             OPEN_ALBUM.takeIf { t.kind == SheetKind.Album && t.from == SheetFrom.History },
-            ADD_TO_PLAYLIST, pin,
+            playlist, pin,
         )
-        SheetKind.Genre, SheetKind.Folder -> listOf(PLAY, PLAY_NEXT, ADD, SHUFFLE, ADD_TO_PLAYLIST)
+        SheetKind.Genre, SheetKind.Folder -> listOfNotNull(PLAY, PLAY_NEXT, ADD, SHUFFLE, playlist)
         SheetKind.Playlist, SheetKind.Favorites -> buildList {
-            if (t.songs > 0) addAll(listOf(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, SHUFFLE))
+            if (t.songs > 0) addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, playlist, SHUFFLE))
             add(OPEN_PLAYLIST)
             if (t.kind == SheetKind.Playlist && t.writable && renames) add(RENAME_PLAYLIST)
             if (t.kind == SheetKind.Playlist && t.writable) add(DELETE_PLAYLIST)
@@ -118,7 +121,7 @@ fun sheetItems(
             if (t.library) add(INFO)
         }
         SheetKind.Entry -> buildList {
-            addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, ADD_TO_PLAYLIST, pin))
+            addAll(listOfNotNull(PLAY, PLAY_NEXT, ADD, playlist, pin))
             if (t.writable) {
                 add(REMOVE)
                 if (t.slot > 0) add(MOVE_UP)
