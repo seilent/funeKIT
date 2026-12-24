@@ -284,7 +284,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             Part.NpRings to NpRect(rx, eRing, w, eEnd),
         )
         if (lyrics) {
-            out[Part.NpTitle] = NpRect(0, eTop, w, eRing)
+            out[Part.NpTitle] = NpRect(0, min(statusBottom, eTop), w, eRing)
             return out
         }
         out[Part.NpArtist] = row(eTop, eMid)
@@ -321,7 +321,10 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             Part.NpShuffle to NpRect(0, eRing, rx, h),
             Part.NpRings to NpRect(rx, eRing, w, h),
         )
-        if (lyrics) return out
+        if (lyrics) {
+            out[Part.NpTitle] = NpRect(c, min(statusBottom, eTop), w, eRing)
+            return out
+        }
         out[Part.NpArtist] = NpRect(c, eTop, w, eMid)
         out[Part.NpAlbum] = NpRect(c, eMid, w, eAlbum)
         out[Part.NpTitle] = NpRect(c, eAlbum, w, eNext)
