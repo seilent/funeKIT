@@ -114,15 +114,33 @@ fun npTimes(g: NpLayout, m: NowPlayingModel, now: Long, nanos: Long): NpTimes {
     val dur = if (m.keySeeking && !m.seeking) m.keySeekDur else n.durationMs
     val nout = m.noOutAt(now)
     if (m.variant && dur <= 0 && !nout) return NpTimes("", null, 0, false)
-    val tick = now - now.mod(NowPlayingModel.TICK)
-    val pos = if (m.slideHeld(now)) m.heldPos else m.position(tick, nanos - (now - tick) * NANOS_PER_MS)
+    val pos = if (m.slideHeld(now)) m.heldPos else m.position(now, nanos)
     val w = g.bar.w
     val fill = if (dur > 0) (pos.coerceIn(0L, dur) * w / dur).toInt() else 0
     if (nout) return NpTimes(NO_AUDIO_OUTPUT, null, fill, true)
     return NpTimes(npTime(pos), if (dur > 0) npRemaining(dur, pos) else null, fill, true)
 }
 
+internal fun npTimesDue(g: NpLayout, m: NowPlayingModel, now: Long, nanos: Long): Long? {
+    if (m.lyricsShown() || !m.ticking()) return null
+    val tick = NowPlayingModel.TICK
+    if (m.seeking || m.keySeeking || (m.phone?.speed ?: 1f) <= 0f) return now - now.mod(tick) + tick
+    if (m.phone == null && !m.state.anchor.running) return null
+    val at = lyricAt(m, now, nanos)
+    val pos = at.pos
+    val end = m.phone?.durationMs ?: m.state.anchor.durationMs
+    if (end in 1L..pos) return null
+    val dur = m.shownAt(now).durationMs
+    fun wall(ms: Long): Long = (ms * SPEED_PCT + at.speedPct - 1) / at.speedPct
+    val left = wall(SECOND - pos % SECOND)
+    if (dur <= pos) return now + left + DUE_SLACK_MS
+    val right = wall(min((dur - pos) % SECOND + 1, dur - pos))
+    val line = max(tick, wall(px(1f, g.p) * dur / max(1, g.bar.w)))
+    return now + min(left, min(right, line)) + DUE_SLACK_MS
+}
+
 private const val NANOS_PER_MS = 1000000L
+private const val DUE_SLACK_MS = 1L
 
 internal const val NO_AUDIO_OUTPUT = "NO AUDIO OUTPUT"
 

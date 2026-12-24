@@ -5,7 +5,7 @@ import net.seilent.funekit.api.LibraryState
 import net.seilent.funekit.api.Repeat
 import net.seilent.funekit.api.Row
 
-private const val SECOND = 1000L
+internal const val SECOND = 1000L
 private const val MINUTE = 60L
 private const val PAD = 10L
 private const val LATER_FROM = 2

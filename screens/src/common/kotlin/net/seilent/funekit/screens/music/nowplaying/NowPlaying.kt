@@ -489,7 +489,6 @@ class NowPlayingModel {
 
     fun wakeAt(now: Long): Long? {
         val at = mutableListOf<Long>()
-        if (ticking()) at += now - now.mod(TICK) + TICK
         if (!idle) at += idleWake()
         if (knobShown(now)) at += knobAt + IDLE
         for (p in press) p.due(now.toFloat())?.let { at += ceil(it.toDouble()).toLong() }

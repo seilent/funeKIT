@@ -171,6 +171,7 @@ fun NowPlayingLayer(
     val density = LocalDensity.current
     val measures = remember(halves, measurer, fonts, density, covers) { halves.map { NpMeasure(it.g, measurer, fonts, density, covers) } }
     var frame by remember { mutableLongStateOf(now()) }
+    val beat = remember { LongArray(1) { npNanosAt(now()) } }
     val woke = remember(asleep) { if (asleep) -1L else now() }
     val clock = remember(woke) { { maxOf(frame, woke) } }
     val artNow by rememberUpdatedState(art)
@@ -179,19 +180,23 @@ fun NowPlayingLayer(
     val frozenNow by rememberUpdatedState(frozen)
     val underNow by rememberUpdatedState(under)
     val nowNow by rememberUpdatedState(now)
+    val halvesNow by rememberUpdatedState(halves)
     val held = remember(m) { derivedStateOf { frozenNow && !underNow() } }
     LaunchedEffect(m) {
+        fun seen() = listOf(m.revision, m.lyrics.revision, held.value, visibleNow, m.lyricsShown(), m.keySeeking, m.art, artNow)
         while (true) {
             if (asleepNow) snapshotFlow { asleepNow }.first { !it }
-            withFrameMillis { at ->
+            val was = withFrameMillis { at ->
                 if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
                 m.stepTo(at, !held.value)
+                beat[0] = npNanosAt(at)
                 frame = at
+                seen()
             }
             if (m.animating(frame)) continue
-            val seen = Triple(m.revision, m.lyrics.revision, held.value)
-            val wake = m.wakeAt(frame)
-            val wait = suspend { snapshotFlow { Triple(m.revision, m.lyrics.revision, held.value) }.first { it != seen } }
+            val due = npTimesDue(halvesNow.holding(NpPart.Times).g, m, frame, beat[0])
+            val wake = listOfNotNull(m.wakeAt(frame), due).minOrNull()
+            val wait = suspend { snapshotFlow { seen() }.first { it != was } }
             if (wake == null) wait() else withTimeoutOrNull(maxOf(1L, wake - nowNow())) { wait() }
         }
     }
@@ -199,14 +204,19 @@ fun NowPlayingLayer(
     val variant = m.variant
     val faces = m.faces()
     val inks = remember(shown, variant, measures, faces) { measures.map { it.ink(shown, variant, faces) } }
-    val times by remember(m, halves, clock) { derivedStateOf { clock().let { t -> halves.map { npTimes(it.g, m, t, npNanosAt(t)) } } } }
+    val times by remember(m, halves, clock) {
+        derivedStateOf {
+            val t = clock()
+            val n = if (t == frame) beat[0] else npNanosAt(t)
+            halves.map { npTimes(it.g, m, t, n) }
+        }
+    }
     val time = remember(times, measures) { measures.zip(times) { me, t -> me.time(t) } }
     val act by rememberUpdatedState(onAct)
     val seek by rememberUpdatedState(onSeek)
     val artHold by rememberUpdatedState(onArtHold)
     val touch = remember(m, halves) { NpTouch(m, halves, { act(it) }, { seek(it) }, { artHold() }) }
     val liveNow by rememberUpdatedState(live)
-    val halvesNow by rememberUpdatedState(halves)
     val owner = remember { Any() }
     LaunchedEffect(m, owner, bandX) {
         snapshotFlow { if (liveNow && !m.lyricsShown() && m.seekShown()) seekEdges(halvesNow.holding(NpPart.Times), bandX) else null }.collect { m.band(owner, it) }
