@@ -6,7 +6,10 @@ import net.seilent.funekit.core.codeAt
 
 private fun leads(c: Char): Boolean = c in '\u0E40'..'\u0E44' || c in '\u0EC0'..'\u0EC4'
 
-private fun trails(c: Char): Boolean = c == '\u0E30' || c == '\u0E32' || c == '\u0E45' || c == '\u0EB0' || c == '\u0EB2'
+private fun trails(c: Char): Boolean =
+    c == '\u0E30' || c == '\u0E32' || c == '\u0E45' || c == '\u0EB0' || c == '\u0EB2' || c == '\u102B' || c == '\u102C' || c == '\u1038'
+
+private fun stacks(c: Char): Boolean = c == '\u17D2' || c == '\u1039'
 
 private fun joined(a: Char, b: Char): Boolean = leads(a) || (a != b && trails(b))
 
@@ -16,7 +19,7 @@ private fun stops(s: String): IntArray {
     var stop = s.length
     for (k in b.lastIndex - 1 downTo 0) {
         out.fill(stop, b[k], b[k + 1])
-        if (k > 0 && !joined(s[b[k - 1]], s[b[k]])) stop = b[k]
+        if (k > 0 && !joined(s[b[k - 1]], s[b[k]]) && !stacks(s[b[k] - 1])) stop = b[k]
     }
     return out
 }
