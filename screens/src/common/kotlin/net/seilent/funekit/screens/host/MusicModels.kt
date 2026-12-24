@@ -25,6 +25,7 @@ import net.seilent.funekit.screens.settings.SettingsModel
 
 private const val PUSH_ROW = 3
 private const val ANCHOR_INDEX = 3
+private const val ART_ID_INDEX = 3
 private const val MUSIC_STATE = 3
 private const val MUSIC_HEAD = 4
 private const val PAGE_FLAG = 2
@@ -158,7 +159,7 @@ private fun artOf(a: ArtRef?): ArrayList<Any> = when (a) {
     null -> arrayListOf("n")
     is ArtRef.Embedded -> arrayListOf("e", a.track, a.offset, a.length)
     is ArtRef.Cover -> arrayListOf("c", a.track, a.name)
-    is ArtRef.Track -> arrayListOf("t", a.track, a.stamp)
+    is ArtRef.Track -> arrayListOf("t", a.track, a.stamp, a.artId)
 }
 
 private fun artFrom(v: List<*>): ArtRef? = when (v.firstOrNull()) {
@@ -172,7 +173,8 @@ private fun artFrom(v: List<*>): ArtRef? = when (v.firstOrNull()) {
     }
     "t" -> {
         val (_, track, stamp) = v
-        if (track is Long && stamp is Long) ArtRef.Track(track, stamp) else null
+        val artId = v.getOrNull(ART_ID_INDEX) as? Long ?: 0L
+        if (track is Long && stamp is Long) ArtRef.Track(track, stamp, artId) else null
     }
     else -> null
 }
