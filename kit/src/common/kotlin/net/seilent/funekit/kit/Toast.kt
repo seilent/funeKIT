@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -118,6 +119,10 @@ class Toast {
         this.track = track
         reset()
         phase0 = Phase.In
+    }
+
+    internal fun fit(surfacePx: Int) {
+        bottomPx = surfacePx
     }
 
     fun frame(p: ToastPlace, surfacePx: Int, now: Long) {
@@ -319,7 +324,8 @@ fun ToastStrip(
     var frameAt by remember { mutableLongStateOf(-1L) }
     var hit: Edges? by remember { mutableStateOf(null) }
     var pokes by remember { mutableIntStateOf(0) }
-    LaunchedEffect(t, t.shows, pokes) {
+    SideEffect { t.fit(surfacePx) }
+    LaunchedEffect(t, t.shows, pokes, s, surfacePx) {
         while (true) {
             withFrameMillis {
                 frameAt = it
