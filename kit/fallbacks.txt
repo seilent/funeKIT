@@ -16,6 +16,7 @@ FB-lpreplay pending a down held through a play open fires its long press a hold 
 FB-landscape-tail pending a landscape home subtitle under an item word whose descender crosses it drops by the portrait boards' homeSubtitleTailDrop, where funeOS pb's tail drop equals its plain drop
 FB-t8-depth pending on a landscape canvas the under plane of a back from now playing to a page turns at motion.t8InD times the canvas width over the column's 240 u, 2310 u at 480 u where funeOS pb keeps 1155 u, so it keeps the column's depth in canvas widths
 FB-nppitch 2026-12-12 on a canvas taller than A105's, now playing's artist and FROM lines rise so the artist line keeps at least A105's pitch over the album line
+FB-lock-bt pending on a canvas taller than A105's, which no funeOS board has, the lock screen's Bluetooth sign for another app's song with no cover keeps A105's size
 FB-menu-status pending a sheet with a status line and no items shows the line in one settingsPitch row in the quickplayHint role at edge, clipped at W - edge, its tap target sheet/status, absent at v0.5.3.1
 FB-menu-clip pending a split row's value line still wider than its room after the split starts at the title's end plus gutter and is clipped at W - edge, absent at v0.5.3.1
 FB-wake-top pending the wake zoom's top band ends at the back ring's clip foot, the ring box plus its halo, so the ring's foot zooms with the ring, or at the ascent top of the artist line, or of the FROM line when one shows, when that is higher, where funeOS v0.5.3.1 ends the band at the ring box

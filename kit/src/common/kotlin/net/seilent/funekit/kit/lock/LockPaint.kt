@@ -18,6 +18,7 @@ import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.glyph
@@ -45,7 +46,7 @@ class LockLayout(val s: Scale) {
     val artX: Int = px(Tok.edge, p)
     val artY: Int = px(b.lockArtY, p)
     val artSide: Int = px(Tok.lockArt, p)
-    val btGlyph: Int = px(b.lockBtGlyph, p)
+    val btGlyph: Int = px(max(b.lockBtGlyph, TokBoard.a105.lockBtGlyph), p)
     val textX64: Int = pen64(Tok.lockTextX, p)
     val textX0: Int = px(Tok.lockTextX, p)
     val textX1: Int = px(Tok.canvasW - Tok.edge, p)
