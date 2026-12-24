@@ -66,6 +66,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -199,7 +200,9 @@ import net.seilent.funekit.screens.music.artist.RINGS
 import net.seilent.funekit.screens.music.artist.RING_ADD
 import net.seilent.funekit.screens.music.artist.RING_SHUFFLE
 import net.seilent.funekit.screens.music.artist.artistPlay
+import net.seilent.funekit.screens.music.hub.HUB_ARTISTS
 import net.seilent.funekit.screens.music.hub.HUB_FOLDERS
+import net.seilent.funekit.screens.music.hub.HUB_PLAYLISTS
 import net.seilent.funekit.screens.music.hub.HubMap
 import net.seilent.funekit.screens.music.hub.HubModel
 import net.seilent.funekit.screens.music.hub.HubPane
@@ -2395,6 +2398,48 @@ class MusicHost<S : Any> internal constructor(
         types.eq.panes.values.forEach { (it as? EqRowsPane)?.cut() }
     }
 
+    private fun isHub(s: S): Boolean = entryOf(s)?.page == MusicPage.Hub
+
+    private fun hubFree(): Boolean {
+        if ((stack.pages + listOfNotNull(stack.turn?.to)).none(::isHub)) return true
+        if (stack.moving || stack.armed) return false
+        val top = stack.top?.takeIf(::isHub) ?: return true
+        return !stack.taken && hubOf(top)?.lists.orEmpty().none { it.pressed || it.moving }
+    }
+
+    private fun hubHeld(): Boolean {
+        val m = hubOf(stack.top?.takeIf(::isHub)) ?: return false
+        val t = now()
+        return env.a.finger || m.pivotDrag || m.switching(t) || types.hub.chromeOf(m)?.moving(t) == true
+    }
+
+    private suspend fun hubRest() {
+        while (true) {
+            snapshotFlow {
+                stack.clock
+                hubFree()
+            }.first { it }
+            if (hubFree() && !hubHeld()) return
+            withFrameMillis {}
+        }
+    }
+
+    private fun hubLists(on: Boolean) {
+        val hubs = models.entries.mapNotNull { models[it] as? HubModel }.filter { it.set == HubSet.Music }
+        if (!on) {
+            for (m in hubs) {
+                if (m.pivot != HUB_PLAYLISTS) continue
+                m.haltList()
+                m.select(HUB_ARTISTS)
+            }
+        }
+        music.hub.lists = on
+        for (m in hubs) {
+            types.hub.forget(m)
+            m.poke()
+        }
+    }
+
     fun openMusic(t: SheetTarget): Boolean {
         val s = src ?: return false
         if (stack.phase != Phase.Rest || stack.overlay != null || sheetItems(t, false).isEmpty()) return false
@@ -2795,6 +2840,14 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect
             s.player.events.collect { e -> if (e is EngineEvent.NotRenamed) toast.show(now(), NOT_RENAMED, e.name) }
+        }
+        LaunchedEffect(src, stack) {
+            val s = src ?: return@LaunchedEffect
+            s.playlists.available.collectLatest { on ->
+                if (music.hub.lists == on) return@collectLatest
+                hubRest()
+                hubLists(on)
+            }
         }
         LaunchedEffect(searchAt) {
             val sc = searchAt ?: return@LaunchedEffect
@@ -4527,7 +4580,7 @@ class MusicHost<S : Any> internal constructor(
         val (pg, chrome) = types.pivot(pm) ?: return
         if (!pg.canSwitch(d)) return
         pivotLand(pg, chrome, t)
-        pivotSwitch(pg, chrome, pg.pivot + d, t)
+        pivotSwitch(pg, chrome, pg.step(d), t)
     }
 
     internal fun keyOpen(act: () -> Unit) {

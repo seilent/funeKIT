@@ -56,6 +56,7 @@ import net.seilent.funekit.screens.music.artist.ArtistPaint
 import net.seilent.funekit.screens.music.artist.artistDraw
 import net.seilent.funekit.screens.music.artist.rememberArtistChrome
 import net.seilent.funekit.screens.music.headerWord
+import net.seilent.funekit.screens.music.hub.HUB_PLAYLISTS
 import net.seilent.funekit.screens.music.hub.HubDraw
 import net.seilent.funekit.screens.music.hub.HubLayer
 import net.seilent.funekit.screens.music.hub.HubModel
@@ -172,9 +173,14 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
 
     internal open fun fit(m: M) {}
 
-    protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage).also { it.select(m.pivot) } }
+    protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage).also { it.select((m as? PivotPage)?.place(m.pivot) ?: m.pivot) } }
 
     fun drawOf(m: M): D = draws.getOrPut(m) { draw(m) }
+
+    internal fun forget(m: M) {
+        draws.remove(m)
+        strips.remove(m)
+    }
 
     fun owns(pm: PageModel?): Boolean = of(pm) != null
 
@@ -222,7 +228,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
         when (m.set) {
             is HubSet.Search -> search
             HubSet.Books -> books
-            HubSet.Music -> hub
+            HubSet.Music -> if (m.shown.size < m.panes.size) types.chromes.hubUnlisted else hub
         },
     )
 
@@ -664,13 +670,16 @@ class MusicChromes(
     val history: Chrome,
     val books: Chrome,
     val bookAlbum: Chrome,
+    val hubUnlisted: Chrome,
 )
 
 @Composable
 fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
     val s = env.page
+    val hub = rememberChrome(s, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots)
+    val hubUnlisted = remember(hub) { Chrome(hub.scale, hub.header, hub.pivots.filterIndexed { i, _ -> i != HUB_PLAYLISTS }, hub.headerLights, hub.headerImage) }
     val chromes = MusicChromes(
-        rememberChrome(s, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots),
+        hub,
         rememberChrome(s, MusicPage.Search("").headerWord ?: "", SEARCH_PIVOTS),
         rememberChrome(s, MusicPage.Queue.headerWord ?: "", MusicPage.Queue.pivots),
         rememberAlbumChrome(s),
@@ -679,8 +688,9 @@ fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
         rememberChrome(s, MusicPage.History.headerWord ?: "", MusicPage.History.pivots),
         rememberChrome(s, MusicPage.Books.headerWord ?: "", MusicPage.Books.pivots),
         rememberAlbumChrome(s, BOOKS),
+        hubUnlisted,
     )
-    val c = listOf(chromes.hub, chromes.search, chromes.queue, chromes.album, chromes.artist, chromes.playlists, chromes.history, chromes.books, chromes.bookAlbum)
+    val c = listOf(chromes.hub, chromes.search, chromes.queue, chromes.album, chromes.artist, chromes.playlists, chromes.history, chromes.books, chromes.bookAlbum, chromes.hubUnlisted)
     val types = remember(s, env.density, env.fonts, env.covers, env.accent, env.accentOff, c) { MusicTypes(env, homeItem, chromes) }
     types.env = env
     types.homeItem = homeItem

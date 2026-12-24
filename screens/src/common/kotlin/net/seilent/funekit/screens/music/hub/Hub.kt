@@ -360,6 +360,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
 
 class HubState(first: HubSet = HubSet.Music) {
     var set: HubSet by mutableStateOf(first)
+    var lists by mutableStateOf(true)
     val panes: List<HubPane> = List(first.pivots.size) { HubPane(it, first.listing(it, 0L)) }
     var folder by mutableLongStateOf(0L)
     var base = 0L
@@ -404,6 +405,9 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     val panes: List<HubPane> get() = st.panes
     val pane: HubPane get() = panes[pivot]
     val set: HubSet get() = st.set
+    private val every = panes.indices.toList()
+    private val unlisted = every - HUB_PLAYLISTS
+    val shown: List<Int> get() = if (set == HubSet.Music && !st.lists) unlisted else every
     val folder: Long get() = st.folder
     val atRoot: Boolean get() = st.folder == st.base
     val path: List<String> get() = st.levels.map { it.name }
@@ -591,7 +595,11 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
 
     fun switching(now: Long): Boolean = switchAt?.let { now - it < pivotSwitchEnd() } == true
 
-    override fun canSwitch(d: Int): Boolean = pivot + d in panes.indices
+    override fun canSwitch(d: Int): Boolean = place(pivot) + d in shown.indices
+
+    override fun place(p: Int): Int = shown.indexOf(p)
+
+    override fun step(d: Int): Int = shown.getOrElse(place(pivot) + d) { pivot }
 
     override fun motionActive(now: Long): Boolean = motion.active(now)
 

@@ -17,6 +17,10 @@ abstract class PivotPage(entry: Long, page: PageId) : PageModel(entry, page) {
 
     abstract fun canSwitch(d: Int): Boolean
 
+    open fun place(p: Int): Int = p
+
+    open fun step(d: Int): Int = pivot + d
+
     abstract fun switchTo(p: Int, now: Long): Boolean
 
     abstract fun land()
@@ -47,7 +51,7 @@ fun pivotChromeAt(c: Chrome, now: Long): Long {
 fun pivotLand(m: PivotPage, chrome: Chrome, now: Long) {
     if (!m.motionActive(now)) return
     m.land()
-    chrome.select(m.pivot)
+    chrome.select(m.place(m.pivot))
     m.poke()
 }
 
@@ -57,7 +61,7 @@ fun pivotSwitch(m: PivotPage, chrome: Chrome, to: Int, now: Long) {
         return
     }
     m.haltList()
-    if (m.switchTo(to, now)) chrome.switchTo(m.pivot, now, m.switchDir)
+    if (m.switchTo(to, now)) chrome.switchTo(m.place(m.pivot), now, m.switchDir)
     m.poke()
 }
 
@@ -90,7 +94,7 @@ fun pivotPan(m: PivotPage, chrome: Chrome, now: () -> Long, ok: () -> Boolean): 
         if (!m.pivotDrag) return
         m.pivotDrag = false
         val d = pivotBy(s)
-        if (d != 0 && m.canSwitch(d)) pivotSwitch(m, chrome, m.pivot + d, now())
+        if (d != 0 && m.canSwitch(d)) pivotSwitch(m, chrome, m.step(d), now())
     }
 }
 

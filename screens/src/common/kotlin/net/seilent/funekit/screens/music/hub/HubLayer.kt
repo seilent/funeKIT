@@ -162,7 +162,7 @@ const val HUB_FIELD = "field"
 fun hubDraw(m: HubModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean, chrome: Chrome? = null): HubDraw {
     val geo = HubGeo(s)
     val base = px(s.board.page_pivotBaseline, s.ppu).toFloat()
-    val sides = chrome?.let { c -> m.set.pivots.mapIndexed { i, p -> morphSide(measurer, fonts, s, density, covers, p, Roles.pivotActive, false, Roles.pivotActive.alpha, c.pivotX(i), base, i) } }.orEmpty()
+    val sides = chrome?.let { c -> m.shown.mapIndexed { i, p -> morphSide(measurer, fonts, s, density, covers, m.set.pivots[p], Roles.pivotActive, false, Roles.pivotActive.alpha, c.pivotX(i), base, i) } }.orEmpty()
     val header = chrome?.let { c -> morphSide(measurer, fonts, s, density, covers, c.header.text, Roles.pageHeader, true, c.headerAlpha, c.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1) }
     val ls = roleStyle(Roles.sectionLabel, s, density, Ink.white)
     val qs = roleStyle(Roles.quickplayHint, s, density, Ink.white, ppu = s.stdPpu)
@@ -393,7 +393,8 @@ fun HubLayer(
                 pk.counted = map
             }
         }
-        if (!switching && chrome.active != m.pivot) chrome.select(m.pivot)
+        val at = m.place(m.pivot)
+        if (!switching && chrome.active != at) chrome.select(at)
     }
     DisposableEffect(m) {
         onDispose {
@@ -689,10 +690,11 @@ fun HubLayer(
             Modifier
         },
     )
+    val strip = m.shown
     PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx), drop = s.headerDrop, watch = watch) { covered ->
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         if (band != null) Box(Modifier.pxSize(s.widthPx, s.heightPx).imeBand(band))
-        PageChrome(chrome, a, { chromeAt }, onPivot = { hubSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
+        PageChrome(chrome, a, { chromeAt }, onPivot = { i -> strip.getOrNull(i)?.takeIf { it in m.shown }?.let { hubSwitch(m, chrome, it, now()) } }, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { i -> pagePivotId(m, strip.getOrElse(i) { -1 }) })
         Column(
             Modifier.graphicsLayer {
                 alpha = if (switching) 0f else 1f
