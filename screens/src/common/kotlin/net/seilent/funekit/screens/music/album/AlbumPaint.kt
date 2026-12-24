@@ -65,7 +65,7 @@ import net.seilent.funekit.kit.thumb as drawThumb
 private const val HALF = 2f
 
 fun albumChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, word: String = ALBUMS): Chrome =
-    Chrome(s, m.word(word, Roles.albumHeader, roleStyle(Roles.albumHeader, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList()).also {
+    Chrome(s, m.word(word, Roles.albumHeader, roleStyle(Roles.albumHeader, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList(), headerLights = false).also {
         it.headerPen = Tok.page_albumHeaderX
         it.headerAlpha = Roles.albumHeader.alpha
         it.headerRight = albumHeaderRight(s)

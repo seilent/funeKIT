@@ -51,7 +51,7 @@ class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActiv
 
 class ChromePart(val dx: Float = 0f, val dy: Int = 0, val alpha: Float = 1f, val hidden: Boolean = false)
 
-class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
+class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true) {
     var active by mutableIntStateOf(0)
         private set
     var fromActive by mutableIntStateOf(0)
@@ -119,7 +119,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>) {
         if (lifted && !(if (part == HEADER) leavesLit else lit(part, now))) clear()
     }
 
-    fun lit(part: Int, now: Long): Boolean = pressed == part && (part == HEADER || !lifted || (at == pressAt && moving(now)))
+    fun lit(part: Int, now: Long): Boolean = pressed == part && (if (part == HEADER) headerLights else !lifted || (at == pressAt && moving(now)))
 
     private fun gap(k: Int): Float = when (k) {
         active - 1 -> Tok.pivotLeadGap
