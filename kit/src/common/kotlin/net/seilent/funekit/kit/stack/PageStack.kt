@@ -520,7 +520,7 @@ class PageStack<P : Any>(
         val starts = if (pop) {
             target
         } else {
-            holdReversible(now) && (target || band != Gesture.Edge.None)
+            holdReversible(now) && (target || band != Gesture.Edge.None && overlay?.kind != OverKind.Keyboard)
         }
         held = if (starts) Held(now, target, band, seq, pop && devicePop) else null
         return starts
