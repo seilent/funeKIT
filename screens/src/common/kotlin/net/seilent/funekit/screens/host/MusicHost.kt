@@ -1669,6 +1669,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun volPress(d: Int) {
+        if (returning() != null) return
         val o = stack.overlay
         if (o != null && o !== volumeOverlay && (o.hud != null || !o.closing)) {
             openVolume(now())
@@ -3858,6 +3859,11 @@ class MusicHost<S : Any> internal constructor(
         return held
     }
 
+    private fun returning(): FieldRun? = fieldRun?.takeIf {
+        val o = stack.overlay
+        it.wait?.isActive == true && !it.dropped && entry?.ended != false && stack.phase == Phase.Rest && (o == null || o.kind == OverKind.Keyboard)
+    }
+
     fun fieldReturn(adjust: Boolean) {
         val r = fieldRun ?: return
         if (!r.entry) return
@@ -3866,7 +3872,7 @@ class MusicHost<S : Any> internal constructor(
             return
         }
         val gen = r.gen
-        scope.launch(FailFast) {
+        r.wait = scope.launch(FailFast) {
             while (stack.overlay != null || stack.moving) withFrameMillis { }
             if (fieldRun !== r || r.gen != gen) return@launch
             if (r.dropped || !r.reopens()) {
@@ -3880,6 +3886,7 @@ class MusicHost<S : Any> internal constructor(
                 fieldSync(r)
                 if (r.sheet.adjust(now())) stack.touch()
             }
+            r.over?.let { o -> while (stack.holds(o)) withFrameMillis { } }
         }
     }
 
@@ -4279,6 +4286,10 @@ class MusicHost<S : Any> internal constructor(
     private fun padAct(p: PadPress) {
         if (p.kind == PadKind.Up || (p.kind == PadKind.Press && (p.key == PadKey.L2 || p.key == PadKey.R2))) padSeekEnd()
         if (p.canceled) return
+        returning()?.let { r ->
+            if (p.key == PadKey.Back && p.kind == PadKind.Press && !r.reopen) r.dropped = true
+            return
+        }
         val t = now()
         if (padMotion(p, t)) return
         if (padTyping(p)) return
@@ -5291,6 +5302,7 @@ private class FieldRun(val sheet: FieldSheet, val owner: Any?, val reopens: () -
     var entry by mutableStateOf(false)
     var reopen = false
     var dropped = false
+    var wait: Job? = null
     var gen = 0
     var held = 0
     var at = 0
