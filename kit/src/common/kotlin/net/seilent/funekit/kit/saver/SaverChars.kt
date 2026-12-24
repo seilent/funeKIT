@@ -5,6 +5,7 @@ import net.seilent.funekit.Kit
 import net.seilent.funekit.core.appendCode
 import net.seilent.funekit.core.charCount
 import net.seilent.funekit.core.codeAt
+import net.seilent.funekit.kit.breakEnds
 
 private const val IDEO_SPACE = 0x3000
 private const val MARK = 0x300
@@ -213,6 +214,24 @@ internal fun clusterEnd(b: ByteArray, at: Int): Int {
         p = o.at
     }
     return p
+}
+
+internal class SaverBreaks(val letter: BooleanArray, val word: BooleanArray)
+
+internal fun saverBreaks(s: String): SaverBreaks? {
+    val (stop, ends) = breakEnds(s) ?: return null
+    val b = utf8(s)
+    val out = SaverBreaks(BooleanArray(b.size), BooleanArray(b.size))
+    val o = Utf8Next(0, 0)
+    var i = 0
+    while (o.at < b.size) {
+        val at = o.at
+        out.letter[at] = i == 0 || stop[i - 1] == i
+        out.word[at] = i == 0 || ends[i - 1] == i
+        utf8Next(b, at, o)
+        i += charCount(o.cp)
+    }
+    return out
 }
 
 internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = b.decodeToString(b0, b1)

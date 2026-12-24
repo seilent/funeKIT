@@ -37,6 +37,12 @@ private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {
     return out
 }
 
+internal fun breakEnds(s: String): Pair<IntArray, IntArray>? {
+    if (s.none(::spaceless)) return null
+    val stop = stops(s)
+    return stop to wordEnds(s, 0, s.length, stop)
+}
+
 private fun pointEnd(s: String, p: Int): Int = p + charCount(s.codeAt(p))
 
 fun wrapRanges(s: String, width64: Int, maxRows: Int, width: (Int, Int) -> Int): List<Pair<Int, Int>> {

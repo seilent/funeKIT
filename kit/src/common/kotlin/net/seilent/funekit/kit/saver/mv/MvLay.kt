@@ -20,6 +20,7 @@ import net.seilent.funekit.kit.saver.PX64_HALF
 import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SUB_HALF
 import net.seilent.funekit.kit.saver.SUB_BITS
+import net.seilent.funekit.kit.saver.SaverBreaks
 import net.seilent.funekit.kit.saver.SaverGlyphs
 import net.seilent.funekit.kit.saver.SaverRect
 import net.seilent.funekit.kit.saver.SaverStyle
@@ -37,6 +38,7 @@ import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.phraseCp
 import net.seilent.funekit.kit.saver.rnd
 import net.seilent.funekit.kit.saver.rtl
+import net.seilent.funekit.kit.saver.saverBreaks
 import net.seilent.funekit.kit.saver.stopCp
 import net.seilent.funekit.kit.saver.stripped
 import net.seilent.funekit.kit.saver.utf8
@@ -269,7 +271,7 @@ private inline fun partition(n: Int, holds: (Int) -> Boolean): Int {
     return lo
 }
 
-internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, width: Int, out: ArrayList<MvRow>): Boolean {
+internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy<SaverBreaks?>, width: Int, out: ArrayList<MvRow>): Boolean {
     out.clear()
     val b = utf8(s)
     val wide = width.toLong() * SUB
@@ -284,16 +286,18 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, width: Int, 
             out += MvRow(0, all)
             return true
         }
-        val cut = mvCut(s)
+        val cut = mvCut(s, breaks.value)
         var fit = row(0, cut)
         fit = row(cut, b.size) && fit
         if (fit) return fit
         out.clear()
     }
+    val br = breaks.value
     val bidi = rtl(s)
     var fit = true
     val o = Utf8Next(0, 0)
     val any = ArrayList<Int>()
+    val word = ArrayList<Int>()
     val edge = ArrayList<Int>()
     for (piece in bidiPieces(b)) {
         val p0 = piece[0]
@@ -312,6 +316,7 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, width: Int, 
         var b0 = p0
         while (b0 < pe) {
             any.clear()
+            word.clear()
             edge.clear()
             var prev = 0
             var next = 0
@@ -328,8 +333,9 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, width: Int, 
                 p = o.at
                 val c = o.cp
                 val cjk = cjkCp(c)
-                if (q > b0 && !blankCp(c) && !markCp(c)) {
+                if (q > b0 && !blankCp(c) && !markCp(c) && (br == null || br.letter[q])) {
                     any += q
+                    if (br != null && br.word[q]) word += q
                     if (blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk) edge += q
                 }
                 if (q == b0) next = p
@@ -342,7 +348,8 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, width: Int, 
             if (inAt > 0) {
                 b1 = any[inAt - 1]
                 val e = partition(edge.size) { edge[it] <= any[inAt - 1] }
-                if (e > 0) b1 = edge[e - 1]
+                val w = partition(word.size) { word[it] <= any[inAt - 1] }
+                if (e > 0) b1 = edge[e - 1] else if (w > 0) b1 = word[w - 1]
             }
             fit = row(b0, b1) && fit
             b0 = b1
@@ -564,6 +571,7 @@ internal fun mvLay(
     val ss = style(f.textPx(subU), ja)
     val main = ofLine(w, l.main)
     val sub = if (l.sub >= 0) ofLine(w, l.sub) else ""
+    val breaks = lazy(LazyThreadSafetyMode.NONE) { saverBreaks(main) }
     val ladder = mvSizes(f, kind == MvKind.Big)
     val sizes = ladder.sizes
     val big = ladder.big
@@ -709,7 +717,7 @@ internal fun mvLay(
         while (!held && k < sizes.size) {
             chose = k
             st = style(f.textPx(sizes[k]), ja)
-            val tall = if (mvRows(glyphs, st, main, wide, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
+            val tall = if (mvRows(glyphs, st, main, breaks, wide, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
             held = if (k < big) rows.size <= bigRows && tall <= band else tall <= room
             k++
         }
@@ -718,7 +726,7 @@ internal fun mvLay(
             while (q <= big && q < sizes.size) {
                 val at = style(f.textPx(sizes[q]), ja)
                 val next = ArrayList<MvRow>()
-                val tall = if (mvRows(glyphs, at, main, wide, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
+                val tall = if (mvRows(glyphs, at, main, breaks, wide, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
                 if ((if (q < big) next.size <= bigRows && tall <= band else tall <= room) && mvReach(busy, tall + below, kindY, f)) {
                     st = at
                     rows.clear()

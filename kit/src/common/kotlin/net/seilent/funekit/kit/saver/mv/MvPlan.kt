@@ -9,6 +9,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.HALF
 import net.seilent.funekit.kit.saver.SUB
+import net.seilent.funekit.kit.saver.SaverBreaks
 import net.seilent.funekit.kit.saver.SaverWords
 import net.seilent.funekit.kit.saver.Utf8Next
 import net.seilent.funekit.kit.saver.blankCp
@@ -123,11 +124,13 @@ internal fun mvNorm(v: String): String {
     return o.toString()
 }
 
-internal fun mvCut(s: String): Int {
+internal fun mvCut(s: String, br: SaverBreaks?): Int {
     val b = utf8(s)
     var best = 0
+    var word = 0
     var mid = 0
     var cost = Long.MAX_VALUE
+    var close = Long.MAX_VALUE
     var near = Long.MAX_VALUE
     var prev = 0
     var prevCjk = false
@@ -140,10 +143,14 @@ internal fun mvCut(s: String): Int {
         val c = o.cp
         val cjk = cjkCp(c)
         val d = abs(at.toLong() * TWO - b.size)
-        if (at > 0 && !blankCp(c)) {
+        if (at > 0 && !blankCp(c) && (br == null || br.letter[at])) {
             if (d < near) {
                 near = d
                 mid = at
+            }
+            if (br != null && br.word[at] && d < close) {
+                close = d
+                word = at
             }
             val edge = blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk
             if (edge && d < cost) {
@@ -154,7 +161,7 @@ internal fun mvCut(s: String): Int {
         prev = c
         prevCjk = cjk
     }
-    return if (best != 0) best else mid
+    return if (best != 0) best else if (word != 0) word else mid
 }
 
 internal fun mvBytes(t: String): IntArray {

@@ -99,10 +99,11 @@ internal fun SaverScenes.initial(s: String, st: SaverStyle): String {
 
 internal fun SaverScenes.breakAt(w: Verse, lay: SaverLayout, st: SaverStyle, b0: Int, b1: Int, head: Boolean, fits: (Int) -> Boolean): Int {
     val s = utf8(w.s)
+    val br = saverBreaks(w.s)
     val at = ArrayList<Int>()
     var b = clusterEnd(s, b0)
     while (b < b1) {
-        at += b
+        if (br == null || br.letter[b]) at += b
         b = clusterEnd(s, b)
     }
     var lo = -1
@@ -129,6 +130,14 @@ internal fun SaverScenes.breakAt(w: Verse, lay: SaverLayout, st: SaverStyle, b0:
     i = k
     while (i >= 0 && i < at.size && pick < 0) {
         if (blankCp(cpAt(s, if (head) at[i] else before(i)))) pick = i
+        i += way
+    }
+    i = k
+    while (br != null && i >= 0 && i < at.size && pick < 0) {
+        if (br.word[at[i]]) {
+            if (len(i) * TWO < full) break
+            pick = i
+        }
         i += way
     }
     var x = at[if (pick < 0) k else pick]
