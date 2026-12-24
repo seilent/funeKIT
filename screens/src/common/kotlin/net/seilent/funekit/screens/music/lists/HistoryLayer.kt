@@ -106,7 +106,7 @@ fun HistoryLayer(
         }
     }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, geo) {
         while (true) {
             withFrameMillis { at ->
                 for (q in m.panes) q.press.look(at)

@@ -133,7 +133,7 @@ fun <R : Any, L> RowsLayer(
     }
     DisposableEffect(m) { onDispose { m.lists = emptyList() } }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, draw) {
         while (true) {
             withFrameMillis { at ->
                 frame = at

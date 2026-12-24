@@ -254,6 +254,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     val glow = GlowPair()
     val thumbs = mutableStateMapOf<Long, List<ArtRef?>>()
     val firsts = HashMap<Long, Long>()
+    internal val asked = HashMap<Long, Int>()
     var thumbsRead by mutableIntStateOf(0)
         private set
     var down = -1
@@ -281,6 +282,11 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
         thumbsRead++
     }
 
+    internal fun cut(id: Long, most: Int): Boolean {
+        val n = asked[id] ?: return false
+        return most > n && thumbs[id].orEmpty().size >= n
+    }
+
     fun row(index: Int): Row? = if (index < 0) null else whole?.getOrNull(index) ?: paging.window?.row(index)
 
     fun drawn(generation: Long): Boolean {
@@ -304,6 +310,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
         heldOn = null
         thumbs.clear()
         firsts.clear()
+        asked.clear()
         counted = null
         if (bump) loads++
     }
@@ -1049,9 +1056,10 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         val m = pn.map ?: return
         for (row in max(0, firstRow)..min(m.count - 1, lastRow)) {
             val r = pn.row(m.indexAt(row)) ?: continue
-            if (r.id in pn.firsts) continue
+            if (r.id in pn.firsts && !pn.cut(r.id, most)) continue
             val l = if (role(p) == HUB_ARTISTS) Listing.ArtistAlbums(r.id) else Listing.GenreAlbums(r.id)
             val rows = v.page(l, 0, most).rows
+            pn.asked[r.id] = most
             pn.readThumbs(r.id, rows.map { it.art }, rows.firstOrNull()?.id ?: NO_ALBUM)
         }
     }

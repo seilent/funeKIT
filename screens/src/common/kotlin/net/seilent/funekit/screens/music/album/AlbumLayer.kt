@@ -149,7 +149,7 @@ fun AlbumLayer(
         }
     }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, geo) {
         while (true) {
             withFrameMillis { at ->
                 m.press.look(at)
@@ -187,7 +187,7 @@ fun AlbumLayer(
         }
         m.poke()
     }
-    LaunchedEffect(m, source, m.loads) {
+    LaunchedEffect(m, source, geo, m.loads) {
         val src = source ?: return@LaunchedEffect
         snapshotFlow { m.track.drawFirst to m.track.rowAt(m.track.q + geo.view - 1) }.distinctUntilChanged().conflate().collect { (f, l) ->
             quiet { m.show(m.pageView(src), f - AHEAD_ROWS, l + AHEAD_ROWS) }

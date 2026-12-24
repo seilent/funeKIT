@@ -152,7 +152,7 @@ fun ArtistLayer(
         }
     }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, geo) {
         while (true) {
             withFrameMillis { at ->
                 for (q in m.panes) q.press.look(at)
@@ -189,14 +189,14 @@ fun ArtistLayer(
         }
         m.poke()
     }
-    LaunchedEffect(m, source, p, m.loads) {
+    LaunchedEffect(m, source, p, geo, m.loads) {
         val src = source ?: return@LaunchedEffect
         snapshotFlow { pn.track.drawFirst to pn.track.rowAt(pn.track.q + geo.view - 1) }.distinctUntilChanged().conflate().collect { (f, l) ->
             quiet { m.show(m.pageView(src), p, f - AHEAD_ROWS, l + AHEAD_ROWS) }
             m.poke()
         }
     }
-    LaunchedEffect(m, source, m.loads) {
+    LaunchedEffect(m, source, geo, m.loads) {
         val src = source ?: return@LaunchedEffect
         val cache = Kit.host.art
         val albums = m.panes[ARTIST_ALBUMS]

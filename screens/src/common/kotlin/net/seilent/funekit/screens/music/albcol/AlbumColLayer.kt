@@ -127,7 +127,7 @@ fun AlbumColLayer(
         }
     }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, geo) {
         while (true) {
             withFrameMillis { at ->
                 m.press.look(at)
@@ -164,7 +164,7 @@ fun AlbumColLayer(
         }
         m.poke()
     }
-    LaunchedEffect(m, source, m.map) {
+    LaunchedEffect(m, source, geo, m.map) {
         val src = source ?: return@LaunchedEffect
         snapshotFlow { m.track.drawFirst to m.track.rowAt(m.track.q + geo.view - 1) }.distinctUntilChanged().conflate().collect { (f, l) ->
             quiet {
@@ -176,7 +176,7 @@ fun AlbumColLayer(
             m.poke()
         }
     }
-    LaunchedEffect(m, source, m.map) {
+    LaunchedEffect(m, source, geo, m.map) {
         val src = source ?: return@LaunchedEffect
         val cache = Kit.host.art
         snapshotFlow { (m.track.drawFirst to m.track.rowAt(m.track.q + geo.view - 1)) to m.paging.window }.distinctUntilChanged().collectLatest { (rows, _) ->

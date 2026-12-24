@@ -221,6 +221,7 @@ fun keepShown(m: HubModel, draw: HubDraw) {
         if (thumbs) for (id in pn.thumbs.keys.toList()) if (id !in ids) {
             pn.thumbs.remove(id)
             pn.firsts.remove(id)
+            pn.asked.remove(id)
         }
     }
     if (m.search != null) models += listOf(SEARCH_OPEN_HINT, SEARCH_SHUT_HINT)
@@ -396,7 +397,7 @@ fun HubLayer(
         }
     }
 
-    LaunchedEffect(m) {
+    LaunchedEffect(m, geo) {
         while (true) {
             withFrameMillis { at ->
                 for (pane in m.panes) pane.press.look(at)
@@ -511,7 +512,7 @@ fun HubLayer(
             m.poke()
         }
     }
-    LaunchedEffect(m, source, p, pn.map) {
+    LaunchedEffect(m, source, p, geo, pn.map) {
         val src = source ?: return@LaunchedEffect
         snapshotFlow { pn.track.drawFirst to pn.track.rowAt(pn.track.q + geo.view - 1) }.distinctUntilChanged().conflate().collect { (f, l) ->
             val v = src.library.view(pn.gen)
@@ -525,7 +526,7 @@ fun HubLayer(
             m.poke()
         }
     }
-    LaunchedEffect(m, source, p, pn.map) {
+    LaunchedEffect(m, source, p, geo, pn.map) {
         val src = source ?: return@LaunchedEffect
         val cache = Kit.host.art
         m.cache = cache

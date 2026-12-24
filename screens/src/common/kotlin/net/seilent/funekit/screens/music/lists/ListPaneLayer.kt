@@ -189,7 +189,7 @@ fun ListPaneLayer(
         }
     }
 
-    LaunchedEffect(p) {
+    LaunchedEffect(p, geo) {
         while (true) {
             withFrameMillis { at ->
                 p.press.look(at)
@@ -203,7 +203,7 @@ fun ListPaneLayer(
     }
     LaunchedEffect(p, t) { snapshotFlow { t.px to t.moving }.collect { p.poke() } }
     effects()
-    LaunchedEffect(p, rowsKey, onRows != null) {
+    LaunchedEffect(p, geo, rowsKey, onRows != null) {
         if (rowsNow.value == null) return@LaunchedEffect
         snapshotFlow { p.track.q / geo.pitch to (p.track.q + geo.view - 1) / geo.pitch }.distinctUntilChanged().conflate().collect { (f, l) ->
             rowsNow.value?.invoke(f, l)
