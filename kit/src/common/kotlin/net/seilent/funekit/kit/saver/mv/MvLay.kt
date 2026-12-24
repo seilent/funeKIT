@@ -11,6 +11,7 @@ import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.Metrics
+import net.seilent.funekit.kit.repeatCp
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.GlyphRun
 import net.seilent.funekit.kit.saver.ONE
@@ -30,6 +31,7 @@ import net.seilent.funekit.kit.saver.blankCp
 import net.seilent.funekit.kit.saver.bytesOf
 import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
+import net.seilent.funekit.kit.saver.cpAt
 import net.seilent.funekit.kit.saver.fxTextPx
 import net.seilent.funekit.kit.saver.fxToPx
 import net.seilent.funekit.kit.saver.letterCp
@@ -989,6 +991,7 @@ internal fun mvLay(
     fun joined(x: MvGlyph, y: MvGlyph): Boolean {
         if (x.run != y.run || x.sub != y.sub || cjkAt(x) || cjkAt(y)) return false
         val t = if (x.sub) sb else mb
+        if (kind == MvKind.Small && repeatCp(cpAt(t, y.byte))) return true
         var c = min(min(x.byte, y.byte), t.size)
         val e = min(max(x.byte, y.byte), t.size)
         while (c < e) {
