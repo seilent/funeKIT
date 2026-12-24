@@ -51,7 +51,7 @@ class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActiv
 
 class ChromePart(val dx: Float = 0f, val dy: Int = 0, val alpha: Float = 1f, val hidden: Boolean = false)
 
-class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true) {
+class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true, val headerImage: WordImage = WordImage()) {
     var active by mutableIntStateOf(0)
         private set
     var fromActive by mutableIntStateOf(0)
@@ -68,7 +68,6 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val
     var headerRight: Int? by mutableStateOf(null)
     var headerPart by mutableStateOf(ChromePart())
     val pivotParts = mutableStateListOf<ChromePart>().also { l -> repeat(pivots.size) { l.add(ChromePart()) } }
-    val headerImage = WordImage()
 
     val count: Int get() = pivots.size
 

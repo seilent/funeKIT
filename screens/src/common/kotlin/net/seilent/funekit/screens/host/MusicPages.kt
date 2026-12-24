@@ -153,6 +153,7 @@ interface MusicActs {
 
 abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes) {
     private val draws = HashMap<M, D>()
+    private val strips = HashMap<M, Chrome>()
 
     protected val env: MusicEnv get() = types.env
 
@@ -167,6 +168,8 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
     protected abstract fun thumb(m: M): PageThumb
 
     protected open fun back(m: M): Boolean = false
+
+    protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage).also { it.select(m.pivot) } }
 
     fun drawOf(m: M): D = draws.getOrPut(m) { draw(m) }
 
@@ -184,6 +187,7 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
 
     fun retain(models: PageModels) {
         draws.keys.retainAll { models[it.entry] === it }
+        strips.keys.retainAll { models[it.entry] === it }
     }
 }
 
@@ -206,11 +210,14 @@ abstract class MusicPageType<M : PageModel, D : Any>(types: MusicTypes) : PageTy
 class HubType(types: MusicTypes, private val hub: Chrome, private val search: Chrome, private val books: Chrome) : MusicPageType<HubModel, HubDraw>(types) {
     override fun of(pm: PageModel?): HubModel? = pm as? HubModel
 
-    override fun chrome(m: HubModel): Chrome = when (m.set) {
-        is HubSet.Search -> search
-        HubSet.Books -> books
-        HubSet.Music -> hub
-    }
+    override fun chrome(m: HubModel): Chrome = strip(
+        m,
+        when (m.set) {
+            is HubSet.Search -> search
+            HubSet.Books -> books
+            HubSet.Music -> hub
+        },
+    )
 
     override fun draw(m: HubModel): HubDraw = env.let { hubDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, it.accent, it.accentOff, chrome(m)) }
 
@@ -370,18 +377,18 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome, private val bo
 class ArtistType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<ArtistModel, ArtistDraw>(types) {
     override fun of(pm: PageModel?): ArtistModel? = pm as? ArtistModel
 
-    override fun chrome(m: ArtistModel): Chrome = chrome
+    override fun chrome(m: ArtistModel): Chrome = strip(m, chrome)
 
-    override fun draw(m: ArtistModel): ArtistDraw = env.let { artistDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome, it.accent, it.accentOff) }
+    override fun draw(m: ArtistModel): ArtistDraw = env.let { artistDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome(m), it.accent, it.accentOff) }
 
-    override fun side(m: ArtistModel): PagePaint = ArtistPaint(drawOf(m), chrome, env.accent)
+    override fun side(m: ArtistModel): PagePaint = ArtistPaint(drawOf(m), chrome(m), env.accent)
 
     override fun thumb(m: ArtistModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.pane.track) != null, m::poke)
 
     @Composable
     override fun Layer(e: MusicEntry, m: ArtistModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         ArtistLayer(
-            m, drawOf(m), chrome, src, env.a, env.now,
+            m, drawOf(m), chrome(m), src, env.a, env.now,
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,
@@ -478,18 +485,18 @@ class ListViewType(types: MusicTypes) : MusicPageType<ListViewModel, ListViewDra
 class HistoryType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<HistoryModel, HistoryDraw>(types) {
     override fun of(pm: PageModel?): HistoryModel? = pm as? HistoryModel
 
-    override fun chrome(m: HistoryModel): Chrome = chrome
+    override fun chrome(m: HistoryModel): Chrome = strip(m, chrome)
 
     override fun draw(m: HistoryModel): HistoryDraw = env.let { historyDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, it.accent, it.accentOff) }
 
-    override fun side(m: HistoryModel): PagePaint = HistoryPaint(drawOf(m), chrome, env.bands, env.accent, item = types.homeItem(MusicPage.History.headerWord ?: ""))
+    override fun side(m: HistoryModel): PagePaint = HistoryPaint(drawOf(m), chrome(m), env.bands, env.accent, item = types.homeItem(MusicPage.History.headerWord ?: ""))
 
     override fun thumb(m: HistoryModel): PageThumb = PageThumb(m.pane.fade, drawOf(m).geo.thumb(m.count(m.pivot), m.pane.track.q) != null, m::poke)
 
     @Composable
     override fun Layer(e: MusicEntry, m: HistoryModel, src: MusicSource?, at: PageAt, acts: MusicActs) {
         HistoryLayer(
-            m, drawOf(m), chrome, src, env.a, env.bands, env.now,
+            m, drawOf(m), chrome(m), src, env.a, env.bands, env.now,
             live = at.live, visible = at.visible, frozen = at.frozen,
             hideFocus = at.hideFocus, snap = at.snap,
             onBack = acts::back,
