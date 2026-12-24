@@ -332,6 +332,7 @@ import net.seilent.funekit.screens.saver.saverDue
 import net.seilent.funekit.screens.saver.saverGround
 import net.seilent.funekit.screens.saver.saverPositionAt
 import net.seilent.funekit.screens.saver.saverScene
+import net.seilent.funekit.screens.saver.saverStrip
 import net.seilent.funekit.screens.saver.settle
 import net.seilent.funekit.screens.saver.wakeOps
 import net.seilent.funekit.screens.settings.AimKind
@@ -3110,7 +3111,6 @@ class MusicHost<S : Any> internal constructor(
                             variantFade = rest && stack.top == sc && stack.overlay == null && !saver.up && idle?.away != true,
                             bandX = npX,
                             grow = grow,
-                            clipped = { !sceneShown },
                             halfInks = npHalfInks,
                             under = ::npUnder,
                             still = when {
@@ -5160,6 +5160,7 @@ class MusicHost<S : Any> internal constructor(
                 if (!e.mvResting) {
                     drawRect(Ink.bg)
                     with(ground) { wake(e, b, t, r.wakeGround, z.alpha(NpWakeBand.Art, t), d) }
+                    saverStrip(z.alpha(NpWakeBand.Art, t), g, d)
                 }
                 inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) {
                     clipRect(cut.left, cut.top, cut.right, cut.bottom) { wakeOps(paint, z, t, bands) }
@@ -5168,6 +5169,7 @@ class MusicHost<S : Any> internal constructor(
             }
             if (t16 >= 0) {
                 with(ground) { staged(b, t, t16, gate.value.blur && saverPhoto() != null, r.t16Photo, d) }
+                saverStrip(if (r.t16Photo) t16Parts(t - t16).content else 0, g, d)
                 inset(g.left.toFloat(), g.top.toFloat(), g.right.toFloat(), g.bottom.toFloat()) {
                     clipRect(cut.left, cut.top, cut.right, cut.bottom) { npZoomOps(paint, t16Parts(t - t16), t - t16, t16) }
                 }

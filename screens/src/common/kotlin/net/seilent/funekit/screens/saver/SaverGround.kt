@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -608,6 +609,13 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
             return
         }
         ops(e, b, now, min(w.groundF, NP_OPAQUE - art).coerceIn(0, NP_OPAQUE), inner, 0)
+    }
+}
+
+internal fun DrawScope.saverStrip(a: Int, grow: Bleed, inner: Bleed) {
+    if (a <= 0 || grow == inner) return
+    clipRect(grow.left.toFloat(), grow.top.toFloat(), size.width - grow.right, size.height - grow.bottom, ClipOp.Difference) {
+        inset(inner.left.toFloat(), inner.top.toFloat(), inner.right.toFloat(), inner.bottom.toFloat()) { drawRect(Ink.bg, alpha = a / NP_OPAQUE.toFloat()) }
     }
 }
 

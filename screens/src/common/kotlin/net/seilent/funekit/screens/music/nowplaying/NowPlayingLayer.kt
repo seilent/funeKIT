@@ -160,7 +160,6 @@ fun NowPlayingLayer(
     variantFade: Boolean = false,
     bandX: Int = 0,
     grow: Bleed = Bleed(),
-    clipped: () -> Boolean = { true },
     halfInks: List<NpInks>,
     under: () -> Boolean = { false },
     still: NpStill = NpStill.Live,
@@ -233,7 +232,7 @@ fun NowPlayingLayer(
             },
         ) {
             if (backdrop != null) {
-                Box(Modifier.fillMaxSize().drawWithContent { if (clipped()) clipRect { this@drawWithContent.drawContent() } else drawContent() }.bleed(grow)) {
+                Box(Modifier.fillMaxSize().drawWithContent { clipRect { this@drawWithContent.drawContent() } }.bleed(grow)) {
                     NpBackdropLayer(backdrop, now, dim = { t -> fxU(m.lyrics.dim(t)) }, dimming = { t -> m.lyrics.dimming(t) }, watch = { m.lyrics.revision })
                 }
             }
