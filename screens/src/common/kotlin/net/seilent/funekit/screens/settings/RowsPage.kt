@@ -96,6 +96,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     val fade = ThumbFade()
     internal var resets by mutableIntStateOf(0)
         private set
+    internal var carry by mutableStateOf(false)
     var view = 0
         set(v) {
             if (v == field) return

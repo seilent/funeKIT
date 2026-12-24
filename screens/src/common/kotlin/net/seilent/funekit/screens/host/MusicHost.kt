@@ -3031,6 +3031,7 @@ class MusicHost<S : Any> internal constructor(
 
         override fun fields(sheet: FieldSheet): Boolean {
             if (!eqLive(m) || !openFields(sheet)) return false
+            m.carry = m.moving(now())
             run = fieldRun
             own = null
             return true

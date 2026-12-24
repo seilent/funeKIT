@@ -140,6 +140,7 @@ fun <R : Any, L> RowsLayer(
             }
             val tt = m.lists.firstOrNull()
             if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true || m.aimKind != AimKind.None) continue
+            m.carry = false
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }
@@ -238,7 +239,7 @@ fun <R : Any, L> RowsLayer(
                     FuneList(a, t, Modifier.pxSize(s.widthPx, m.listHeight(p)), layer, name = { listId(m.page) }) {
                         items(rows.size) { i ->
                             val row = rows[i]
-                            val look = rememberLook(p, m.keyOf(row), m, covered = covered) { draw.look(p, i, frame) }
+                            val look = rememberLook(p, m.keyOf(row), m, covered = covered && !m.carry) { draw.look(p, i, frame) }
                             Canvas(Modifier.pxSize(s.widthPx, m.heightOf(row)).tapTarget(a, rowTap(i), layer, name = { settingRowId(m, row) })) { with(draw) { row(row, look.value, null, "") } }
                         }
                         val pad = m.pad(p)
