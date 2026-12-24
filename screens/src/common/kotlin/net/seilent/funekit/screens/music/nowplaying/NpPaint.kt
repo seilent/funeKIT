@@ -40,6 +40,7 @@ import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.arc
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.motion.Part
+import net.seilent.funekit.kit.motion.VariantMotion
 import net.seilent.funekit.kit.np.NP_BACK
 import net.seilent.funekit.kit.np.NP_MARK
 import net.seilent.funekit.kit.np.NpLayout
@@ -194,6 +195,18 @@ fun npCovers(m: NowPlayingModel, g: NpLayout, now: Long): List<NpCover> {
 fun npStatusAlpha(m: NowPlayingModel, now: Long): Float {
     m.revision
     return m.idleAlpha(now)
+}
+
+internal data class NpFadeLook(val held: Boolean, val frame: VariantMotion.Frame?)
+
+internal fun npFadeLook(m: NowPlayingModel, now: Long): NpFadeLook {
+    m.revision
+    return NpFadeLook(m.variantHeld, m.variantFade(now))
+}
+
+internal fun npArtFade(m: NowPlayingModel, now: Long): Float {
+    m.revision
+    return m.artFade(now)
 }
 
 private fun glyphOf(name: String): Glyph = when (name) {

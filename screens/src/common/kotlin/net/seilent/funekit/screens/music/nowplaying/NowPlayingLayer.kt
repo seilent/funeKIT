@@ -248,6 +248,8 @@ fun NowPlayingLayer(
             val rings = rememberLook(m, hideFocus, snap, covered = cut) { npRingsLook(m, clock(), hideFocus) }
             val statusAlpha = rememberLook(m, covered = cut) { npStatusAlpha(m, clock()) }
             val glow = rememberLook(m, covered = cut) { npTitleGlow(m, clock()) }
+            val fading = remember(m, clock) { derivedStateOf { npFadeLook(m, clock()) } }
+            val artFade = remember(m, clock) { derivedStateOf { npArtFade(m, clock()) } }
             val full = Modifier.pxSize(s.widthPx, s.heightPx)
             val one = rememberGraphicsLayer()
             val two = rememberGraphicsLayer()
@@ -265,7 +267,8 @@ fun NowPlayingLayer(
             }
             Box(
                 full.drawWithContent {
-                    val v = m.variantFade(clock())
+                    val look = fading.value
+                    val v = look.frame
                     val live = hold.live
                     val old = hold.old
                     old.scaleX = 1f
@@ -275,7 +278,7 @@ fun NowPlayingLayer(
                         drawLayer(old)
                         return@drawWithContent
                     }
-                    if (!m.variantHeld) {
+                    if (!look.held) {
                         live.record { this@drawWithContent.drawContent() }
                         hold.drawn = m.variant
                     }
@@ -297,11 +300,10 @@ fun NowPlayingLayer(
                     NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh) { k }
                 } else {
                     Canvas(full) {
-                        val c = clock()
                         halves.forEachIndexed { i, h ->
                             val t = text.value[i]
                             npHalf(h) {
-                                fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, m.artIn(c), t.covers) }
+                                fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, artFade.value, t.covers) }
                                 if (h.g.landscape) drawArt()
                                 if (NpPart.Top in h.parts) npTop(h.g, inks[i], variant, k, null)
                                 if (!h.g.landscape) drawArt()

@@ -798,19 +798,17 @@ class NowPlayingModel {
         bump()
     }
 
-    internal fun artIn(now: Long): Float {
-        val t = artLate ?: return 1f
-        if (t != shown.track || variant) {
-            artLate = null
-            return 1f
-        }
-        if (artFrom < 0) artFrom = now
+    internal fun artFade(now: Long): Float {
+        if (artLate == null || artLate != shown.track || variant) return 1f
+        if (artFrom < 0) return 0f
         val d = Tok.motion_t7Fade.toLong()
-        if (now - artFrom >= d) {
-            artLate = null
-            return 1f
-        }
-        return Curves.easeOut.at(progress(now - artFrom, d))
+        return if (now - artFrom >= d) 1f else Curves.easeOut.at(progress(now - artFrom, d))
+    }
+
+    internal fun artIn(now: Long): Float {
+        if (artLate == null) return 1f
+        if (artFrom < 0) artFrom = now
+        return artFade(now).also { if (it >= 1f) artLate = null }
     }
 
     internal fun artFading(now: Long): Boolean =
