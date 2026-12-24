@@ -361,6 +361,7 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
 
 internal fun mvDots(glyphs: SaverGlyphs, st: SaverStyle, t: String, width: Int): GlyphRun {
     val b = utf8(t)
+    val br = saverBreaks(t)
     val at = ArrayList<Int>()
     val o = Utf8Next(0, 0)
     var p = 0
@@ -368,7 +369,7 @@ internal fun mvDots(glyphs: SaverGlyphs, st: SaverStyle, t: String, width: Int):
         val q = p
         utf8Next(b, p, o)
         p = o.at
-        if (q > 0 && !blankCp(o.cp) && !markCp(o.cp)) at += q
+        if (q > 0 && !blankCp(o.cp) && !markCp(o.cp) && (br == null || br.letter[q])) at += q
     }
     fun dots(q: Int): String {
         val k = trimmed(b, 0, q)

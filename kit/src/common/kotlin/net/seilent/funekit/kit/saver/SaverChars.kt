@@ -6,6 +6,7 @@ import net.seilent.funekit.core.appendCode
 import net.seilent.funekit.core.charCount
 import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.kit.breakEnds
+import net.seilent.funekit.kit.repeatCp
 
 private const val IDEO_SPACE = 0x3000
 private const val MARK = 0x300
@@ -236,9 +237,15 @@ internal fun saverBreaks(s: String): SaverBreaks? {
 
 internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = b.decodeToString(b0, b1)
 
+internal fun letterEnd(b: ByteArray, at: Int, br: SaverBreaks?): Int {
+    var p = clusterEnd(b, at)
+    while (br != null && p < b.size && !br.letter[p] && !blankCp(cpAt(b, p)) && !repeatCp(cpAt(b, p))) p = clusterEnd(b, p)
+    return p
+}
+
 internal fun firstChar(s: String): String {
     val b = utf8(s)
-    return bytesOf(b, 0, clusterEnd(b, 0))
+    return bytesOf(b, 0, letterEnd(b, 0, saverBreaks(s)))
 }
 
 internal fun phraseCp(c: Int): Boolean =

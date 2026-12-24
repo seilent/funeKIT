@@ -81,11 +81,12 @@ internal fun SaverScenes.inkLen(lay: SaverLayout, st: SaverStyle, b0: Int, b1: I
 
 internal fun SaverScenes.initial(s: String, st: SaverStyle): String {
     val b = utf8(s)
+    val br = saverBreaks(s)
     for (pass in 0 until INITIAL_PASSES) {
         var at = 0
         var tries = 0
         while (at < b.size && tries < TRIES) {
-            val next = clusterEnd(b, at)
+            val next = letterEnd(b, at, br)
             if (pass != 0 || !leadCp(cpAt(b, at))) {
                 tries++
                 val c = bytesOf(b, at, next)

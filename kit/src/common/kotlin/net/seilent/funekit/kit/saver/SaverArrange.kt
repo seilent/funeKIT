@@ -650,7 +650,7 @@ internal fun SaverScenes.cutBlocker(y: Int, v: List<Need>, cap: Long, from: Long
     Y.block = blame(y, v, sceneAt + secsMs(Y.spec.inAt))
     if (Y.block.lane < 0) return NEVER
     val K = lanes[Y.block.lane]
-    if (K.spec.src == Src.Art || K.t0 <= from || (K.period != 0 && K.count == 0) || K.t.g.size < TWO) return NEVER
+    if (K.spec.src == Src.Art || K.spec.src == Src.First || K.t0 <= from || (K.period != 0 && K.count == 0) || K.t.g.size < TWO) return NEVER
     val full = K.t.g
     val fcut = K.t.cut
     val n = full.size

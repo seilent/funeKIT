@@ -107,6 +107,8 @@ class SaverScenes(
     private var wake = -1L
     private var textSec = Long.MIN_VALUE
     private var textMemo = ""
+    private var firstOf = ""
+    private var firstMemo = ""
     internal val brkSpan = IntArray(TWO)
 
     internal var shown = false
@@ -519,12 +521,20 @@ class SaverScenes(
         return textMemo
     }
 
+    private fun first(): String {
+        if (firstOf != title) {
+            firstOf = title
+            firstMemo = firstChar(title)
+        }
+        return firstMemo
+    }
+
     internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else when (if (part != 0) l.spec.src2 else l.spec.src) {
         Src.Title -> title
         Src.Artist -> artist
         Src.Album -> album
         Src.Time -> time
-        Src.First -> firstChar(title)
+        Src.First -> first()
         else -> ""
     }
 
