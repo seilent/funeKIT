@@ -408,7 +408,11 @@ class LyricsModel {
         return if (backAt < 0) e < VariantMotion.total(VariantMotion.Dir.Out) else e > 0
     }
 
-    fun fade(now: Long): VariantMotion.Frame? = if (fading(now)) VariantMotion.frame(VariantMotion.Dir.Out, fadeE(now)) else null
+    fun fade(now: Long): VariantMotion.Frame? {
+        if (!fading(now)) return null
+        val f = VariantMotion.frame(VariantMotion.Dir.Out, fadeE(now))
+        return if (backAt < 0) f else f.copy(from = !f.from)
+    }
 
     fun stepTo(now: Long) {
         if (fadeAt < 0 || fading(now)) return
