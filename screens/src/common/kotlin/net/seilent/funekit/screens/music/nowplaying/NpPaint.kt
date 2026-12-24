@@ -147,7 +147,7 @@ data class NpMarkLook(val shown: Boolean, val press: Float)
 
 data class NpTextLook(val shown: NpShown, val covers: List<NpCover>)
 
-data class NpCover(val dx: Int, val shown: Boolean)
+data class NpCover(val dx: Int, val art: ImageBitmap?)
 
 fun npRingsLook(m: NowPlayingModel, now: Long, hideFocus: Boolean): NpRingsLook {
     m.revision
@@ -181,11 +181,13 @@ fun npCovers(m: NowPlayingModel, g: NpLayout, now: Long): List<NpCover> {
     val sl = m.slide
     val o = roundHalfUp(m.slideOffset(now) * g.p)
     val w = px(g.s.w, g.p)
-    val t = sl.target
-    if (t != null) return listOf(NpCover(o, m.shown.track == t), NpCover(o - sl.dir * w, m.shown.track == sl.start))
-    val out = mutableListOf(NpCover(o, true))
-    if (sl.next != null) out += NpCover(o + w, false)
-    if (sl.prev != null) out += NpCover(o - w, m.shown.track == sl.prev)
+    sl.target?.let {
+        val left = if (m.shown.track == sl.start) m.shownArt else sl.leaving
+        return listOf(NpCover(o, m.coverOf(it)), NpCover(o - sl.dir * w, left))
+    }
+    val out = mutableListOf(NpCover(o, m.shown.track?.let(m::coverOf)))
+    sl.next?.let { out += NpCover(o + w, m.coverOf(it)) }
+    sl.prev?.let { out += NpCover(o - w, m.coverOf(it)) }
     return out
 }
 
@@ -251,7 +253,7 @@ fun DrawScope.npArt(g: NpLayout, art: ImageBitmap?, variant: Boolean, alpha: Flo
     if (covers.isNotEmpty()) {
         clipRect(0f, g.artY.toFloat(), g.s.widthPx.toFloat(), (g.artY + side).toFloat()) {
             for (c in covers) {
-                val img = if (c.shown) art else null
+                val img = c.art
                 if (img != null && img.width == side) {
                     drawImage(img, IntOffset.Zero, IntSize(side, side), IntOffset(g.artX + c.dx, g.artY), IntSize(side, side), alpha)
                 } else {

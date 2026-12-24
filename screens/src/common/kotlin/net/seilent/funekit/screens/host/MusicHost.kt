@@ -1092,7 +1092,10 @@ class MusicHost<S : Any> internal constructor(
             if (stack.phase != Phase.Rest || env.a.gesture.edge != Gesture.Edge.None) return false
             if (np.seeking) return true
             val ok = np.slideLock(npArtHalf.ux(x - npX), npNanosAt(now()))
-            if (ok) env.poke()
+            if (ok) {
+                env.poke()
+                src?.let { s -> for (n in np.slide.sides) if (n.art == null) scope.launch(FailFast) { npSideRead(np, s, n, app::log) } }
+            }
             return ok
         }
 

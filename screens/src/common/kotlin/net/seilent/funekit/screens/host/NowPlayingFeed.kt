@@ -14,6 +14,7 @@ import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.Kit
+import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
 import net.seilent.funekit.api.LibraryState
@@ -39,6 +40,7 @@ import net.seilent.funekit.screens.music.nowplaying.NpQueueRead
 import net.seilent.funekit.screens.music.nowplaying.NpReadKey
 import net.seilent.funekit.screens.music.nowplaying.NpScope
 import net.seilent.funekit.screens.music.nowplaying.NpShown
+import net.seilent.funekit.screens.music.nowplaying.NpSide
 import net.seilent.funekit.screens.music.nowplaying.PhoneLyrics
 import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
@@ -102,7 +104,36 @@ private suspend fun <T> quietly(block: suspend () -> T): T? = try {
     null
 }
 
-suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Triple<Long?, List<Row>, Long?> {
+private class ArtRead(val img: KitImage?, val pic: Long?, val scope: NpScope)
+
+private suspend fun artRead(source: MusicSource, ref: ArtRef, side: Int): ArtRead? {
+    val revision = source.library.artRevision.value
+    return quietly {
+        withContext(Dispatchers.IO) {
+            source.viewed { v ->
+                var pic: Long? = null
+                val img = largeArt(side, { pic = it }) { v.art(ref, side) }
+                ArtRead(img, pic, NpScope(source.library, v.generation, revision))
+            }
+        }
+    }
+}
+
+internal suspend fun npSideRead(np: NowPlayingModel, source: MusicSource, n: NpSide, log: (String) -> Unit) {
+    if (!np.sideReads.add(n.key)) return
+    try {
+        val r = artRead(source, n.ref, n.px) ?: return
+        when {
+            r.pic == null -> npReady.drop(n.ref, n.px, r.scope)
+            r.img == null -> log("now playing slide art copy failed at side ${n.px}")
+            else -> np.sideLands(n, r.img, r.pic, r.scope)
+        }
+    } finally {
+        np.sideReads -= n.key
+    }
+}
+
+suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Triple<Row?, List<Row>, Long?> {
     if (s.index < 0) return Triple(null, emptyList(), null)
     val from = if (s.index > 0) s.index - 1 else 0
     val page = source.viewed { it.page(Listing.Queue, from, s.index - from + 1 + next) }
@@ -111,7 +142,7 @@ suspend fun queueRows(source: MusicSource, s: PlayerState, next: Int): Triple<Lo
         s.index > 0 -> got.firstOrNull()
         s.repeat == Repeat.All && s.queueSize > 1 -> source.viewed { it.page(Listing.Queue, s.queueSize - 1, 1).rows }.firstOrNull()
         else -> null
-    }?.id
+    }
     val rows = got.drop(s.index - from).take(1 + next).toMutableList()
     val wrap = minOf(next, s.queueSize - 1) - (rows.size - 1)
     if (s.repeat == Repeat.All && rows.isNotEmpty() && wrap > 0) rows += source.viewed { it.page(Listing.Queue, 0, wrap).rows }.take(wrap)
@@ -127,7 +158,9 @@ internal suspend fun npQueueRead(np: NowPlayingModel, source: MusicSource, s: Pl
         np.readEnds(NpQueueRead.Failed(key, e))
         return
     }
-    np.prevId = prev
+    np.prevId = prev?.id
+    np.prevArt = prev?.art
+    np.nextArt = rows.getOrNull(1)?.art
     np.shownScope = generation?.let { source.library to it }
     val n = NpShown.of(rows)
     if (np.shown.track == null) np.sync(n, now()) else np.changed(n, now())
@@ -247,30 +280,26 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
                 Kit.host.raster.compose(npReady.put(ref, g.artSide, warm.image, warm.pic, warm.scope))
             }
             else -> {
-                var got: Pair<KitImage?, NpScope>? = null
-                var given: Long? = null
+                var got: ArtRead? = null
                 source.artWalk {
-                    val revision = source.library.artRevision.value
-                    given = null
-                    got = quietly { withContext(Dispatchers.IO) { source.viewed { v -> largeArt(g.artSide, { given = it }) { v.art(ref, g.artSide) } to NpScope(source.library, v.generation, revision) } } }
+                    got = artRead(source, ref, g.artSide)
                     if (got == null) failed()
                     got == null
                 }
-                val (b, scope) = checkNotNull(got) { "an art walk ends on an answered read" }
-                val p = given
+                val r = checkNotNull(got) { "an art walk ends on an answered read" }
                 when {
-                    p == null -> {
-                        npReady.drop(ref, g.artSide, scope)
+                    r.pic == null -> {
+                        npReady.drop(ref, g.artSide, r.scope)
                         null
                     }
-                    b == null -> {
+                    r.img == null -> {
                         log("now playing art copy failed at side ${g.artSide}")
                         failed()
                         return@LaunchedEffect
                     }
                     else -> {
-                        pic = p
-                        Kit.host.raster.compose(npReady.put(ref, g.artSide, b, p, scope))
+                        pic = r.pic
+                        Kit.host.raster.compose(npReady.put(ref, g.artSide, r.img, r.pic, r.scope))
                     }
                 }
             }
@@ -284,8 +313,9 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
             return@LaunchedEffect
         }
         if (!shows()) return@LaunchedEffect
+        val drawn = track?.let(np::coverOf)
         np.landArt(img, pic, ref)
-        if (img != null && np.bare == track) np.lateArt(track)
+        if (img != null && drawn == null && np.bare == track) np.lateArt(track)
         np.artKey = key
         np.artFor = track
     }

@@ -13,6 +13,7 @@ import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Glow
+import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.art.KitImage
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.Press
@@ -52,6 +53,8 @@ class NpSlide {
     var landedAt = -1L
     var shownAt = -1L
     var cap = 0L
+    internal var sides: List<NpSide> = emptyList()
+    internal var leaving: ImageBitmap? = null
 }
 
 enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
@@ -101,6 +104,22 @@ private val sameEdges = object : SnapshotMutationPolicy<Edges?> {
 }
 
 internal class NpWarm(val track: Long, val ref: ArtRef, val side: Int, val image: KitImage, val pic: Long, val scope: NpScope)
+
+internal class NpSide(val track: Long, val ref: ArtRef, val px: Int, val asked: NpScope) {
+    var art: ImageBitmap? by mutableStateOf(null)
+        private set
+    private var pic = 0L
+    private var scope: NpScope? = null
+    val key: Pair<ArtKey.Cover, NpScope> get() = ArtKey.Cover(ref, px) to asked
+
+    fun land(img: ImageBitmap, p: Long, s: NpScope) {
+        art = img
+        pic = p
+        scope = s
+    }
+
+    fun got(s: NpScope?): Pair<Long, ImageBitmap>? = art?.takeIf { scope == s }?.let { pic to it }
+}
 
 class NowPlayingModel {
     var shown by mutableStateOf(NpShown.None)
@@ -272,18 +291,50 @@ class NowPlayingModel {
         artRef = ref
     }
 
+    private fun scopeNow(): NpScope? = shownScope?.let { (library, generation) -> NpScope(library, generation, library.artRevision.value) }
+
+    private fun readyArt(ref: ArtRef, s: NpScope?): Pair<Long, ImageBitmap>? {
+        val held = art
+        if (ref == artRef && held != null && !artPhone) return artPic to held
+        if (s == null || artSide <= 0) return null
+        return npReady.ready(ref, artSide, s)?.let { (pic, img) -> pic to Kit.host.raster.compose(img) }
+    }
+
+    private fun take(n: NpShown): Boolean {
+        val ref = n.art ?: return false
+        if (variant) return false
+        val s = scopeNow()
+        val (pic, img) = readyArt(ref, s) ?: slide.sides.firstOrNull { it.track == n.track && it.px == artSide }?.got(s) ?: return false
+        landArt(img, pic, ref)
+        artFor = n.track
+        return true
+    }
+
     private fun show(n: NpShown) {
-        val at = shownScope
-        if (n.art != null && n.art == artRef && art != null && !artPhone && !variant) {
-            artFor = n.track
-        } else if (n.art != null && at != null && artSide > 0 && !variant) {
-            val (library, generation) = at
-            npReady.ready(n.art, artSide, NpScope(library, generation, library.artRevision.value))?.let { (pic, img) ->
-                landArt(Kit.host.raster.compose(img), pic, n.art)
-                artFor = n.track
-            }
-        }
+        take(n)
         shown = n
+    }
+
+    private fun sideOf(track: Long?, ref: ArtRef?, s: NpScope): NpSide? {
+        if (track == null || ref == null || track == shown.track) return null
+        return NpSide(track, ref, artSide, s).also { n ->
+            readyArt(ref, s)?.takeIf { (_, img) -> img.width == artSide }?.let { (pic, img) -> n.land(img, pic, s) }
+        }
+    }
+
+    private fun sidesOf(): List<NpSide> {
+        val s = scopeNow() ?: return emptyList()
+        if (variant || artSide <= 0) return emptyList()
+        return listOfNotNull(sideOf(slide.prev, prevArt, s), sideOf(slide.next, nextArt, s))
+    }
+
+    internal fun coverOf(track: Long): ImageBitmap? =
+        shownArt.takeIf { track == shown.track } ?: slide.sides.firstOrNull { it.track == track }?.art
+
+    internal fun sideLands(from: NpSide, img: KitImage, pic: Long, s: NpScope) {
+        val drawn = Kit.host.raster.compose(npReady.put(from.ref, from.px, img, pic, s))
+        for (n in slide.sides) if (n.key == from.key) n.land(drawn, pic, s)
+        if (shownArt == null && take(shown)) bare = null
     }
 
     fun sync(n: NpShown, now: Long) {
@@ -298,6 +349,7 @@ class NowPlayingModel {
     fun changed(n: NpShown, now: Long) {
         val tg = slide.target
         if (tg != null && n.track == tg) {
+            if (shown.track != tg) slide.leaving = shownArt
             show(n)
             if (slide.shownAt < 0) slide.shownAt = now
             bump()
@@ -767,6 +819,9 @@ class NowPlayingModel {
     var slide = NpSlide()
         private set
     var prevId: Long? = null
+    internal var nextArt: ArtRef? = null
+    internal var prevArt: ArtRef? = null
+    internal val sideReads = HashSet<Pair<ArtKey.Cover, NpScope>>()
 
     fun slideBusy(): Boolean = slide.live || slide.up || slide.landAt >= 0 || slide.target != null
 
@@ -778,6 +833,7 @@ class NowPlayingModel {
         slide.d = 0f
         slide.next = shown.nextId
         slide.prev = prevId?.takeIf { state.anchor.ms(nanos) < RESTART_MS } ?: shown.track
+        slide.sides = sidesOf()
         titleFocus = false
         bump()
         return true
@@ -865,6 +921,7 @@ class NowPlayingModel {
                 back.landAt = now
                 back.from = if (sl.dir > 0) -sl.w else sl.w
                 if (sl.dir > 0) back.next = tg else back.prev = tg
+                back.sides = sl.sides
                 slide = back
                 bump()
             }
