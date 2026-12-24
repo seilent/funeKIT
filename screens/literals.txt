@@ -60,6 +60,8 @@ net/seilent/funekit/screens/music/nowplaying/CoverBlur.kt TWO 2 fos player/lib/a
 net/seilent/funekit/screens/music/nowplaying/CoverBlur.kt ALPHA 24 platform Bitmap.Config.ARGB_8888 the blurred grid is opaque in the top byte of an ARGB_8888 pixel
 net/seilent/funekit/screens/music/nowplaying/CoverBlur.kt HALF_BYTE 127 fos player/lib/art.cpp:632 a see-through cover pixel rounds to the nearest byte as it blends over color.tile (over_tile :629-634, png :682)
 net/seilent/funekit/screens/music/nowplaying/NpBackdrop.kt HALF 0.5f fos player/lib/art.cpp:788 a picture with no focus point crops about its centre, as funeOS crops a cover (RowOut::init, build_blur :957); a focus point centres the crop on it
+net/seilent/funekit/screens/music/nowplaying/NpBackdrop.kt KEPT 6 FB FB-backdrop-kept a backdrop fade keeps at most 6 leaving pictures, the one with the least share let go first
+net/seilent/funekit/screens/music/nowplaying/NpBackdrop.kt KEPT_PX 29491200L FB FB-backdrop-kept the leaving pictures of a backdrop fade hold at most three of 4096 by 2400 pixels, the largest an app decodes for a 1080 by 2400 window, and one is always kept
 net/seilent/funekit/screens/music/album/AlbumPaint.kt HALF 2f fx the flying album tile square is drawn about its centre, half its side each way, as the kit PagePaint.tile default
 net/seilent/funekit/screens/music/album/AlbumLayer.kt AHEAD_ROWS 2 fos player/ui/tiles.h:23 the album rows load two rows past the shown ones, as the hub panes (HubLayer.kt AHEAD_ROWS, funeOS ui/tiles.h:23 kAheadRows)
 net/seilent/funekit/screens/music/album/AlbumModel.kt ALBUM_SHUFFLE 2 fos player/ui/detail.cpp:26 the third album ring is shuffle (funeOS kAlbumRingGlyphs play, plus, shuffle)

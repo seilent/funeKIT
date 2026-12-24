@@ -10,10 +10,12 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import net.seilent.funekit.Scale
+import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.screens.music.MusicSource
 import net.seilent.funekit.screens.music.nowplaying.CoverBlur
@@ -93,7 +95,7 @@ internal fun NpCoverGround(
     val wait = cover && art != null && done == null
     val want = (if (cover) done?.picture else null) ?: pic
     LaunchedEffect(want, wait) {
-        if (wait) return@LaunchedEffect
+        if (wait) return@LaunchedEffect b.end(now)
         covers?.shown(want, done?.takeIf { saverGrow != grow && want != null && want === it.picture }?.saver, scale.widthPx + saverGrow.left + saverGrow.right, scale.heightPx + saverGrow.top + saverGrow.bottom)
         val id = done?.takeIf { want != null && it.picture === want }?.artId
         val t = now()
@@ -102,9 +104,15 @@ internal fun NpCoverGround(
         showing = id
         applied = want
         onShown(id, same)
+        b.end(now)
     }
     SideEffect { covers?.behind = done?.takeIf { under }?.saver }
     return wait || want != applied
+}
+
+private suspend fun NpBackdrop.end(now: () -> Long) {
+    while (fading(now())) delay(Tok.motion_backdropFade.toLong())
+    stepTo(now())
 }
 
 @Composable

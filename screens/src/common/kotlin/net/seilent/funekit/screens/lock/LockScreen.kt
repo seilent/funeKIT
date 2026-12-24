@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -243,7 +242,7 @@ fun LockScreen(
     val curWord = rememberLockWord(cur.text, Roles.npNext, scale, cur.base)
     val oldWord = rememberLockWord(old.text, Roles.npNext, scale, old.base)
     val paint = remember { Paint() }
-    Box(Modifier.fillMaxSize().onSizeChanged { b.size(it.width, it.height) }.pointerInput(state) { lockTouch(state, { sc }, now) { downs() } }) {
+    Box(Modifier.fillMaxSize().pointerInput(state) { lockTouch(state, { sc }, now) { downs() } }) {
         Canvas(Modifier.fillMaxSize()) {
             val t = tick
             val layers = b.layers(t)

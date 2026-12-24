@@ -85,7 +85,6 @@ private class Laid(val picture: NpPicture, val own: Boolean)
 internal class SaverGround(private val rows: Boolean) : NpLayerTo {
     private val laidSrc = SaverSource()
     private val frameSrc = SaverSource()
-    private val sources = arrayOf(SaverSource(), SaverSource())
     private val fade = Paint()
     private val fillPaint = Paint()
     private val behindSrc = SaverSource()
@@ -344,7 +343,6 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
         frameSrc.drop()
         behindSrc.drop()
         wasSrc.drop()
-        for (s in sources) s.drop()
     }
 
     fun release() {
@@ -421,7 +419,7 @@ internal class SaverGround(private val rows: Boolean) : NpLayerTo {
 
     override fun layer(p: NpPicture, alpha: Float) {
         val d = scope ?: return
-        val src = sources[n].of(p, d.size.width.roundToInt(), d.size.height.roundToInt())
+        val src = npSource(p, d.size.width.roundToInt(), d.size.height.roundToInt())
         n++
         if (src != null) d.npLayer(p.image, src, alpha)
     }

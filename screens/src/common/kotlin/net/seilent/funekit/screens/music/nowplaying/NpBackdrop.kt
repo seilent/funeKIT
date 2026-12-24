@@ -12,18 +12,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas as ImageCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.first
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Ink
@@ -31,6 +25,8 @@ import net.seilent.funekit.kit.Scheme
 import kotlin.math.roundToInt
 
 private const val HALF = 0.5f
+private const val KEPT = 6
+private const val KEPT_PX = 29491200L
 
 data class NpFocus(val x: Float, val y: Float) {
     companion object {
@@ -41,6 +37,10 @@ data class NpFocus(val x: Float, val y: Float) {
 data class NpPicture(val image: ImageBitmap, val focus: NpFocus = NpFocus.Center, val whole: Boolean = false)
 
 class NpLayer(val picture: NpPicture, val alpha: Float)
+
+private class NpShare(val picture: NpPicture, val share: Float) {
+    val px: Long get() = picture.image.width.toLong() * picture.image.height
+}
 
 internal fun interface NpLayerTo {
     fun layer(p: NpPicture, alpha: Float)
@@ -68,20 +68,13 @@ class NpBackdrop {
     var revision by mutableIntStateOf(0)
         private set
 
-    private var was: NpLayer? = null
-    private var frame: ImageBitmap? = null
+    private var was: List<NpShare> = emptyList()
+    private var ground = 1f
     private var fadeAt = 0L
     private var fade = false
-    private var w = 0
-    private var h = 0
     private val dur = Tok.motion_backdropFade.toLong()
 
     private fun mix(now: Long): Float = if (!fade) 1f else ((now - fadeAt).toFloat() / dur).coerceIn(0f, 1f)
-
-    fun size(w: Int, h: Int) {
-        this.w = w
-        this.h = h
-    }
 
     fun fading(now: Long): Boolean = fade && now - fadeAt < dur
 
@@ -92,44 +85,46 @@ class NpBackdrop {
     }
 
     internal fun each(now: Long, to: NpLayerTo) {
-        val p = shown
         val f = mix(now)
-        val old = was?.takeIf { fading(now) }
-        if (old != null) to.layer(old.picture, if (p == null) old.alpha * (1 - f) else old.alpha)
-        if (p != null) to.layer(p, f)
+        var sum = under(f)
+        shares(f) { p, s ->
+            sum += s
+            to.layer(p, s / sum)
+        }
     }
 
-    private fun freeze(cur: List<NpLayer>): NpLayer? {
-        if (w <= 0 || h <= 0) return null
-        val f = frame?.takeIf { it.width == w && it.height == h }
-        val img = f ?: ImageBitmap(w, h).also { frame = it }
-        val held = cur[0]
-        val over = held.picture.image === img
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, ImageCanvas(img), Size(w.toFloat(), h.toFloat())) {
-            if (over) {
-                if (held.alpha < 1f) drawRect(Ink.bg, alpha = 1f - held.alpha)
-                npLayers(cur.drop(1))
-            } else {
-                drawRect(Ink.bg)
-                npLayers(cur)
+    private fun under(f: Float): Float = ground * (1 - f) + if (shown == null) f else 0f
+
+    private inline fun shares(f: Float, to: (NpPicture, Float) -> Unit) {
+        val p = shown
+        var own = false
+        if (f < 1f) {
+            for (i in was.indices) {
+                val l = was[i]
+                val same = l.picture == p
+                own = own || same
+                to(l.picture, l.share * (1 - f) + if (same) f else 0f)
             }
         }
-        return NpLayer(NpPicture(img, whole = true), 1f)
+        if (p != null && !own) to(p, f)
+    }
+
+    private fun keep(f: Float) {
+        val next = ArrayList<NpShare>()
+        shares(f) { p, s -> if (s > 0f) next += NpShare(p, s) }
+        while (next.size > KEPT || next.size > 1 && next.sumOf { it.px } > KEPT_PX) next.remove(next.minBy { it.share })
+        ground = under(f)
+        was = next
     }
 
     fun set(p: NpPicture?, now: Long, cut: Boolean = false) {
         if (p == shown) return
         if (cut) {
-            was = null
+            was = emptyList()
             fade = false
         } else {
-            val cur = layers(now).filter { it.alpha > 0f }
-            was = when {
-                cur.isEmpty() -> null
-                cur.size == 1 && cur[0].alpha >= 1f -> cur[0]
-                else -> freeze(cur)
-            }
-            fade = was != null || p != null
+            keep(mix(now))
+            fade = was.isNotEmpty() || p != null
             fadeAt = now
         }
         shown = p
@@ -145,8 +140,7 @@ class NpBackdrop {
     fun stepTo(now: Long) {
         if (!fade || fading(now)) return
         fade = false
-        was = null
-        if (shown == null) frame = null
+        was = emptyList()
         revision++
     }
 }
@@ -234,5 +228,5 @@ fun NpBackdropLayer(b: NpBackdrop, now: () -> Long, dim: (Long) -> Float = { 0f 
             snapshotFlow { b.revision to watch() }.first { it != seen }
         }
     }
-    Canvas(Modifier.fillMaxSize().onSizeChanged { b.size(it.width, it.height) }) { npBackdrop(b.layers(frame), dim(frame)) }
+    Canvas(Modifier.fillMaxSize()) { npBackdrop(b.layers(frame), dim(frame)) }
 }
