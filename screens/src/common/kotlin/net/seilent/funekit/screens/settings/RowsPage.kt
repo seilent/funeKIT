@@ -162,6 +162,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     fun rows(p: Int): List<R> = groups.getOrNull(p)?.rows ?: emptyList()
 
+    internal fun placeOf(p: Int, i: Int, key: String): Int = if (rows(p).getOrNull(i)?.let(::keyOf) == key) i else rows(p).indexOfFirst { keyOf(it) == key }
+
     fun pane(p: Int): RowsPane = panes.getOrPut(groups.getOrNull(p)?.name ?: "") { RowsPane() }
 
     val pane: RowsPane get() = pane(pivot)

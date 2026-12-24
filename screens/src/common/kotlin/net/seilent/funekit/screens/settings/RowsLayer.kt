@@ -53,6 +53,8 @@ import net.seilent.funekit.screens.music.pivotWatch
 
 private const val HIDDEN = -1
 
+private class Kept<L>(var look: L? = null)
+
 interface RowsDraw<R : Any, L> {
     val m: RowsPage<R>
     val s: Scale
@@ -239,7 +241,12 @@ fun <R : Any, L> RowsLayer(
                     FuneList(a, t, Modifier.pxSize(s.widthPx, m.listHeight(p)), layer, name = { listId(m.page) }) {
                         items(rows.size) { i ->
                             val row = rows[i]
-                            val look = rememberLook(p, m.keyOf(row), m, covered = covered && !m.carry) { draw.look(p, i, frame) }
+                            val id = m.keyOf(row)
+                            val kept = remember(p, id, m) { Kept<L>() }
+                            val look = rememberLook(p, id, m, covered = covered && !m.carry) {
+                                val at = m.placeOf(p, i, id)
+                                kept.look?.takeIf { at < 0 } ?: draw.look(p, at, frame).also { kept.look = it }
+                            }
                             Canvas(Modifier.pxSize(s.widthPx, m.heightOf(row)).tapTarget(a, rowTap(i), layer, name = { settingRowId(m, row) })) { with(draw) { row(row, look.value, null, "") } }
                         }
                         val pad = m.pad(p)
