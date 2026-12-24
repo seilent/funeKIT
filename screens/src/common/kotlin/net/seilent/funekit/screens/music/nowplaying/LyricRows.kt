@@ -244,7 +244,7 @@ object LyricRows {
                 val n = rows(k)
                 if (n == 0) return
                 val e = lyricEdge(d.top, ppu)
-                if (e >= colY0 && e < colY1) y0 = max(colY0, min(y0, pen(k, d.top, 0L) - ink.top(k.line, k.big)))
+                if (e >= colY0 && e < colY1) y0 = min(y0, pen(k, d.top, 0L) - ink.top(k.line, k.big))
                 if (!d.cut && d.h == k.h && lyricEdge(d.top + d.h, ppu) <= colY1 && (fa == null || fa.alpha > 0)) {
                     val tail = pen(k, d.top, (n - 1) * k.pitch) + ink.bottom(k.line, k.big, n - 1)
                     y1 = max(y1, min(roomY1, tail))
