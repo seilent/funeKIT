@@ -3874,7 +3874,7 @@ class MusicHost<S : Any> internal constructor(
             fieldMenu(r, r.held)
             if (adjust) {
                 fieldSync(r)
-                r.sheet.adjust(now())
+                if (r.sheet.adjust(now())) stack.touch()
             }
         }
     }
