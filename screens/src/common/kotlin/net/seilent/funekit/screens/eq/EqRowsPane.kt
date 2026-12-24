@@ -102,7 +102,23 @@ internal class EqRowInk(
     val accent: Color,
 ) : EqInk
 
-private class Run(val was: Set<String>, val at: Long)
+private class Run(val was: Set<String>, private var at: Long) {
+    private var ran = 0L
+    var stopped = false
+        private set
+
+    fun age(now: Long): Long = if (stopped) ran else ran + maxOf(0L, now - at)
+
+    fun stop(now: Long) {
+        ran = age(now)
+        stopped = true
+    }
+
+    fun go(now: Long) {
+        at = now
+        stopped = false
+    }
+}
 
 private class Opened(val pivot: String, val slot: String, val acts: EqActs)
 
@@ -297,16 +313,16 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
         val run = runs[pivot] ?: return RowEnter.Rest
         if (line.key in run.was) return RowEnter.Rest
-        val t = (now - run.at).toFloat() / Tok.motion_listChange
+        val t = run.age(now).toFloat() / Tok.motion_listChange
         if (t >= 1f) return RowEnter.Rest
-        val a = Curves.easeOut.at(t.coerceAtLeast(0f))
+        val a = Curves.easeOut.at(t)
         return RowEnter(a, pen64((1 - a) * Tok.motion_listChangeShift, ppu))
     }
 
     override fun moving(now: Long): Boolean {
-        owed.values.removeAll { now - it.at >= Tok.motion_listChange }
-        runs.values.removeAll { now - it.at >= Tok.motion_listChange }
-        return owed.isNotEmpty() || runs.isNotEmpty()
+        owed.values.removeAll { it.age(now) >= Tok.motion_listChange }
+        runs.values.removeAll { it.age(now) >= Tok.motion_listChange }
+        return owed.values.any { !it.stopped } || runs.values.any { !it.stopped }
     }
 
     override fun opened() {
@@ -458,7 +474,10 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             if (r != EqOutcome.Done || gen(p.name) != g) return@send
             acts.focus(eqKey(p.slot, EqKind.Band, n))
             val q = snapshotFlow { pivotOf(p.slot)?.takeIf { gen(p.name) == g } }.first { q -> q == null || q.target != t0 || q.bands.size > n }
-            if (q != null && q.target == t0 && q.bands.size > n && cuts == c) acts.fields(BandSheet(q.name, q.slot, n, acts))
+            if (q != null && q.target == t0 && q.bands.size > n && cuts == c) {
+                val sheet = BandSheet(q.name, q.slot, n, acts)
+                if (acts.fields(sheet)) sheet.stopRuns()
+            }
         }
     }
 
@@ -658,6 +677,11 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         private lateinit var snap: EqSnap
         private var last: EqBand? = null
         private val gen0 = gen(name)
+        private var held: List<Run> = emptyList()
+
+        fun stopRuns() {
+            held = listOfNotNull(owed[name], runs[name]).onEach { it.stop(acts.now()) }
+        }
 
         private fun band(): EqBand? = pivotOf(slot)?.bands?.getOrNull(n)?.also { last = it }
 
@@ -838,6 +862,8 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         override fun dismiss() {
             drop()
             hud.dismiss()
+            held.forEach { it.go(acts.now()) }
+            held = emptyList()
         }
     }
 }
