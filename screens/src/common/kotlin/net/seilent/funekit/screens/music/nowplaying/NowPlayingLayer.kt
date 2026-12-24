@@ -247,7 +247,12 @@ fun NowPlayingLayer(
                 }
             }
             val lyr = m.lyricsView
-            val fade = remember(m, clock) { derivedStateOf { if (m.lyricsView) m.lyrics.fade(clock()) else null } }.value
+            val fade = remember(m, clock) {
+                derivedStateOf {
+                    m.lyrics.revision
+                    if (m.lyricsView) m.lyrics.fade(clock()) else null
+                }
+            }.value
             val on = m.lyrics.on(variant)
             val lyricsNow = lyr && (!variant || m.lyrics.phoneLyrics) && (if (fade != null && fade.from) !on else on)
             val k = fade?.alpha ?: 1f
