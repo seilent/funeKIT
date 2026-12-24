@@ -16,6 +16,7 @@ import net.seilent.funekit.kit.motion.TableCurve
 import net.seilent.funekit.kit.np.NpParts
 import net.seilent.funekit.kit.saver.mv.MvGround
 import net.seilent.funekit.kit.saver.mv.SaverMv
+import net.seilent.funekit.kit.spaceless
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -745,6 +746,19 @@ class SaverScenes(
         return pen64
     }
 
+    private fun sink(l: Lane): Long {
+        val t = l.t
+        val lack = -l.across - t.top * ONE
+        if (lack <= 0 || t.s.none(::spaceless)) return 0
+        val foot = max(t.st.px, -t.top) * ONE
+        val hid = lanes.any {
+            val p = it.spec
+            p.src == Src.Art && p.angle == 0 && it.across - toPx(if (p.tall != 0L) p.tall else p.size) in l.across until foot
+        }
+        val cap = inkTop(t.st, "H")
+        return if (!hid && cap != null && l.across + cap >= 0) lack else 0
+    }
+
     internal fun place(l: Lane) {
         val t = l.t
         val sp = l.spec
@@ -757,7 +771,7 @@ class SaverScenes(
         val w = widthPx.toLong() shl BITS
         val h = heightPx.toLong() shl BITS
         val ox = if (angle == 0) 0L else if (angle == UP) w - c else w / TWO + (c * nx shr BITS)
-        val oy = if (angle == 0) c - (if (sp.top) t.top.toLong() * ONE else 0L) else if (angle == UP) h else h / TWO + (c * ny shr BITS)
+        val oy = if (angle == 0) (if (sp.top) c - t.top * ONE else c + sink(l)) else if (angle == UP) h else h / TWO + (c * ny shr BITS)
         l.ox = ox
         l.oy = oy
         val cx = longArrayOf(0, w, w, 0)

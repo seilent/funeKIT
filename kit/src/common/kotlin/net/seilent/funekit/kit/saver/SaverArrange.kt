@@ -405,6 +405,11 @@ internal fun SaverScenes.openCut(from: Long) {
     }
 }
 
+internal fun SaverScenes.inkTop(st: SaverStyle, s: String): Long? {
+    val g = glyphs.run(st, s).g.firstOrNull() ?: return null
+    return glyphs.vbox(g.face, st.px, g.gid)?.let { it[0] * FX_PER_64 }
+}
+
 internal fun SaverScenes.pack(from: Long) {
     val n = lanes.size
     fun text(i: Int) = lanes[i].spec.src != Src.Art
@@ -431,9 +436,8 @@ internal fun SaverScenes.pack(from: Long) {
         if (!text(i)) return
         val dg = l.spec.size == digits || l.spec.size == giantDigits
         val st = partStyle(l.spec, if (dg && l.spec.src2 == Src.Time) 1 else 0, cjk)
-        val h = glyphs.run(st, if (dg || l.spec.src == Src.Time) "0" else "H")
-        val v = if (h.g.isEmpty()) null else glyphs.vbox(h.g[0].face, st.px, h.g[0].gid)
-        if (v != null) tb[0] = base + v[0].toLong() * FX_PER_64
+        val v = inkTop(st, if (dg || l.spec.src == Src.Time) "0" else "H")
+        if (v != null) tb[0] = base + v
         tb[1] = base
     }
     val lim = ((widthPx + heightPx) / (TWO * sqrt(TWO.toDouble())) * ONE).toLong()

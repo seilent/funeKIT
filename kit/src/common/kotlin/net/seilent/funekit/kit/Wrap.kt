@@ -30,7 +30,7 @@ private fun stops(s: String): IntArray {
     return out
 }
 
-private fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
+internal fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
 
 private fun repeats(c: Char): Boolean = repeatCp(c.code) || c == '\u0EAF'
 
