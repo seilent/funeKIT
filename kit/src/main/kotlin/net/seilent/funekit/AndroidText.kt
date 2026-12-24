@@ -2,18 +2,15 @@ package net.seilent.funekit
 
 import android.icu.lang.UCharacter
 import android.icu.text.BreakIterator
+import android.icu.util.ULocale
 import java.text.Bidi
 
 internal class AndroidText : KitText {
     private val clusterBreaks = ThreadLocal<BreakIterator>()
+    private val wrapBreaks = ThreadLocal<BreakIterator>()
 
-    private fun breaks(): BreakIterator =
-        clusterBreaks.get() ?: BreakIterator.getCharacterInstance().also(clusterBreaks::set)
-
-    override fun direction(cp: Int): Int = UCharacter.getDirection(cp)
-
-    override fun clusters(t: String): IntArray {
-        val b = breaks().also { it.setText(t) }
+    private fun all(b: BreakIterator, t: String): IntArray {
+        b.setText(t)
         val out = IntArray(t.length + 1)
         var n = 0
         var at = b.first()
@@ -23,6 +20,14 @@ internal class AndroidText : KitText {
         }
         return out.copyOf(n)
     }
+
+    override fun direction(cp: Int): Int = UCharacter.getDirection(cp)
+
+    override fun clusters(t: String): IntArray =
+        all(clusterBreaks.get() ?: BreakIterator.getCharacterInstance().also(clusterBreaks::set), t)
+
+    override fun lineBreaks(t: String): IntArray =
+        all(wrapBreaks.get() ?: BreakIterator.getLineInstance(ULocale.ROOT).also(wrapBreaks::set), t)
 
     override fun needsBidi(t: String): Boolean = Bidi.requiresBidi(t.toCharArray(), 0, t.length)
 

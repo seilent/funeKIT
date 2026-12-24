@@ -117,25 +117,27 @@ class LyricsInk(
     val rtl: Boolean get() = dir == BidiBase.RTL
     private val width64 = pen64(g.s.canvasW - Tok.edge - g.lyricX, g.p)
     private val cache = HashMap<Pair<Int, Boolean>, List<Word>>()
+    private val bigRows = ((t.bottom - t.top) / t.cp).toInt()
     val plain: List<Word?> by lazy {
         plainTexts.flatMap { s -> if (s.isEmpty()) listOf(null) else wrap(s, t.plain, lyricLineDir(s, dir)) }
     }
 
-    private fun wrap(text: String, role: Role, base: Int): List<Word> {
+    private fun wrap(text: String, role: Role, base: Int, maxRows: Int = Int.MAX_VALUE): List<Word> {
         if (text.isEmpty()) return emptyList()
         val style = roleStyle(role, g.s, density, Ink.white, ppu = g.p)
         val run = !bidiPlain(text, base)
         val tw = textWidth(role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run)
-        val rows = wrapRanges(text, width64, Int.MAX_VALUE) { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }
+        val rows = wrapRanges(text, width64, maxRows) { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }
         return rows.map { (b, e) -> measurer.word(text.substring(b, e), role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run) }
     }
 
     fun words(line: Int, big: Boolean): List<Word> = cache.getOrPut(line to big) {
+        val maxRows = if (big) bigRows else Int.MAX_VALUE
         if (line >= 0 && lines != null) {
             val s = lines[line]
-            wrap(s, t.role(big), lyricLineDir(s, dir))
+            wrap(s, t.role(big), lyricLineDir(s, dir), maxRows)
         } else {
-            wrap(if (big) title else next, t.role(big), BidiBase.DEFAULT_LTR)
+            wrap(if (big) title else next, t.role(big), BidiBase.DEFAULT_LTR, maxRows)
         }
     }
 

@@ -3,6 +3,7 @@ package net.seilent.funekit
 interface KitText {
     fun direction(cp: Int): Int
     fun clusters(t: String): IntArray
+    fun lineBreaks(t: String): IntArray
     fun needsBidi(t: String): Boolean
     fun para(t: String, base: Int): Para
     fun reorder(levels: ByteArray): IntArray

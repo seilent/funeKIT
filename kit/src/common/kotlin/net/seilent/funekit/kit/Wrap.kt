@@ -21,9 +21,39 @@ private fun stops(s: String): IntArray {
     return out
 }
 
+private fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
+
+private fun repeats(c: Char): Boolean = c == '\u0E46' || c == '\u0EAF' || c == '\u0EC6' || c == '\u17D7'
+
+private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {
+    val b = Kit.host.text.lineBreaks(s.substring(from, to))
+    val out = IntArray(to)
+    var end = to
+    for (k in b.lastIndex - 1 downTo 0) {
+        val at = from + b[k]
+        out.fill(end, at, from + b[k + 1])
+        if (k > 0 && stop[at - 1] == at && !repeats(s[at])) end = at
+    }
+    return out
+}
+
 private fun pointEnd(s: String, p: Int): Int = p + charCount(s.codeAt(p))
 
 fun wrapRanges(s: String, width64: Int, maxRows: Int, width: (Int, Int) -> Int): List<Pair<Int, Int>> {
+    if (s.any(::spaceless)) {
+        val rows = rowsOf(s, width64, maxRows, true, width)
+        if (rows.isNotEmpty() && (rows.last().second until s.length).all { s[it] == ' ' }) return rows
+    }
+    return rowsOf(s, width64, maxRows, false, width)
+}
+
+private fun rowsOf(
+    s: String,
+    width64: Int,
+    maxRows: Int,
+    words: Boolean,
+    width: (Int, Int) -> Int,
+): List<Pair<Int, Int>> {
     val stop by lazy(LazyThreadSafetyMode.NONE) { stops(s) }
     val out = mutableListOf<Pair<Int, Int>>()
     var lb = 0
@@ -47,16 +77,21 @@ fun wrapRanges(s: String, width64: Int, maxRows: Int, width: (Int, Int) -> Int):
             line = false
             if (out.size >= maxRows) break
         }
+        val ends = if (words && (i until we).any { spaceless(s[it]) }) wordEnds(s, i, we, stop) else stop
         var p = i
         var pb = i
         var pe = i
         var part = false
         var split = i
+        var wide = i
         while (p < we) {
+            val whole = minOf(we, ends[p])
             val end = minOf(we, stop[p])
             val one = pointEnd(s, p)
-            if (!part && end > maxOf(one, split) && width(p, end) > width64) split = end
-            val q = if (p < split) one else end
+            if (!part && whole > maxOf(end, wide) && width(p, whole) > width64) wide = whole
+            val to = if (p < wide) end else whole
+            if (!part && to == end && end > maxOf(one, split) && width(p, end) > width64) split = end
+            val q = if (p < split) one else to
             if (part && width(pb, q) > width64) {
                 out += pb to pe
                 part = false
@@ -91,8 +126,8 @@ fun fitPrefix(s: String, width64: Int, width: (String) -> Int): Int {
     return fit { stop[it] }.takeIf { it > 0 } ?: fit { pointEnd(s, it) }
 }
 
-fun wrapAt(s: String, width64: Int, width: (String) -> Int): Int {
-    val first = wrapRanges(s, width64, 1) { b, e -> width(s.substring(b, e)) }.firstOrNull()
+private fun cutAt(s: String, width64: Int, words: Boolean, width: (String) -> Int): Int {
+    val first = rowsOf(s, width64, 1, words) { b, e -> width(s.substring(b, e)) }.firstOrNull()
     val line = first?.let { s.substring(it.first, it.second) } ?: ""
     val k = line.length
     if (k > 0 && k < s.length && s.startsWith(line)) {
@@ -104,6 +139,11 @@ fun wrapAt(s: String, width64: Int, width: (String) -> Int): Int {
         }
         if (r == null || width(s.substring(r)) <= width64) return k
     }
-    return fitPrefix(s, width64, width)
+    return 0
 }
 
+fun wrapAt(s: String, width64: Int, width: (String) -> Int): Int {
+    val worded = if (s.any(::spaceless)) cutAt(s, width64, true, width) else 0
+    val k = if (worded > 0) worded else cutAt(s, width64, false, width)
+    return if (k > 0) k else fitPrefix(s, width64, width)
+}
