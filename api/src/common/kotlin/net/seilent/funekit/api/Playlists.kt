@@ -7,6 +7,7 @@ enum class Renamed { Done, NameTaken, NameNotAllowed, Gone }
 interface Playlists {
     val revision: StateFlow<Long>
     val renames: Boolean get() = false
+    val available: StateFlow<Boolean> get() = offered
 
     suspend fun create(tracks: TrackSet): Long?
     suspend fun add(id: Long, tracks: TrackSet)

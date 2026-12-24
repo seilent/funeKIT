@@ -4,12 +4,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-private val offered: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
+internal val offered: StateFlow<Boolean> = MutableStateFlow(true).asStateFlow()
 
 interface Quickplay {
     val revision: StateFlow<Long>
 
     val available: StateFlow<Boolean> get() = offered
+    val historyOn: StateFlow<Boolean> get() = offered
 
     suspend fun pin(kind: Kind, id: Long)
     suspend fun unpin(kind: Kind, id: Long)
