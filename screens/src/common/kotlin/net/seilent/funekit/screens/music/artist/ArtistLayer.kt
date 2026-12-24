@@ -209,8 +209,8 @@ fun ArtistLayer(
                         m.pageView(src).let { v ->
                             for (r in maxOf(0, rows.first - AHEAD_ROWS)..minOf(albums.count - 1, rows.second + AHEAD_ROWS)) {
                                 val ref = albums.row(r)?.art ?: continue
-                                keys += ArtKey.Cover(ref, geo.side)
                                 if (m.loadArt(v, cache, ref, geo.side)) refused = true
+                                keys += m.cover.key(m.art, ref, geo.side)
                             }
                         }
                     }
@@ -376,7 +376,7 @@ fun ArtistLayer(
                         val look = rememberLook(p, r, m, hideFocus, pageCovered, snap, covered = covered) { m.look(p, r, frame, hideFocus) }
                         val data = rememberLook(p, r, m, covered = covered) {
                             val row = pn.row(r)
-                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.art[ArtKey.Cover(it, geo.side)]?.draw } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
+                            Triple(row, if (p == ARTIST_ALBUMS) row?.art?.let { m.cover.of(m.art, it, geo.side) } else null, m.hiddenAlbum to m.litAlbum(row?.id ?: NO_ALBUM))
                         }
                         Canvas(Modifier.pxSize(s.widthPx - geo.listLeft, t.rowHeight(r))) {
                             data.value

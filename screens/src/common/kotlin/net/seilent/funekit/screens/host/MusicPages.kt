@@ -237,6 +237,7 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
 
     override fun fit(m: HubModel) {
         val g = drawOf(m).geo
+        m.sized(g)
         for ((p, pn) in m.panes.withIndex()) pn.scaleTo(g.s.ppu, g.spec(m.role(p)))
     }
 

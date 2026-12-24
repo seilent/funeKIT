@@ -35,7 +35,6 @@ import net.seilent.funekit.kit.RowInk
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.Tiles
 import net.seilent.funekit.kit.Word
-import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.chromeOf
@@ -196,8 +195,7 @@ class ArtistDraw(
         val side = geo.side
         val t = Edges(geo.artX, 0, geo.artX + side, side)
         val hidden = a.id == m.hiddenAlbum
-        val key = a.art?.let { ArtKey.Cover(it, side) }
-        val img = key?.let { m.art[it]?.draw }
+        val img = a.art?.let { m.cover.of(m.art, it, side) }
         val boxed = m.boxed(a.art, side) == true
         if (!hidden) {
             val boxRole = Roles.boxCaptionLib
@@ -296,8 +294,7 @@ class ArtistDraw(
             if (a.id == m.hiddenAlbum) continue
             val y = geo.boxTop + t.topOf(r) - off
             val tile = Edges(geo.artX, y, geo.artX + side, y + side)
-            val key = a.art?.let { ArtKey.Cover(it, side) }
-            val img = key?.let { m.art[it]?.draw }
+            val img = a.art?.let { m.cover.of(m.art, it, side) }
             if (img != null) l.holes += tile
             val look = m.look(ARTIST_ALBUMS, r, now, hideFocus)
             if (look.ring > 0f && look.lit > 0f) l.add(tileGlowOf(tile, m.boxed(a.art, side) == true, look.lit, s), "$n.row$r.art.glow", geo.clipTop)
@@ -442,7 +439,7 @@ class ArtistPaint(
 
     override fun DrawScope.tile(album: Long, side: Float, cx: Float, cy: Float, alpha: Float, rec: DrawRecord?) {
         val r = m.panes[ARTIST_ALBUMS].paging.window?.rows?.firstOrNull { it.id == album }
-        albumTile(r?.art?.let { m.art[ArtKey.Cover(it, geo.side)]?.draw }, side, cx, cy, alpha, rec)
+        albumTile(r?.art?.let { m.cover.of(m.art, it, geo.side) }, side, cx, cy, alpha, rec)
     }
 
     override fun hide(h: TileHide?) {

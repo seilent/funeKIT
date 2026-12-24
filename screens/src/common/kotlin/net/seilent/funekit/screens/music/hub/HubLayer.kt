@@ -207,7 +207,9 @@ fun keepShown(m: HubModel, draw: HubDraw) {
                     for (k in 0 until (pn.map?.cells(r) ?: 0)) {
                         val c = m.cellAt(r, k) ?: continue
                         cells += c to k
-                        c.ref?.let { keys += ArtKey.Cover(it, geo.grid.tile) }
+                        val ref = c.ref ?: continue
+                        keys += ArtKey.Cover(ref, geo.grid.tile)
+                        keys += m.tile.key(m.art, ref, geo.grid.tile)
                     }
                     continue
                 }
@@ -215,7 +217,11 @@ fun keepShown(m: HubModel, draw: HubDraw) {
                 if (!thumbs) continue
                 val id = pn.row(pn.cell(r, 0))?.id ?: continue
                 ids += id
-                pn.thumbs[id]?.forEach { ref -> ref?.let { keys += ArtKey.Cover(it, geo.thumb) } }
+                for (ref in pn.thumbs[id].orEmpty()) {
+                    if (ref == null) continue
+                    keys += ArtKey.Cover(ref, geo.thumb)
+                    keys += m.thumb.key(m.art, ref, geo.thumb)
+                }
             }
         }
         if (thumbs) for (id in pn.thumbs.keys.toList()) if (id !in ids) {
@@ -374,6 +380,7 @@ fun HubLayer(
     val chromeAt by remember(chrome) { derivedStateOf { pivotChromeAt(chrome, frame) } }
     SideEffect {
         m.lists = touches
+        m.sized(geo)
         m.regrid(g.cols)
         for (k in m.panes.indices) {
             val tk = touches[k]

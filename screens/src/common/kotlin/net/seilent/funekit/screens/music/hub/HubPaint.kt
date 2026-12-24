@@ -237,7 +237,7 @@ class HubDraw(
         lines.keys.retainAll(texts)
     }
 
-    fun art(ref: ArtRef?, px: Int): ImageBitmap? = ref?.let { m.art[ArtKey.Cover(it, px)]?.draw }
+    fun art(ref: ArtRef?, px: Int): ImageBitmap? = ref?.let { (if (px == geo.thumb) m.thumb else m.tile).of(m.art, it, px) }
 
     fun boxed(ref: ArtRef?, px: Int): Boolean = ref == null || m.art.containsKey(ArtKey.Cover(ref, px)) && m.art[ArtKey.Cover(ref, px)] == null
 

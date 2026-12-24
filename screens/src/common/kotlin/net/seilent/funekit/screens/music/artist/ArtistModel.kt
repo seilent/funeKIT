@@ -43,6 +43,7 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.TrackIds
+import net.seilent.funekit.screens.music.CoverSize
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
@@ -202,6 +203,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     val fade = ThumbFade()
     var switchFade = 1f
     val art = mutableStateMapOf<ArtKey, HeldArt?>()
+    internal val cover = CoverSize()
     var playing by mutableStateOf<TrackIds?>(null)
     var track by mutableStateOf<Long?>(null)
     var hiddenAlbum by mutableLongStateOf(NO_ALBUM)
@@ -239,11 +241,13 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
 
     fun geometry(g: ArtistGeo) {
         geo = g
+        cover.take(g.side)
         for (p in panes) p.track.resize(g.spec(p.pivot))
     }
 
     internal fun scaleTo(g: ArtistGeo) {
         geo = g
+        cover.take(g.side)
         for (p in panes) p.scaleTo(g.s.ppu, g.spec(p.pivot))
     }
 

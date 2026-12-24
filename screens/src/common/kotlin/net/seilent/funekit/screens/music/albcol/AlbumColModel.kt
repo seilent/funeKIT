@@ -44,6 +44,7 @@ import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.screens.music.CoverSize
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
@@ -136,6 +137,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     var ringRow = -1
     val fade = ThumbFade()
     val art = mutableStateMapOf<ArtKey, HeldArt?>()
+    internal val cover = CoverSize()
     val tracks = mutableStateMapOf<Long, List<String>>()
     var playing by mutableLongStateOf(NO_ALBUM)
     var hidden by mutableLongStateOf(NO_ALBUM)
@@ -184,6 +186,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
 
     fun geometry(g: AlbumColGeo) {
         geo = g
+        cover.take(g.side)
         track.resize(g.spec())
     }
 
@@ -267,7 +270,10 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         val ids = HashSet<Long>()
         for (r in max(0, first)..min(count - 1, last)) {
             val a = row(r) ?: continue
-            a.art?.let { keys += ArtKey.Cover(it, side) }
+            a.art?.let {
+                keys += ArtKey.Cover(it, side)
+                keys += cover.key(art, it, side)
+            }
             ids += a.id
         }
         for (k in art.keys.toList()) if (k !in keys) art.remove(k)
@@ -280,7 +286,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         val a = row(r) ?: return ColEntry(-1, null, emptyList(), false, null, false, false)
         val side = geo?.side ?: 0
         val k = a.art?.let { ArtKey.Cover(it, side) }
-        val img = k?.let { art[it]?.draw }
+        val img = a.art?.let { cover.of(art, it, side) }
         return ColEntry(-1, a, tracks[a.id].orEmpty(), a.id == playing, img, k == null || (k in art && img == null), a.id == hidden)
     }
 

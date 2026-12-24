@@ -21,7 +21,6 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.Word
-import net.seilent.funekit.kit.art.ArtKey
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.glyph
@@ -159,7 +158,7 @@ class AlbumColDraw(
         val n = m.count
         for (r in 0 until n) {
             val a = m.row(r) ?: continue
-            if (a.id == album) return a.art?.let { m.art[ArtKey.Cover(it, geo.side)]?.draw }
+            if (a.id == album) return a.art?.let { m.cover.of(m.art, it, geo.side) }
         }
         return null
     }

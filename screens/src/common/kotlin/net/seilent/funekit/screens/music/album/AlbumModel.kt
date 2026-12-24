@@ -57,6 +57,7 @@ import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Row
+import net.seilent.funekit.screens.music.CoverSize
 import net.seilent.funekit.screens.music.overlay.SheetFrom
 import net.seilent.funekit.screens.music.overlay.SheetKind
 import net.seilent.funekit.screens.music.overlay.SheetTarget
@@ -229,6 +230,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
         private set
     var hidden by mutableStateOf(false)
     val art = mutableStateMapOf<ArtKey, HeldArt?>()
+    internal val cover = CoverSize()
     var arts by mutableIntStateOf(0)
         private set
     var aim by mutableIntStateOf(-1)
@@ -273,6 +275,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun geometry(g: AlbumGeo) {
         geo = g
+        cover.take(g.large)
         track.resize(g.spec())
     }
 
@@ -358,7 +361,8 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
         val g = geo ?: return AlbumBlock(0L, null, gone)
         val side = g.side(g.liftU(liftPx))
         val sidePx = g.artRect(liftPx).w
-        val img = if (sidePx <= g.grid) image(g.grid) ?: image(g.large) else image(g.large) ?: image(g.grid)
+        val own = if (sidePx <= g.grid) image(g.grid) ?: image(g.large) else image(g.large) ?: image(g.grid)
+        val img = own ?: head?.art?.let { cover.of(art, it, g.large) }
         return AlbumBlock(side, if (hidden || gone) null else img, gone)
     }
 
