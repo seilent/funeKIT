@@ -57,7 +57,7 @@ fun boxInk(m: TextMeasurer, fonts: FontFamily.Resolver, name: String, role: Role
     val avail = if (rtl) x64 - inner.x0 * PEN else inner.x1 * PEN - x64
     val base = if (rtl) BidiBase.RTL else BidiBase.LTR
     val w = textWidth(role, style, fonts, density, covers, hanMinPx, base, true)
-    val rows = wrapRanges(text, avail, lines, { b, e -> if (e > b) pen64(w(text.substring(b, e))) else 0 }, { p, e -> nextCluster(text, p, e) })
+    val rows = wrapRanges(text, avail, lines) { b, e -> if (e > b) pen64(w(text.substring(b, e))) else 0 }
     val words = rows.mapIndexed { i, r -> m.word(text.substring(r.first, if (i == rows.lastIndex) text.length else r.second), role, style, fonts, density, covers, hanMinPx, base) }
     return BoxInk(words, rtl, x64, Tiles.pitch(role), fx(ppu))
 }

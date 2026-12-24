@@ -39,7 +39,6 @@ import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.bidiPlain
-import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.pxAt
@@ -126,7 +125,7 @@ class LyricsInk(
         val style = roleStyle(role, g.s, density, Ink.white, ppu = g.p)
         val run = !bidiPlain(text, base)
         val tw = textWidth(role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run)
-        val rows = wrapRanges(text, width64, Int.MAX_VALUE, { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }, { p, e -> nextCluster(text, p, e) })
+        val rows = wrapRanges(text, width64, Int.MAX_VALUE) { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }
         return rows.map { (b, e) -> measurer.word(text.substring(b, e), role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run) }
     }
 

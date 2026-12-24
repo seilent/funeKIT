@@ -44,7 +44,6 @@ import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.motion.NpLeave
 import net.seilent.funekit.kit.motion.Part
-import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.pressGlow
 import net.seilent.funekit.kit.rememberCovers
@@ -371,7 +370,7 @@ fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFami
     val width64 = pen64((geo.right - geo.textX).toFloat())
     fun album(r: Row, lit: Boolean): AlbumInk {
         val t = r.title
-        val rows = wrapRanges(t, width64, Tok.detailTitleLines.toInt(), { b, e -> if (e > b) pen64(tw(t.substring(b, e))) else 0 }, { p, e -> nextCluster(t, p, e) })
+        val rows = wrapRanges(t, width64, Tok.detailTitleLines.toInt()) { b, e -> if (e > b) pen64(tw(t.substring(b, e))) else 0 }
         return AlbumInk(
             rows.map { (b, e) -> measurer.word(t.substring(b, e), title, if (lit) us else ts, fonts, density, covers, s.board.fontHanMinPx) },
             measurer.word((r.year ?: 0).toString(), sub, ss, fonts, density, covers, s.board.fontHanMinPx),

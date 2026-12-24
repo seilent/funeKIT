@@ -570,7 +570,7 @@ fun menuInk(m: TextMeasurer, fonts: FontFamily.Resolver, menu: Menu, s: Scale, d
     val box = Metrics.ascent(valuePx) + Metrics.descent(valuePx)
     val leadRows = if (menu.wrapLead && menu.lead > 0) {
         val t = menu.items[0]
-        wrapRanges(t, pen64((w - edge).toFloat()) - pen64(Tok.edge, s.ppu), PAIR, { b, e -> width64(t.substring(b, e)) }, { p, e -> nextCluster(t, p, e) }).map { (b, e) -> t.substring(b, e) }
+        wrapRanges(t, pen64((w - edge).toFloat()) - pen64(Tok.edge, s.ppu), PAIR) { b, e -> width64(t.substring(b, e)) }.map { (b, e) -> t.substring(b, e) }
     } else {
         emptyList()
     }

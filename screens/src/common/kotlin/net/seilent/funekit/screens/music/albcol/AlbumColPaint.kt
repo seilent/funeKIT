@@ -27,7 +27,6 @@ import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.letterGlowOf
 import net.seilent.funekit.kit.letterTile
-import net.seilent.funekit.kit.nextCluster
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringPress
@@ -183,7 +182,7 @@ fun albumColDraw(m: AlbumColModel, s: Scale, measurer: TextMeasurer, fonts: Font
     fun ink(e: ColEntry): ColInk {
         val a = e.row ?: return ColInk(emptyList(), Word.none, emptyList(), null)
         val title = a.title
-        val rows = wrapRanges(title, width64, geo.titleLines, { b, en -> if (en > b) pen64(tw(title.substring(b, en))) else 0 }, { p, en -> nextCluster(title, p, en) })
+        val rows = wrapRanges(title, width64, geo.titleLines) { b, en -> if (en > b) pen64(tw(title.substring(b, en))) else 0 }
         val lines = rows.map { (b, en) -> measurer.word(title.substring(b, en), Roles.albcolTitle, if (e.accent) us else ts, fonts, density, covers, s.board.fontHanMinPx) }
         return ColInk(
             lines,
