@@ -710,6 +710,7 @@ internal fun mvLay(
     }
     val kindY = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS))
     val below = if (sub.isEmpty()) 0 else sp
+    fun split(r: List<MvRow>): Boolean = r.size > 1 && breaks.value?.let { br -> r.any { br.split[it.b] } } == true
     fun layRows(wide: Int) {
         var held = vert
         cut = false
@@ -722,20 +723,26 @@ internal fun mvLay(
             held = if (k < big) rows.size <= bigRows && tall <= band else tall <= room
             k++
         }
-        if (held && !vert && cells.isNotEmpty() && !mvReach(busy, rows.size * pitchOf(st.px) + below, kindY, f)) {
+        fun lower(ok: (List<MvRow>, Int) -> Boolean) {
             var q = chose + 1
             while (q <= big && q < sizes.size) {
                 val at = style(f.textPx(sizes[q]), ja)
                 val next = ArrayList<MvRow>()
                 val tall = if (mvRows(glyphs, at, main, breaks, wide, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
-                if ((if (q < big) next.size <= bigRows && tall <= band else tall <= room) && mvReach(busy, tall + below, kindY, f)) {
+                if ((if (q < big) next.size <= bigRows && tall <= band else tall <= room) && ok(next, tall)) {
+                    chose = q
                     st = at
                     rows.clear()
                     rows.addAll(next)
-                    break
+                    return
                 }
                 q++
             }
+        }
+        if (held && !vert && chose < big && split(rows)) lower { r, _ -> !split(r) }
+        if (held && !vert && cells.isNotEmpty() && !mvReach(busy, rows.size * pitchOf(st.px) + below, kindY, f)) {
+            val whole = !split(rows)
+            lower { r, tall -> mvReach(busy, tall + below, kindY, f) && !(whole && split(r)) }
         }
         val keep = max(1, room / pitchOf(st.px))
         if (!held && rows.size > keep) {

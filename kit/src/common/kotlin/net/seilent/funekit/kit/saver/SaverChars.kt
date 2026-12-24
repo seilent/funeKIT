@@ -217,18 +217,21 @@ internal fun clusterEnd(b: ByteArray, at: Int): Int {
     return p
 }
 
-internal class SaverBreaks(val letter: BooleanArray, val word: BooleanArray)
+internal class SaverBreaks(val letter: BooleanArray, val word: BooleanArray, val split: BooleanArray)
+
+private fun thai(c: Char): Boolean = c in '\u0E00'..'\u0E7F'
 
 internal fun saverBreaks(s: String): SaverBreaks? {
     val (stop, ends) = breakEnds(s) ?: return null
     val b = utf8(s)
-    val out = SaverBreaks(BooleanArray(b.size), BooleanArray(b.size))
+    val out = SaverBreaks(BooleanArray(b.size), BooleanArray(b.size), BooleanArray(b.size))
     val o = Utf8Next(0, 0)
     var i = 0
     while (o.at < b.size) {
         val at = o.at
         out.letter[at] = i == 0 || stop[i - 1] == i
         out.word[at] = i == 0 || ends[i - 1] == i
+        out.split[at] = !out.word[at] && thai(s[i - 1]) && thai(s[i])
         utf8Next(b, at, o)
         i += charCount(o.cp)
     }
