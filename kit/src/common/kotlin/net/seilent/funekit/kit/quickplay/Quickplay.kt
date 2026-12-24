@@ -97,6 +97,7 @@ val QP_HEADERS = listOf("Pins", "History", "New")
 private const val SECTIONS = 3
 private const val SIDES = 2
 private const val PASSES = 2
+private const val HISTORY = 1
 private const val NEW = 2
 private const val HIDDEN = -1
 
@@ -104,7 +105,7 @@ class QpTile(val section: Int, val item: QpItem)
 
 fun qpTileId(t: QpTile): String = "quickplay/tile/" + (QP_HEADERS.getOrNull(t.section) ?: QP_NOW).lowercase() + "." + t.item.kind.name.lowercase() + ":" + t.item.id
 
-class QpTiles(val tiles: List<QpTile>, val counts: IntArray, val paused: Boolean = false)
+class QpTiles(val tiles: List<QpTile>, val counts: IntArray, val paused: Boolean = false, val historyOn: Boolean = true)
 
 fun qpTiles(d: QpData): QpTiles {
     val max = Tok.quickplay_tiles.toInt()
@@ -121,7 +122,7 @@ fun qpTiles(d: QpData): QpTiles {
     add(d.pins, 0, Int.MAX_VALUE)
     add(d.history, 1, max)
     add(d.newest, NEW, max)
-    return QpTiles(out, counts, d.paused && d.playing != null)
+    return QpTiles(out, counts, d.paused && d.playing != null, d.historyOn)
 }
 
 class QpInk(val headers: List<Word>, val now: Word, val hint: List<Word>, val paused: Word = now)
@@ -190,13 +191,16 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
     internal val columnPx: Int = if (ofPx(panelPx.toFloat()) < fx(lay.qpW)) panelPx + 1 else panelPx
     val caption: Role = Roles.boxCaption
 
+    internal fun shows(k: Int): Boolean = k != HISTORY || q.historyOn
+
     fun sectionHeight(k: Int): Long {
+        if (!shows(k)) return 0L
         if (k == 0 && q.counts[0] == 0) return u.hintBase + u.hintStep * max(0, hintLines - 1)
         val rows = (q.counts[k] + lay.cols - 1) / lay.cols
         return u.tileTop + if (rows > 0) rows * u.tile + (rows - 1) * u.gutter else 0L
     }
 
-    fun sectionGap(k: Int): Long = if (k == 0 && q.counts[0] == 0) u.hintGap else u.sectionGap
+    fun sectionGap(k: Int): Long = if (!shows(k)) 0L else if (k == 0 && q.counts[0] == 0) u.hintGap else u.sectionGap
 
     fun sectionTop(k: Int): Long {
         var top = u.baseline
@@ -208,7 +212,7 @@ class QpLayout(val s: Scale, val q: QpTiles, private val hintLines: Int) {
 
     fun hintTop(i: Int): Long = sectionTop(0) + u.hintBase + i * u.hintStep
 
-    fun firstSection(): Int = if (playing) QP_PLAYING else if (q.counts[0] > 0) 0 else 1
+    fun firstSection(): Int = if (playing) QP_PLAYING else if (q.counts[0] > 0) 0 else if (q.historyOn) HISTORY else NEW
 
     fun local(i: Int): Int {
         val k = q.tiles[i].section
@@ -516,13 +520,16 @@ class QuickplayState(private val cache: Art) {
         return if (asked || (!moving && over == 0f && px == restedPx)) rested else l.ofPx(px + over)
     }
 
-    fun build(l: QpLayout, pos: Long): Long? {
+    fun build(l: QpLayout, pos: Long, was: List<QpTile> = emptyList()): Long? {
         revision++
+        val held = was.getOrNull(focus)
         val had = shownPlaying
         val prev = shownCount
         shownPlaying = l.playing
         shownCount = l.count
         if (had != l.playing && prev > 0) focus += if (l.playing) 1 else -1
+        val at = if (held == null) -1 else l.tiles.indexOfFirst { it.section == held.section && it.item.kind == held.item.kind && it.item.id == held.item.id }
+        if (at >= 0) focus = at
         focus = focus.coerceIn(0, max(0, l.count - 1))
         down = -1
         aiming = false
@@ -668,7 +675,7 @@ fun DrawScope.quickplay(l: QpLayout, ink: QpInk, st: QuickplayState, boxes: QpBo
     val v = l.viewPx(off)
     clipRect(0f, y0.toFloat(), size.width, y1.toFloat()) {
         if (l.playing) word(if (l.paused) ink.paused else ink.now, x, (l.pxOf(l.sectionTop(QP_PLAYING)) + v).toFloat(), Ink.white, ha)
-        for (k in 0 until SECTIONS) word(ink.headers[k], x, (l.pxOf(l.sectionTop(k)) + v).toFloat(), Ink.white, ha)
+        for (k in 0 until SECTIONS) if (l.shows(k)) word(ink.headers[k], x, (l.pxOf(l.sectionTop(k)) + v).toFloat(), Ink.white, ha)
         if (l.q.counts[0] == 0 && !st.waiting) {
             ink.hint.forEachIndexed { i, w -> word(w, x, (l.pxOf(l.hintTop(i)) + v).toFloat(), Ink.white, Roles.qpHint.alpha) }
         }
@@ -728,7 +735,7 @@ fun qpWordRecords(rec: DrawRecord, l: QpLayout, ink: QpInk, off: Long, waiting: 
     val ha = Roles.quickplayHeader.alpha
     val v = l.viewPx(off)
     if (l.playing) rec.word("qp.header.playing", if (l.paused) ink.paused else ink.now, x, (l.pxOf(l.sectionTop(QP_PLAYING)) + v).toFloat(), ha)
-    QP_HEADERS.forEachIndexed { i, h -> rec.word("qp.header.${h.lowercase()}", ink.headers[i], x, (l.pxOf(l.sectionTop(i)) + v).toFloat(), ha) }
+    QP_HEADERS.forEachIndexed { i, h -> if (l.shows(i)) rec.word("qp.header.${h.lowercase()}", ink.headers[i], x, (l.pxOf(l.sectionTop(i)) + v).toFloat(), ha) }
     if (l.q.counts[0] == 0 && !waiting) ink.hint.forEachIndexed { i, w -> rec.word("qp.hint$i", w, x, (l.pxOf(l.hintTop(i)) + v).toFloat(), Roles.qpHint.alpha) }
 }
 

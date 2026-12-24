@@ -59,7 +59,8 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
         library.generation,
         quickplay.revision,
         player.state.map { Triple(it.track, it.index, it.playing) }.distinctUntilChanged(),
-    ) { g, r, t -> Triple(g, r, t) }
+        quickplay.historyOn,
+    ) { g, r, t, h -> listOf(g, r, t, h) }
 
     override val ready: Flow<Boolean> = library.generation.map { it > 0 }.distinctUntilChanged()
 
@@ -79,7 +80,8 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
 
     override suspend fun load(tiles: Int): QpData = viewed { v ->
         val pins = v.pins(0, Int.MAX_VALUE).rows.mapNotNull(::item)
-        val history = v.history(0, tiles).rows.mapNotNull(::item)
+        val historyOn = quickplay.historyOn.value
+        val history = if (historyOn) v.history(0, tiles).rows.mapNotNull(::item) else emptyList()
         val newest = v.newAlbums(0, tiles).rows.mapNotNull(::item)
         val s = player.state.value
         val track = s.track
@@ -87,7 +89,7 @@ class ApiQuickplay(private val library: Library, private val player: Player, pri
             val title = v.page(Listing.Queue, s.index, 1).rows.firstOrNull()?.title ?: ""
             QpItem(QpKind.Song, track, title, v.artRef(track))
         }
-        QpData(playing, pins, history, newest, v.generation, playing != null && !s.playing)
+        QpData(playing, pins, history, newest, v.generation, playing != null && !s.playing, historyOn)
     }
 
     override suspend fun resume() {

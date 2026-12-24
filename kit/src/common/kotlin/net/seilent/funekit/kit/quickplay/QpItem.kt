@@ -10,7 +10,7 @@ data class QpItem(val kind: QpKind, val id: Long, val title: String, val art: An
 
 fun qpAppId(key: String): Long = Host.sys.digest(Digest.SHA1, key.encodeToByteArray()).longAt(0)
 
-data class QpData(val playing: QpItem?, val pins: List<QpItem>, val history: List<QpItem>, val newest: List<QpItem>, val generation: Long = 0L, val paused: Boolean = false) {
+data class QpData(val playing: QpItem?, val pins: List<QpItem>, val history: List<QpItem>, val newest: List<QpItem>, val generation: Long = 0L, val paused: Boolean = false, val historyOn: Boolean = true) {
     companion object {
         val EMPTY = QpData(null, emptyList(), emptyList(), emptyList())
     }

@@ -799,7 +799,8 @@ fun rememberHomeState(
             if (d.generation != qp.data.generation) qp.reload()
             qpTouch.halt()
             val next = QpLayout(scale, qpTiles(d), qpWords.hint.size)
-            qp.build(next, qpPos(qpTouch, qp, next))?.let {
+            val was = if (d.historyOn != qp.data.historyOn && d.generation == qp.data.generation) qpTiles(qp.data).tiles else emptyList()
+            qp.build(next, qpPos(qpTouch, qp, next), was)?.let {
                 qp.ask(it, next.pxOf(it))
                 qpTouch.state.requestScrollToItem(0, next.pxOf(it))
             }
