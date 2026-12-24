@@ -170,6 +170,12 @@ class ArtistPane(val pivot: Int, val listing: Listing) {
         aims++
     }
 
+    internal fun scaleTo(to: Float, spec: RowSpec) {
+        if (ppu > 0f && ppu != to) track.rescale(ppu, to, spec)
+        ppu = to
+        track.resize(spec)
+    }
+
     fun row(i: Int): Row? = paging.window?.row(i)
 }
 
@@ -234,6 +240,11 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     fun geometry(g: ArtistGeo) {
         geo = g
         for (p in panes) p.track.resize(g.spec(p.pivot))
+    }
+
+    internal fun scaleTo(g: ArtistGeo) {
+        geo = g
+        for (p in panes) p.scaleTo(g.s.ppu, g.spec(p.pivot))
     }
 
     suspend fun load(v: LibraryView) {

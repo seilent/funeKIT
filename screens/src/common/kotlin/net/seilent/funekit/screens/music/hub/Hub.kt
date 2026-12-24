@@ -26,6 +26,7 @@ import net.seilent.funekit.kit.motion.PivotMotion
 import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
 import net.seilent.funekit.kit.touch.ListTouch
+import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.px
 import net.seilent.funekit.api.ArtRef
@@ -266,6 +267,12 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     fun stale() {
         gen = -1L
         loads++
+    }
+
+    internal fun scaleTo(to: Float, spec: RowSpec) {
+        if (ppu > 0f && ppu != to) track.rescale(ppu, to, spec)
+        ppu = to
+        track.resize(spec)
     }
 
     fun readThumbs(id: Long, refs: List<ArtRef?>, first: Long = NO_ALBUM) {

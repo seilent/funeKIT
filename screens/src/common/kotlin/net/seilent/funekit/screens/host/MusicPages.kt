@@ -22,6 +22,7 @@ import net.seilent.funekit.kit.motion.NpForm
 import net.seilent.funekit.kit.rememberChrome
 import net.seilent.funekit.kit.stack.PagePaint
 import net.seilent.funekit.kit.touch.Arbiter
+import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.screens.eq.EqDraw
 import net.seilent.funekit.screens.eq.EqId
 import net.seilent.funekit.screens.eq.EqModel
@@ -169,6 +170,8 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
 
     protected open fun back(m: M): Boolean = false
 
+    internal open fun fit(m: M) {}
+
     protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage).also { it.select(m.pivot) } }
 
     fun drawOf(m: M): D = draws.getOrPut(m) { draw(m) }
@@ -182,6 +185,10 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
     fun thumbOf(pm: PageModel?): PageThumb? = of(pm)?.let(::thumb)
 
     fun backOf(pm: PageModel?): Boolean = of(pm)?.let(::back) == true
+
+    internal fun fitOf(pm: PageModel?) {
+        of(pm)?.takeIf { it.lists.isEmpty() }?.let(::fit)
+    }
 
     open fun pivotOf(pm: PageModel?): Pair<PivotPage, Chrome>? = of(pm)?.let { m -> (m as? PivotPage)?.let { it to chrome(m) } }
 
@@ -227,6 +234,11 @@ class HubType(types: MusicTypes, private val hub: Chrome, private val search: Ch
     override fun thumb(m: HubModel): PageThumb = PageThumb(m.fade, hubThumbAt(m, drawOf(m).geo, m.pivot, m.pane.track.q) != null, m::poke)
 
     override fun back(m: HubModel): Boolean = m.up()
+
+    override fun fit(m: HubModel) {
+        val g = drawOf(m).geo
+        for ((p, pn) in m.panes.withIndex()) pn.scaleTo(g.s.ppu, g.spec(m.role(p)))
+    }
 
     internal fun openJump(m: HubModel, e: MusicEntry, letter: Int, acts: MusicActs) {
         m.jumpPick = -1
@@ -346,6 +358,8 @@ class AlbumColType(types: MusicTypes, private val chrome: Chrome, private val bo
 
     override fun side(m: AlbumColModel): PagePaint = AlbumColPaint(drawOf(m), chrome(m), env.accent)
 
+    override fun fit(m: AlbumColModel) = m.scaleTo(drawOf(m).geo)
+
     override fun thumb(m: AlbumColModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.track) != null, m::poke)
 
     internal fun openJump(m: AlbumColModel, e: MusicEntry, letter: Int, acts: MusicActs) {
@@ -382,6 +396,8 @@ class ArtistType(types: MusicTypes, private val chrome: Chrome) : MusicPageType<
     override fun draw(m: ArtistModel): ArtistDraw = env.let { artistDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, chrome(m), it.accent, it.accentOff) }
 
     override fun side(m: ArtistModel): PagePaint = ArtistPaint(drawOf(m), chrome(m), env.accent)
+
+    override fun fit(m: ArtistModel) = m.scaleTo(drawOf(m).geo)
 
     override fun thumb(m: ArtistModel): PageThumb = PageThumb(m.fade, drawOf(m).geo.thumb(m.pane.track) != null, m::poke)
 
@@ -421,6 +437,8 @@ class PlaylistsType(types: MusicTypes, private val chrome: Chrome) : MusicPageTy
     override fun draw(m: PlaylistsModel): PlaylistsDraw = env.let { playlistsDraw(m, it.page, it.measurer, it.fonts, it.density, it.covers, it.accent, it.accentOff) }
 
     override fun side(m: PlaylistsModel): PagePaint = PlaylistsPaint(drawOf(m), chrome, env.bands, env.accent, item = types.homeItem(MusicPage.Playlists.headerWord ?: ""))
+
+    override fun fit(m: PlaylistsModel) = drawOf(m).geo.let { m.pane.scaleTo(it.s.ppu, RowSpec(it.pitch, it.view)) }
 
     override fun thumb(m: PlaylistsModel): PageThumb = PageThumb(m.pane.fade, drawOf(m).geo.thumb(m.size, m.track.q) != null, m::poke)
 
@@ -617,6 +635,10 @@ class MusicTypes(var env: MusicEnv, var homeItem: (String) -> Int, val chromes: 
     fun chrome(pm: PageModel?): Chrome? = of(pm)?.chromeOf(pm)
 
     fun side(pm: PageModel?): PagePaint? = of(pm)?.sideOf(pm)
+
+    internal fun fit(pm: PageModel?) {
+        of(pm)?.fitOf(pm)
+    }
 
     fun thumb(pm: PageModel?): PageThumb? = of(pm)?.thumbOf(pm)
 

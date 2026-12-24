@@ -81,9 +81,7 @@ private fun artistTouch(pane: ArtistPane, s: Scale, spec: RowSpec): ListTouch {
     val touch = remember(pane, state, s.touchPpu, s.stdPpu, s.ppu, spec.pitch, coast) { ListTouch(Kind.List, state, s, scope, pane.track, spec.pitch, coast) }
     DisposableEffect(touch) { onDispose { touch.stop() } }
     SideEffect {
-        if (pane.ppu > 0f && pane.ppu != s.ppu) pane.track.rescale(pane.ppu, s.ppu, spec)
-        pane.ppu = s.ppu
-        pane.track.resize(spec)
+        pane.scaleTo(s.ppu, spec)
         if (!touch.moving && state.firstVisibleItemIndex != pane.track.drawFirst) state.requestScrollToItem(pane.track.drawFirst)
     }
     return touch

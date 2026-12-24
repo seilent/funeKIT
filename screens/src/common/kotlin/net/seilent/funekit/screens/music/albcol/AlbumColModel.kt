@@ -187,6 +187,12 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         track.resize(g.spec())
     }
 
+    internal fun scaleTo(g: AlbumColGeo) {
+        if (ppu > 0f && ppu != g.s.ppu) track.rescale(ppu, g.s.ppu, g.spec())
+        ppu = g.s.ppu
+        geometry(g)
+    }
+
     suspend fun load(v: LibraryView) {
         val s = v.sections(listing)
         sections = s

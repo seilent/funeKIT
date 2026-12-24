@@ -242,16 +242,16 @@ class AlbumPaint(
 ) : PagePaint {
     private val m = d.m
     private val geo = d.geo
-    private val lift = m.track.lift
+    private val lift: Int get() = m.track.lift
     override val header: Word = chrome.header
     override val item: Int = -1
     override val grounded: Boolean = false
     override val kind: PageKind = PageKind.Plain
-    override val top: Int = geo.rowsTopPx(lift)
+    override val top: Int get() = geo.rowsTopPx(lift)
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.count
     override val scroll: Int get() = m.track.q
-    override val npArtTop: Int = geo.artRect(lift).y0
+    override val npArtTop: Int get() = geo.artRect(lift).y0
     override val npLinesTop: Int = geo.bandTop
     override val npHeaderRight: Int = geo.headerRight
     override val npRowsLeft: Int = geo.rowsLeft

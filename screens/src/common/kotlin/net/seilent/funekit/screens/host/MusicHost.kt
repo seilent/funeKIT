@@ -633,7 +633,10 @@ class MusicHost<S : Any> internal constructor(
     }
     private var liftModel: RowsPage<*>? = null
     private val infoRole = Role(Roles.dialogItem.size, Roles.dialogItem.weight, Case.Mixed, Roles.dialogItem.alpha, Roles.dialogItem.tracking)
-    val popKind: (Turn<S>) -> MoveKind = { t -> pop(t) ?: appPop(t) }
+    val popKind: (Turn<S>) -> MoveKind = { t ->
+        types.fit(modelOf(t.to))
+        pop(t) ?: appPop(t)
+    }
     val homeKind: (Turn<S>) -> MoveKind = { t -> if (t.from?.let(::isNp) == true) npClose(t) else MoveKind.T4n }
 
     val chromes: MusicChromes get() = types.chromes

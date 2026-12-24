@@ -75,9 +75,7 @@ private fun colTouch(m: AlbumColModel, geo: AlbumColGeo, spec: RowSpec): ListTou
     val touch = remember(m, state, s.touchPpu, s.stdPpu, s.ppu, spec.pitch, coast) { ListTouch(Kind.List, state, s, scope, m.track, spec.pitch, coast) }
     DisposableEffect(touch) { onDispose { touch.stop() } }
     SideEffect {
-        if (m.ppu > 0f && m.ppu != s.ppu) m.track.rescale(m.ppu, s.ppu, spec)
-        m.ppu = s.ppu
-        m.geometry(geo)
+        m.scaleTo(geo)
         if (!touch.moving && state.firstVisibleItemIndex != m.track.drawFirst) state.requestScrollToItem(m.track.drawFirst)
     }
     return touch
