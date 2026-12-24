@@ -40,10 +40,12 @@ import net.seilent.funekit.screens.music.lists.PlaylistsModel
 import net.seilent.funekit.screens.music.nowplaying.NP_ID
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpPart
+import net.seilent.funekit.screens.music.nowplaying.NpRingsLook
 import net.seilent.funekit.screens.music.nowplaying.NpSpot
 import net.seilent.funekit.screens.music.nowplaying.at
 import net.seilent.funekit.screens.music.nowplaying.holding
 import net.seilent.funekit.screens.music.nowplaying.npReady
+import net.seilent.funekit.screens.music.nowplaying.npRingsLook
 import net.seilent.funekit.screens.music.pivots
 import net.seilent.funekit.screens.music.queue.QueueModel
 import net.seilent.funekit.screens.saver.GroundShown
@@ -108,6 +110,8 @@ class RowRead(
     val ring: Boolean? = null,
 )
 
+class RingRead(val id: String, val glyph: String, val lit: Boolean)
+
 class MusicRead(
     val page: String?,
     val pivot: String?,
@@ -153,6 +157,7 @@ class MusicRead(
     val npRing: String?,
     val npTitleFocus: Boolean,
     val npKnob: Boolean,
+    val npRings: List<RingRead>,
 )
 
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
@@ -322,7 +327,12 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         npRing = if (page == MusicPage.NowPlaying && np.ring < np.rings() && np.ringLive(np.ring)) "$NP_ID/${NpSpot.Ring(np.ring).id}" else null,
         npTitleFocus = page == MusicPage.NowPlaying && np.titleFocus,
         npKnob = page == MusicPage.NowPlaying && np.knobShown(t),
+        npRings = if (page == MusicPage.NowPlaying) ringsRead(npRingsLook(np, t, stack.hideFocus)) else emptyList(),
     )
+}
+
+private fun ringsRead(l: NpRingsLook): List<RingRead> = l.rings.mapIndexedNotNull { i, r ->
+    if (r.shown) RingRead("$NP_ID/${NpSpot.Ring(i).id}", r.face ?: r.glyph, r.lit) else null
 }
 
 private fun focusRow(pm: PageModel?): String? {

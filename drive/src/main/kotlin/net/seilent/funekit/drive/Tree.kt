@@ -293,6 +293,16 @@ internal fun describeReply(c: Call, b: Bound): String {
         name("npRing").value(m?.npRing)
         name("npTitleFocus").value(m?.npTitleFocus == true)
         name("npKnob").value(m?.npKnob == true)
+        name("npRings")
+        beginArray()
+        for (r in m?.npRings.orEmpty()) {
+            beginObject()
+            name("id").value(r.id)
+            name("glyph").value(r.glyph)
+            name("lit").value(r.lit)
+            endObject()
+        }
+        endArray()
         name("hostFocus").value(h.hostFocus())
         name("npReady").value(m?.npReady)
         name("npIdle").value(m?.npIdle)

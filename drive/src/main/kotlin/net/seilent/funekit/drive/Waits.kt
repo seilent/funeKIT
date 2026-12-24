@@ -18,6 +18,9 @@ private const val STILL = 2
 private const val REST = "rest"
 private const val VALUE = "value "
 private const val SETTING = "setting "
+private const val RING = "$NP_ID/ring/"
+private const val LIT = ":on"
+private const val UNLIT = ":off"
 private const val MET = "met"
 private const val TIMEOUT = "timeout"
 private const val OPEN = "open"
@@ -100,6 +103,7 @@ private fun fits(k: String, v: String): Boolean = when {
     k == "saverStage" -> SaverStage.entries.any { it.name.lowercase() == v }
     k == "npTrack" -> v.toLongOrNull()?.toString() == v
     k == "volumeLevel" -> v.toIntOrNull()?.toString() == v
+    k.startsWith(RING) -> v.endsWith(LIT) || v.endsWith(UNLIT)
     else -> true
 }
 
@@ -168,6 +172,7 @@ private fun valueOf(b: Bound, l: WaitLook, c: Cond, rest: Boolean): Pair<Boolean
             eq(l.music?.rows?.firstOrNull { it.id == id }?.value ?: b.own().firstOrNull { it.id == id }?.value)
         }
         k.startsWith(SETTING) -> eq(l.settings[k.removePrefix(SETTING)])
+        k.startsWith(RING) -> eq(l.music?.npRings?.firstOrNull { it.id == k }?.let { it.glyph + if (it.lit) LIT else UNLIT })
         else -> throw Refusal("$UNKNOWN $k")
     }
 }
