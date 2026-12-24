@@ -59,6 +59,7 @@ import net.seilent.funekit.kit.wrapRanges
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -218,7 +219,10 @@ fun lyricPlainRows(g: NpLayout, t: LyricTable, rows: List<Word?>, q: Int, end: B
         if (w != null) {
             val base = t.baseline(pitch, t.plain.size, slot, ppu)
             val ry1 = if (end && i + 1 == rows.size) max(plain.y1, min(roomY1, base + ceil(w.inkBottom).toInt())) else plain.y1
-            out += rowDraw(w, if (rtl) right64 - pen64(w.width) else left64, base, a, x0, plain.y0, x1, ry1, cap)
+            val at = plain.y0 + px64(i * pitch, ppu) - q
+            val gone = max(0, plain.y0 - at)
+            val ry0 = max(min(plain.y0, base + floor(w.inkTop).toInt() + gone + gone), at + at - plain.y1)
+            out += rowDraw(w, if (rtl) right64 - pen64(w.width) else left64, base, a, x0, ry0, x1, ry1, cap)
         }
         i++
     }
