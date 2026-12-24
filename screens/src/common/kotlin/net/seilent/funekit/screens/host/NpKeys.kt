@@ -32,16 +32,16 @@ fun phoneRepeatWord(r: PhoneRepeat): String = when (r) {
 }
 
 fun npKeyWords(np: NowPlayingModel, local: Boolean, lyrics: Boolean, art: List<String>): List<String> {
-    val p = np.phone
-    val repeat = if (p != null) phoneRepeatWord(p.repeat) else repeatWord(np.state.repeat)
-    val shuffle = if (p?.shuffle ?: np.state.shuffle) ON else OFF
+    val repeat = if (np.variant) phoneRepeatWord(np.phoneRepeatOn) else repeatWord(np.repeatOn)
+    val on = if (np.variant) np.phoneShuffleOn else np.shuffleOn
+    val shuffle = if (on) ON else OFF
     val words = when {
         !np.bookRings() -> mutableListOf(KEY_REPEAT + repeat, KEY_SHUFFLE + shuffle)
         np.state.stretch -> mutableListOf(KEY_SPEED + np.face(1).orEmpty())
         else -> mutableListOf()
     }
     if (np.variant) return words
-    if (np.heartShown()) words += if (np.favorite) FAV_REMOVE else FAV_ADD
+    if (np.heartShown()) words += if (np.heartOn) FAV_REMOVE else FAV_ADD
     words += KEY_QUEUE
     if (local) words += INFO
     words += art

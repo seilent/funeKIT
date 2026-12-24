@@ -8,10 +8,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import net.seilent.funekit.Kit
 import net.seilent.funekit.fx
@@ -31,6 +35,7 @@ import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.PadKey
 import net.seilent.funekit.api.ArtRef
+import net.seilent.funekit.api.Favorites
 import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
@@ -65,6 +70,13 @@ class NpSlide {
 
 private class SeekAsk(val track: Long?, val ms: Long)
 
+private class RingAsk<T : Any>(val to: T, val track: Long? = null)
+
+private class RingAsks<T : Any> {
+    var now by mutableStateOf<RingAsk<T>?>(null)
+    val turn = Mutex()
+}
+
 enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
 
 sealed interface NpSpot {
@@ -96,6 +108,15 @@ sealed interface NpSpot {
 }
 
 private const val PERCENT = 100
+private const val PHONE_ASK_MS = 1000L
+
+internal suspend fun <T> quietly(block: suspend () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
 
 fun speedFace(pct: Int): String {
     val whole = pct / PERCENT
@@ -146,6 +167,8 @@ class NowPlayingModel {
     var phone: PhoneTrack? by mutableStateOf(null)
         private set
     var favorite by mutableStateOf(false)
+    private var heartTrack: Long? = null
+    private var heartEdits = 0
     var mark by mutableStateOf(false)
     var art: ImageBitmap? by mutableStateOf(null)
     var artKey: Any? = null
@@ -199,6 +222,11 @@ class NowPlayingModel {
         private set
     internal val keySeeking: Boolean get() = keySeekPos >= 0
     private var asked by mutableStateOf<SeekAsk?>(null)
+    private val shuffles = RingAsks<Boolean>()
+    private val repeats = RingAsks<Repeat>()
+    private val hearts = RingAsks<Boolean>()
+    private val phoneShuffles = RingAsks<Boolean>()
+    private val phoneRepeats = RingAsks<PhoneRepeat>()
     private var inputAt = 0L
     internal var knobAt = -1L
     internal var idle = false
@@ -489,7 +517,7 @@ class NowPlayingModel {
         readKey = null
         queueRead = null
         slide = NpSlide()
-        favorite = false
+        heartIs(null, null)
         mark = false
         bump()
     }
@@ -593,13 +621,13 @@ class NowPlayingModel {
         val p = phone
         if (p != null) return when (i) {
             0 -> false
-            1 -> p.shuffle
-            else -> p.repeat != PhoneRepeat.Off
+            1 -> phoneShuffleOn
+            else -> phoneRepeatOn != PhoneRepeat.Off
         }
         return when (i) {
-            0 -> state.shuffle
-            1 -> state.repeat != Repeat.Off
-            else -> favorite
+            0 -> shuffleOn
+            1 -> repeatOn != Repeat.Off
+            else -> heartOn
         }
     }
 
@@ -608,11 +636,11 @@ class NowPlayingModel {
         if (p != null) return when (i) {
             0 -> if (p.playing) PAUSE else PLAY
             1 -> SHUFFLE
-            else -> if (p.repeat == PhoneRepeat.One) REPEAT_ONE else REPEAT
+            else -> if (phoneRepeatOn == PhoneRepeat.One) REPEAT_ONE else REPEAT
         }
         return when (i) {
             0 -> SHUFFLE
-            1 -> if (state.repeat == Repeat.One) REPEAT_ONE else REPEAT
+            1 -> if (repeatOn == Repeat.One) REPEAT_ONE else REPEAT
             else -> HEART
         }
     }
@@ -636,13 +664,102 @@ class NowPlayingModel {
             after?.join()
             if (asked !== ask) return
             p.seek(ms)
-            val shown = snapshotFlow { (asked !== ask || phone != null) to state }
-            p.state.combine(shown) { s, (over, seen) -> over || seen == s || seen.track != ask.track }.first { it }
+            caughtUp(p) { asked !== ask || state.track != ask.track || ask.track == null }
         } finally {
             if (asked === ask) {
                 asked = null
                 bump()
             }
+        }
+    }
+
+    private suspend fun caughtUp(p: Player, lost: (PlayerState) -> Boolean = { false }, over: () -> Boolean) {
+        val shown = snapshotFlow { (over() || phone != null) to state }
+        p.state.combine(shown) { s, (done, seen) -> done || seen == s || (seen.track == null && lost(s)) }.first { it }
+    }
+
+    internal val shuffleOn: Boolean get() = shuffles.now?.to ?: state.shuffle
+    internal val repeatOn: Repeat get() = repeats.now?.to ?: state.repeat
+    internal val heartOn: Boolean get() = hearts.now?.takeIf { it.track == shown.track }?.to ?: favorite
+
+    private suspend fun <T : Any, R> asking(r: RingAsks<T>, ask: RingAsk<T>, send: suspend () -> R): R {
+        r.now = ask
+        bump()
+        try {
+            yield()
+            return r.turn.withLock { send() }
+        } finally {
+            if (r.now === ask) {
+                r.now = null
+                bump()
+            }
+        }
+    }
+
+    private suspend fun <T : Any> mode(r: RingAsks<T>, to: T, call: suspend (T) -> Unit, settle: suspend (() -> Boolean) -> Unit) {
+        val ask = RingAsk(to)
+        asking(r, ask) {
+            if (r.now === ask) {
+                call(to)
+                settle { r.now !== ask }
+            }
+        }
+    }
+
+    internal suspend fun shuffle(p: Player) {
+        val to = !shuffleOn
+        mode(shuffles, to, p::shuffle) { over -> caughtUp(p, { it.shuffle != to }, over) }
+    }
+
+    internal suspend fun repeat(p: Player, to: Repeat) = mode(repeats, to, p::repeat) { over -> caughtUp(p, { it.repeat != to }, over) }
+
+    internal val phoneShuffleOn: Boolean get() = phoneShuffles.now?.to ?: (phone?.shuffle == true)
+    internal val phoneRepeatOn: PhoneRepeat get() = phoneRepeats.now?.to ?: phone?.repeat ?: PhoneRepeat.Off
+
+    private suspend fun <T : Any> phoneMode(r: RingAsks<T>, to: T, call: (T) -> Unit, says: (PhoneTrack) -> T) {
+        val from = phone ?: return
+        val was = says(from)
+        val alone = r.now == null
+        fun heard(t: PhoneTrack): Boolean = if (alone) says(t) != was else was != to && says(t) == to
+        mode(r, to, { call(it) }) { over ->
+            withTimeoutOrNull(PHONE_ASK_MS) {
+                snapshotFlow { over() || phone.let { it == null || it.app != from.app || heard(it) } }.first { it }
+            }
+        }
+    }
+
+    internal suspend fun shufflePhone(call: (Boolean) -> Unit) = phoneMode(phoneShuffles, !phoneShuffleOn, call) { it.shuffle }
+
+    internal suspend fun repeatPhone(to: PhoneRepeat, call: (PhoneRepeat) -> Unit) = phoneMode(phoneRepeats, to, call) { it.repeat }
+
+    internal fun heartIs(track: Long?, on: Boolean?) {
+        if (track != shown.track) return
+        favorite = on == true
+        heartTrack = track.takeIf { on != null }
+    }
+
+    internal suspend fun heartRead(f: Favorites, track: Long) {
+        val edits = heartEdits
+        val on = quietly { f.has(track) }
+        if (heartEdits == edits) heartIs(track, on)
+    }
+
+    private suspend fun heartTurn(f: Favorites, track: Long): Boolean {
+        val on = f.toggle(track)
+        if (track == shown.track) heartEdits++ else if (heartTrack == track) heartTrack = null
+        heartIs(track, on)
+        return on
+    }
+
+    internal suspend fun heart(f: Favorites, track: Long): Boolean? {
+        if (heartTrack != track) heartRead(f, track)
+        if (heartTrack != track) return heartTurn(f, track)
+        val ask = RingAsk(!heartOn, track)
+        return asking(hearts, ask) {
+            val newer = hearts.now?.takeIf { it !== ask && it.track == track } != null
+            if (newer) return@asking null
+            val at = if (heartTrack == track) favorite else quietly { f.has(track) }
+            if (at == ask.to) null else heartTurn(f, track)
         }
     }
 

@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +45,7 @@ import net.seilent.funekit.screens.music.nowplaying.PhoneRepeat
 import net.seilent.funekit.screens.music.nowplaying.PhoneTrack
 import net.seilent.funekit.screens.music.nowplaying.Variant
 import net.seilent.funekit.screens.music.nowplaying.npReady
+import net.seilent.funekit.screens.music.nowplaying.quietly
 import net.seilent.funekit.screens.music.overlay.SheetDone
 import net.seilent.funekit.screens.music.overlay.listEdit
 
@@ -94,14 +94,6 @@ fun npReadIn(np: NowPlayingModel, src: MusicSource): Boolean {
     val s = src.player.state.value
     return k.track == s.track && k.index == s.index && k.queueRevision == s.queueRevision && k.queueSize == s.queueSize &&
         k.repeat == s.repeat && k.generation == src.library.generation.value && k.library == src.library.state.value
-}
-
-private suspend fun <T> quietly(block: suspend () -> T): T? = try {
-    block()
-} catch (e: CancellationException) {
-    throw e
-} catch (_: Exception) {
-    null
 }
 
 private class ArtRead(val img: KitImage?, val pic: Long?, val scope: NpScope)
@@ -240,16 +232,16 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         val pl = phoneLyrics
         val p = np.phone
         if (np.variant && pl != null && track != null && p != null) {
-            np.favorite = false
+            np.heartIs(track, null)
             np.mark = quietly { npPhoneMark(np, pl, p, track) } == true
             return@LaunchedEffect
         }
         if (track == null || source == null || np.variant) {
-            np.favorite = false
+            np.heartIs(track, null)
             np.mark = false
             return@LaunchedEffect
         }
-        np.favorite = quietly { source.favorites.has(track) } == true
+        np.heartRead(source.favorites, track)
         np.mark = quietly { npMark(np, source.lyrics, track) } == true
     }
     val ref = np.shown.art
@@ -337,28 +329,27 @@ suspend fun npAct(a: NpAct, np: NowPlayingModel, src: MusicSource?, phone: Phone
         val p = phone ?: return
         when (a) {
             NpAct.Toggle -> p.toggle()
-            NpAct.Shuffle -> p.shuffle?.invoke(!p.track.shuffle)
-            NpAct.Repeat -> p.repeat?.invoke(nextPhoneRepeat(p.track.repeat))
+            NpAct.Shuffle -> p.shuffle?.let { np.shufflePhone(it) }
+            NpAct.Repeat -> p.repeat?.let { np.repeatPhone(nextPhoneRepeat(np.phoneRepeatOn), it) }
             else -> Unit
         }
         return
     }
     val source = src ?: return
-    val s = source.player.state.value
     when (a) {
         NpAct.Favorite -> {
             val t = np.shown.track ?: return
-            var on = false
-            listEdit(true, "") { on = source.favorites.toggle(t) }?.let {
+            val title = np.shown.title
+            var on: Boolean? = null
+            listEdit(true, "") { on = np.heart(source.favorites, t) }?.let {
                 if (it is SheetDone.Toast) toast.show(now(), it.line, it.title)
                 return
             }
-            val at = now()
-            np.favorite = on
-            toast.show(at, if (on) FAV_ADDED else FAV_REMOVED, np.shown.title)
+            val to = on ?: return
+            toast.show(now(), if (to) FAV_ADDED else FAV_REMOVED, title)
         }
-        NpAct.Shuffle -> source.player.shuffle(!s.shuffle)
-        NpAct.Repeat -> source.player.repeat(nextRepeat(s.repeat))
+        NpAct.Shuffle -> np.shuffle(source.player)
+        NpAct.Repeat -> np.repeat(source.player, nextRepeat(np.repeatOn))
         NpAct.SkipBack -> if (np.bookRings()) source.player.skip(-SKIP_MS)
         NpAct.SkipAhead -> if (np.bookRings()) source.player.skip(SKIP_MS)
         else -> Unit

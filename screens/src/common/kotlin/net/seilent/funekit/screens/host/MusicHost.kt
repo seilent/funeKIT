@@ -3579,8 +3579,12 @@ class MusicHost<S : Any> internal constructor(
             NpAct.Info -> npInfo()
             NpAct.Controls -> openVolume(now())
             NpAct.Speed -> openSpeed()
-            else -> scope.launch(FailFast) { act("now playing", HEART) { npAct(a, np, src, phone, toast, env.now) } }
+            else -> npSend(a)
         }
+    }
+
+    private fun npSend(a: NpAct) {
+        scope.launch(FailFast, CoroutineStart.UNDISPATCHED) { act("now playing", HEART) { npAct(a, np, src, phone, toast, env.now) } }
     }
 
     internal fun npArtHold(): Boolean = npSeekLive() && !stack.taken && !npSongArt && app.npArtHold()
@@ -3605,7 +3609,7 @@ class MusicHost<S : Any> internal constructor(
             else -> null
         }
         if (a != null) {
-            scope.launch(FailFast) { act("now playing", HEART) { npAct(a, np, src, phone, toast, env.now) } }
+            npSend(a)
             return true
         }
         art.firstOrNull { it.word == w }?.let {
