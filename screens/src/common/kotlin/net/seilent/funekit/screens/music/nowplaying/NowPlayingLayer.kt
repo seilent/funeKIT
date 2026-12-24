@@ -181,19 +181,22 @@ fun NowPlayingLayer(
     val underNow by rememberUpdatedState(under)
     val nowNow by rememberUpdatedState(now)
     val halvesNow by rememberUpdatedState(halves)
+    val inksNow by rememberUpdatedState(halfInks)
     val held = remember(m) { derivedStateOf { frozenNow && !underNow() } }
     LaunchedEffect(m) {
-        fun seen() = listOf(m.revision, m.lyrics.revision, held.value, visibleNow, m.lyricsShown(), m.keySeeking, m.art, artNow)
+        fun seen() = listOf(m.revision, m.lyrics.revision, held.value, visibleNow, m.lyricsShown(), m.keySeeking, m.art, artNow, inksNow)
         while (true) {
             if (asleepNow) snapshotFlow { asleepNow }.first { !it }
+            var more = false
             val was = withFrameMillis { at ->
                 if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
                 m.stepTo(at, !held.value)
                 beat[0] = npNanosAt(at)
                 frame = at
+                more = visibleNow && inksNow.any { it.wrapLyrics() }
                 seen()
             }
-            if (m.animating(frame)) continue
+            if (more || m.animating(frame)) continue
             val due = npTimesDue(halvesNow.holding(NpPart.Times).g, m, frame, beat[0])
             val wake = listOfNotNull(m.wakeAt(frame), due).minOrNull()
             val wait = suspend { snapshotFlow { seen() }.first { it != was } }
@@ -312,7 +315,7 @@ fun NowPlayingLayer(
                 Canvas(full) { npBackRings(halves, back.value, k) }
                 if (lyricsNow) {
                     val lh = halves.holding(NpPart.Art)
-                    NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh) { k }
+                    NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh, { visibleNow }) { k }
                 } else {
                     Canvas(full) {
                         halves.forEachIndexed { i, h ->

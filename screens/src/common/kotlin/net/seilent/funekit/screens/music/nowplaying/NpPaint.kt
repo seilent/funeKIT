@@ -537,7 +537,7 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         val k = Triple(l.gen, n.title, n.next)
         val h = lyricsInk
         if (h != null && lyricsKey == k) return h
-        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain).also {
+        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain, h).also {
             lyricsKey = k
             lyricsInk = it
         }
@@ -556,17 +556,30 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         }
     }
 
-    fun prime(now: Long) {
-        ink(now)
-        time(now, npNanosAt(now))
-        if (lyricHalf && m.lyricsShown()) primeLyrics(now)
+    internal fun wrapLyrics(): Boolean {
+        val l = m.lyrics
+        if (!lyricHalf || !m.lyricsShown() || !l.has(m.shown.track) || l.lines.isNotEmpty()) return false
+        val k = lyrics()
+        if (k.plainWhole) return false
+        k.wrapSome()
+        l.wrapped()
+        return !k.plainWhole
     }
 
-    private fun primeLyrics(now: Long) {
+    fun prime(now: Long, plain: Boolean = true) {
+        ink(now)
+        time(now, npNanosAt(now))
+        if (lyricHalf && m.lyricsShown()) primeLyrics(now, plain)
+    }
+
+    private fun primeLyrics(now: Long, plain: Boolean) {
         val k = lyrics()
         when (val v = m.lyrics.shownView(now, lyricAt(m, now))) {
             LyricView.Blank -> Unit
-            LyricView.Plain -> k.plain.size
+            LyricView.Plain -> if (plain) {
+                val p = lyricPlain(measure.g, k.t)
+                k.plain(p.spec, p.ahead(m.lyrics.plainTrack.q))
+            }
             is LyricView.Column -> LyricRows.column(k.t, v.from, v.to, v.p, fx(measure.g.p), k.lines, k.next, k).draws.forEach { d ->
                 listOfNotNull(d.old, d.new).forEach { k.words(it.block.line, it.block.big) }
             }
@@ -697,8 +710,9 @@ class NpPaint(
             LyricView.Blank -> LyricFrame(emptyList(), null)
             LyricView.Plain -> {
                 val track = l.plainTrack
-                val rows = lyricPlainRows(g, ink.t, ink.plain, track.q, track.q >= track.max, ink.rtl)
-                LyricFrame(rows.map { NpRole.Plane to it }, lyricPlainBar(g, lyricPlain(g, ink.t), l))
+                val p = lyricPlain(g, ink.t)
+                val rows = lyricPlainRows(g, ink.t, ink.plain(p.spec, p.ahead(track.q)), track.q, ink.plainWhole && track.q >= track.max, ink.rtl)
+                LyricFrame(rows.map { NpRole.Plane to it }, if (ink.plainWhole) lyricPlainBar(g, p, l) else null)
             }
             is LyricView.Column -> {
                 val c = LyricRows.column(ink.t, v.from, v.to, v.p, fx(g.p), ink.lines, ink.next, ink)

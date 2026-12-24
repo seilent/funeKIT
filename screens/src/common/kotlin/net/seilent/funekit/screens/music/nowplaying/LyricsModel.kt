@@ -167,7 +167,8 @@ class LyricsModel {
     private fun changed() {
         gen++
         cut()
-        plainTrack.at(0)
+        plainTrack.count(0, 0)
+        plainFade.reset()
         bump()
     }
 
@@ -434,6 +435,10 @@ class LyricsModel {
         bump()
     }
 
+    internal fun wrapped() {
+        bump()
+    }
+
     internal fun plainBy(d: Int) {
         val l = plainList ?: return
         if (l.pressed) return
@@ -461,6 +466,7 @@ class LyricsModel {
 
     fun unseen() {
         nextDue = -1
+        plainFade.reset()
         cut()
     }
 }

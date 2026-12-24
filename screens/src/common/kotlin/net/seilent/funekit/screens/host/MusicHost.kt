@@ -2626,7 +2626,7 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(npHalfInks, stack) {
             snapshotFlow { np.revision }.collect {
                 if (stack.moving && !stack.armed) return@collect
-                npHalfInks.forEach { it.prime(now()) }
+                npHalfInks.forEach { it.prime(now(), false) }
                 npPrimed = np.shown.track
             }
         }
