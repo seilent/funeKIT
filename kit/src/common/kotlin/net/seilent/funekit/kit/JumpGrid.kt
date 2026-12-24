@@ -64,7 +64,9 @@ fun jumpCellId(i: Int): String = "jump/cell/" + when (i) {
     else -> idWord(Section.letter(i))
 }
 
-class Jump(s: Scale?) {
+class Jump internal constructor(s: Scale?, internal val bottom: Float) {
+    constructor(s: Scale?) : this(s, s?.stdContentBottom ?: 0f)
+
     private val l = s?.landscape
     private val w: Float = if (s == null || s.widthPx == px(Tok.canvasW, s.stdPpu)) Tok.canvasW else s.widthPx / s.stdPpu
     val searchCell: Boolean = l != null
@@ -122,10 +124,9 @@ class JumpGrid {
     val backGlow = Glow()
     var fade = ThumbFade()
         private set
-    var bottom = 0f
-        private set
     var jump = Jump(null)
         private set
+    val bottom: Float get() = jump.bottom
     var opens by mutableIntStateOf(0)
         private set
     var search by mutableStateOf(true)
@@ -139,13 +140,12 @@ class JumpGrid {
     var moved = false
 
     fun open(available: BooleanArray, section: Int, bottomU: Float, s: Scale? = null, search: Boolean = true) {
-        jump = Jump(s)
+        jump = Jump(s, bottomU)
         this.search = search
         available.copyInto(avail)
         press.reset()
         glow.clear()
         backGlow.clear()
-        bottom = bottomU
         focus = if (has(section)) section else (0 until Section.count).firstOrNull { avail[it] } ?: Jump.EXIT
         offset = offsetFor(focus, 0f)
         target = offset
@@ -157,9 +157,9 @@ class JumpGrid {
     fun use(j: Jump) {
         if (j === jump) return
         jump = j
-        val lim = limit()
-        offset = offset.coerceIn(0f, lim)
-        if (target < 0f || target > lim) target = offset
+        offset = offsetFor(focus, offset.coerceIn(0f, limit()))
+        target = offset
+        moved = false
     }
 
     fun follow(off: Float) {
@@ -179,9 +179,9 @@ class JumpGrid {
 
     fun limit(j: Jump = jump): Float = max(0f, j.content() - Tok.edge - bandEnd(j))
 
-    internal fun clip(j: Jump = jump): Float = if (rowOf(j)) bottom - Tok.edge - Tok.jumpSearchH - Tok.jumpGap else bottom
+    internal fun clip(j: Jump = jump): Float = if (rowOf(j)) j.bottom - Tok.edge - Tok.jumpSearchH - Tok.jumpGap else j.bottom
 
-    private fun bandEnd(j: Jump = jump): Float = if (rowOf(j)) clip(j) else bottom - Tok.edge
+    private fun bandEnd(j: Jump = jump): Float = if (rowOf(j)) clip(j) else j.bottom - Tok.edge
 
     fun offsetFor(i: Int, off: Float): Float {
         if (i == Jump.SEARCH && searchRow) return off
@@ -411,10 +411,16 @@ internal fun JumpGridOverlay(
         m.word("search", Roles.jumpCell, roleStyle(Roles.jumpCell, s, density, Ink.white, ppu = sp), fonts, density, null, s.board.fontHanMinPx)
     }
     val jump = remember(s) { Jump(s) }
-    SideEffect { g.use(jump) }
     val cells = remember(s, jump) { JumpCells(s, jump) }
     val moves = remember(overlay) { intArrayOf(0) }
     val touch = rememberListTouch(Kind.Grid, s)
+    SideEffect {
+        if (g.jump !== jump) {
+            g.use(jump)
+            touch.aiming = false
+            touch.state.requestScrollToItem(0, px(g.offset, sp))
+        }
+    }
     DisposableEffect(overlay, touch) {
         overlay.stop = touch::cancel
         onDispose { overlay.stop = null }
@@ -427,8 +433,9 @@ internal fun JumpGridOverlay(
         return ((if (i == 0) 0 else tops[i - 1]) + touch.state.firstVisibleItemScrollOffset) / sp
     }
     LaunchedEffect(g, g.opens) { touch.state.scrollToItem(0, px(g.offset, sp)) }
-    LaunchedEffect(g, g.aims) {
-        if (g.aims == 0) return@LaunchedEffect
+    val aimed = remember(jump) { g.aims }
+    LaunchedEffect(g, jump, g.aims) {
+        if (g.aims == aimed) return@LaunchedEffect
         val from = offset()
         val to = g.target
         val d = Tok.motion_scroll
@@ -448,7 +455,7 @@ internal fun JumpGridOverlay(
         if (!touch.aiming) g.follow(offset())
         touch.aiming = false
     }
-    val frame = rememberOverlayFrame(overlay, now, { t -> touch.moving || touch.dragging || g.animating(t) }, g::wakeAt, { g.press.revision to touch.dragging }) { t ->
+    val frame = rememberOverlayFrame(overlay, now, { t -> touch.moving || touch.dragging || g.animating(t) }, g::wakeAt, { Triple(g.press.revision, touch.dragging, jump) }) { t ->
         g.press.look(t)
         g.dragging = touch.dragging
         if (touch.moving || touch.dragging || g.moved) {
@@ -491,7 +498,7 @@ internal fun JumpGridOverlay(
     BlockBelow(a, layer)
     val slop by rememberUpdatedState(a.slop)
     val exit by rememberUpdatedState(onExit)
-    val drag = Modifier.pointerInput(overlay, touch) {
+    val drag = Modifier.pointerInput(overlay, touch, jump) {
         swipeDownClose(
             overlay, { slop }, now,
             down = {},
@@ -505,7 +512,7 @@ internal fun JumpGridOverlay(
     }
     Box(modifier.pxSize(s.widthPx, s.heightPx).then(drag)) {
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx).graphicsLayer(), onDraw = draw)
-        FuneList(a, touch, Modifier.pxSize(s.widthPx, px(g.bottom, sp)), layer, name = { "jump/list" }) {
+        FuneList(a, touch, Modifier.pxSize(s.widthPx, px(j.bottom, sp)), layer, name = { "jump/list" }) {
             item { Box(Modifier.pxSize(s.widthPx, tops[0])) }
             items(j.rows) { r ->
                 Box(Modifier.pxSize(s.widthPx, (if (r == j.rows - 1) end else tops[r + 1]) - tops[r])) {
@@ -535,7 +542,7 @@ internal fun JumpGridOverlay(
                     }
                 }
             }
-            item { Box(Modifier.pxSize(s.widthPx, px(g.bottom, sp) + px(g.limit(j), sp) - end)) }
+            item { Box(Modifier.pxSize(s.widthPx, px(j.bottom, sp) + px(g.limit(j), sp) - end)) }
         }
         if (!j.searchCell && g.search) {
             val rx = px(j.left - j.gap / HALF, sp)
@@ -550,7 +557,7 @@ internal fun JumpGridOverlay(
                     }
                 },
             )
-            Box(Modifier.pxAt(Edges(rx, px(g.clip(j), sp), rx + px(j.cols * j.pitch, sp), px(g.bottom, sp))).tapTarget(a, searchTap, layer, name = { "jump/search" }))
+            Box(Modifier.pxAt(Edges(rx, px(g.clip(j), sp), rx + px(j.cols * j.pitch, sp), px(j.bottom, sp))).tapTarget(a, searchTap, layer, name = { "jump/search" }))
         }
     }
 }
