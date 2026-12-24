@@ -216,7 +216,7 @@ fun NowPlayingLayer(
     val page = rememberGraphicsLayer()
     val pageHold = remember(page) { PageHold(page) }
     val stillNow by rememberUpdatedState(still)
-    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) { covered ->
+    PageLayer(visible, frozen, Modifier.pxSize(s.widthPx, s.heightPx)) {
         Box(
             Modifier.pxSize(s.widthPx, s.heightPx).drawWithContent {
                 val st = stillNow
@@ -242,12 +242,13 @@ fun NowPlayingLayer(
             val on = m.lyrics.on(variant)
             val lyricsNow = lyr && (!variant || m.lyrics.phoneLyrics) && (if (fade != null && fade.from) !on else on)
             val k = fade?.alpha ?: 1f
-            val back = rememberLook(m, hideFocus, snap, covered = covered) { npBackLook(m, clock(), hideFocus) }
-            val text = rememberLook(m, halves, covered = covered) { halves.map { npTextLook(m, it.g, clock()) } }
-            val mark = rememberLook(m, covered = covered) { npMarkLook(m, clock()) }
-            val rings = rememberLook(m, hideFocus, snap, covered = covered) { npRingsLook(m, clock(), hideFocus) }
-            val statusAlpha = rememberLook(m, covered = held.value) { npStatusAlpha(m, clock()) }
-            val glow = rememberLook(m, covered = covered) { npTitleGlow(m, clock()) }
+            val cut = held.value
+            val back = rememberLook(m, hideFocus, snap, covered = cut) { npBackLook(m, clock(), hideFocus) }
+            val text = rememberLook(m, halves, covered = cut) { halves.map { npTextLook(m, it.g, clock()) } }
+            val mark = rememberLook(m, covered = cut) { npMarkLook(m, clock()) }
+            val rings = rememberLook(m, hideFocus, snap, covered = cut) { npRingsLook(m, clock(), hideFocus) }
+            val statusAlpha = rememberLook(m, covered = cut) { npStatusAlpha(m, clock()) }
+            val glow = rememberLook(m, covered = cut) { npTitleGlow(m, clock()) }
             val full = Modifier.pxSize(s.widthPx, s.heightPx)
             val one = rememberGraphicsLayer()
             val two = rememberGraphicsLayer()
