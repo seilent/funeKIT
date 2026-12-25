@@ -199,9 +199,9 @@ fun ListPaneLayer(
             withFrameMillis { at ->
                 p.press.look(at)
                 frame = at
-                tickNow.value(at, geo.thumb(sizeNow.value(), p.track.q) != null, t.moving || t.scroll.dragging)
+                tickNow.value(at, geo.thumb(sizeNow.value(), p.track.q) != null, t.going)
             }
-            if (animatingNow.value(frame) || t.moving || t.scroll.dragging) continue
+            if (animatingNow.value(frame) || t.going) continue
             val w = wakeNow.value(frame)
             if (w == null) p.wake.receive() else withTimeoutOrNull(w - frame) { p.wake.receive() }
         }

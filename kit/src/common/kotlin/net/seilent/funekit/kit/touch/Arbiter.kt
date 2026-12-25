@@ -117,7 +117,8 @@ class ListTouch(
     private var stopped = false
     private var parked = false
     internal var aiming = false
-    var aim: ListAim? = null
+    var aim by mutableStateOf<ListAim?>(null)
+    val going: Boolean get() = moving || dragging || aim != null
 
     val px: Int get() = checkNotNull(rows).q
     val first: Int get() = checkNotNull(rows).first
@@ -382,7 +383,7 @@ class Arbiter(val scale: Scale) {
 
     val modal: Int get() = blocks.values.maxOrNull() ?: 0
 
-    val listsIdle: Boolean get() = lists.keys.none { it.moving || it.dragging || it.aim != null }
+    val listsIdle: Boolean get() = lists.keys.none { it.going }
 
     var downAt = 0L
         internal set

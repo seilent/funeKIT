@@ -409,10 +409,10 @@ fun HubLayer(
                 for (pane in m.panes) pane.press.look(at)
                 frame = at
                 val tt = m.lists.getOrNull(m.pivot)
-                m.tick(at, hubThumbAt(m, geo, m.pivot, m.pane.track.q) != null, tt?.moving == true || tt?.scroll?.dragging == true)
+                m.tick(at, hubThumbAt(m, geo, m.pivot, m.pane.track.q) != null, tt?.going == true)
             }
             val tt = m.lists.getOrNull(m.pivot)
-            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true) continue
+            if (m.animating(frame) || tt?.going == true) continue
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }

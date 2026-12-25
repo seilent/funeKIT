@@ -392,7 +392,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
             made.track = m.track
             return false
         }
-        fun seen() = listOf(m.revision, np.revision, inkNow, visibleNow())
+        fun seen() = listOf(m.revision, np.revision, inkNow, visibleNow(), touch.going)
         while (true) {
             val was = withFrameMillis { at ->
                 waited = false
@@ -408,14 +408,14 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                     } else {
                         v = LyricView.Blank
                     }
-                    m.plainFade.track(mine && k.plainWhole && lyricPlainBar(g, plain, m) != null, touch.moving || touch.scroll.dragging, at)
+                    m.plainFade.track(mine && k.plainWhole && lyricPlainBar(g, plain, m) != null, touch.going, at)
                 }
                 view = v
                 m.blank = v == LyricView.Blank
                 frame = at
                 seen()
             }
-            if (waited || m.moving(frame)) continue
+            if (waited || m.moving(frame) || touch.going) continue
             val due = m.rest(lyricAt(np, frame), frame)
             val wait = suspend { snapshotFlow { seen() }.first { it != was } }
             if (due < 0) wait() else withTimeoutOrNull(max(1L, due - frame)) { wait() }

@@ -129,9 +129,9 @@ fun AlbumColLayer(
             withFrameMillis { at ->
                 m.press.look(at)
                 frame = at
-                m.tick(at, geo.thumb(m.track) != null, t.moving || t.scroll.dragging)
+                m.tick(at, geo.thumb(m.track) != null, t.going)
             }
-            if (m.animating(frame) || t.moving || t.scroll.dragging) continue
+            if (m.animating(frame) || t.going) continue
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }

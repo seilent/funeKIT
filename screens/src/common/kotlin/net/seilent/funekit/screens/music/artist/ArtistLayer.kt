@@ -159,10 +159,10 @@ fun ArtistLayer(
                 m.rings.look(at)
                 frame = at
                 val tt = m.lists.getOrNull(m.pivot)
-                m.tick(at, geo.thumb(m.pane.track) != null, tt?.moving == true || tt?.scroll?.dragging == true)
+                m.tick(at, geo.thumb(m.pane.track) != null, tt?.going == true)
             }
             val tt = m.lists.getOrNull(m.pivot)
-            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true) continue
+            if (m.animating(frame) || tt?.going == true) continue
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }

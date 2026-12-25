@@ -111,9 +111,9 @@ fun HistoryLayer(
             withFrameMillis { at ->
                 for (q in m.panes) q.press.look(at)
                 frame = at
-                m.tick(at, geo.thumb(m.count(m.pivot), m.pane.track.q) != null, m.pane.lists.any { it.moving || it.scroll.dragging })
+                m.tick(at, geo.thumb(m.count(m.pivot), m.pane.track.q) != null, m.pane.lists.any { it.going })
             }
-            if (m.animating(frame) || m.pane.lists.any { it.moving || it.scroll.dragging }) continue
+            if (m.animating(frame) || m.pane.lists.any { it.going }) continue
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }
