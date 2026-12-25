@@ -10,6 +10,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -66,6 +67,7 @@ private const val VS1 = 0xFE00
 private const val VS16 = 0xFE0F
 private const val VS17 = 0xE0100
 private const val VS256 = 0xE01EF
+private const val HAN_KEPT = 512
 
 private val shifts = HashMap<List<Any?>, Float>()
 
@@ -168,6 +170,7 @@ private enum class Cjk { None, Han, Noto, Korean, Blank }
 
 private class Piece(val start: Int, val end: Int, val covered: Boolean, val rtl: Boolean, val cjk: Cjk = Cjk.None) {
     val han: Boolean get() = cjk == Cjk.Han
+    val kept: Boolean get() = han && !rtl
     val blank: Boolean get() = cjk == Cjk.Blank
 }
 
@@ -247,6 +250,43 @@ private fun visual(t: String, runs: List<CoverRun>, base: Int): List<Piece> {
 
 private fun whole(t: String, base: Int): List<Piece> = visual(t, listOf(CoverRun(0, t.length, true)), base)
 
+private data class HanLook(val style: TextStyle, val face: Any, val density: Density, val locales: LocaleList) {
+    private val hash = listOf(style, face, density, locales).hashCode()
+
+    override fun hashCode(): Int = hash
+}
+
+private class Drawn(val layout: TextLayoutResult, val dx: Float, val ink: Rect?)
+
+private class Han(val adv: Float, val tracks: Int, val lastTracks: Int) {
+    var drawn: Drawn? = null
+}
+
+private object Hans {
+    private var recent = HashMap<Pair<HanLook, String>, Han>()
+    private var older = HashMap<Pair<HanLook, String>, Han>()
+
+    init {
+        Kit.host.onTrim(::clear)
+    }
+
+    fun at(k: Pair<HanLook, String>, make: () -> Han): Han {
+        recent[k]?.let { return it }
+        val h = older.remove(k) ?: make()
+        if (recent.size >= HAN_KEPT) {
+            older = recent
+            recent = HashMap()
+        }
+        recent[k] = h
+        return h
+    }
+
+    private fun clear() {
+        recent.clear()
+        older.clear()
+    }
+}
+
 private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordFace, style: TextStyle, fonts: FontFamily.Resolver, density: Density) {
     val flat = m.flat(paint)
     val flatRegular = if (regular === paint) flat else m.flat(regular)
@@ -256,6 +296,14 @@ private class Paints(val m: WordMetrics, val paint: WordFace, val regular: WordF
     val flatCjk by lazy { m.flat(cjk) }
     val flatHan by lazy { m.flat(han) }
     val flatHangul by lazy { m.flat(hangul) }
+    val hanStyle by lazy { style.copy(color = Ink.white, fontFamily = Fonts.cjk, fontSize = style.fontSize * Tok.fontHanEm, textDirection = TextDirection.Ltr) }
+    private val look by lazy { HanLook(hanStyle, m.key(han), density, LocaleList.current) }
+
+    fun kept(c: String, track: Float): Han = Hans.at(look to c) {
+        val r = Piece(0, c.length, true, false, Cjk.Han)
+        val adv = advance(m, flatHan, c, 0, c.length, false)
+        Han(adv, runTracks(this, r, c, track, adv, false), runTracks(this, r, c, track, adv, true))
+    }
 
     fun paintFor(r: Piece): WordFace = when (r.cjk) {
         Cjk.Han -> han
@@ -286,8 +334,10 @@ private fun widthOf(pieces: List<Piece>, t: String, ps: Paints, track: Float, ru
     val last = if (run) pieces.lastOrNull { !it.blank && tracked(t, it.start, it.end) > 0 } else null
     return pieces.fold(0f) { w, r ->
         if (r.blank) return@fold w + blankAdvance(t, r, ps.m.size(ps.paint), track)
-        val adv = advance(ps.m, ps.flatFor(r), t, r.start, r.end, r.rtl)
-        val full = adv + runTracks(ps, r, t, track, adv, r === last) * track
+        val h = if (r.kept) ps.kept(t.substring(r.start, r.end), track) else null
+        val adv = h?.adv ?: advance(ps.m, ps.flatFor(r), t, r.start, r.end, r.rtl)
+        val tracks = if (h == null) runTracks(ps, r, t, track, adv, r === last) else if (r === last) h.lastTracks else h.tracks
+        val full = adv + tracks * track
         if (r.han) w.roundToInt() + adv.roundToInt() + full - adv else w + full
     }
 }
@@ -309,6 +359,18 @@ fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density:
         widthOf(shown(t, visual(t, cover.runs(t), base), ps, hanMinPx), t, ps, track, run || !bidiPlain(t, base))
     }
 }
+
+private fun TextMeasurer.drawn(m: WordMetrics, p: WordFace, fp: WordFace, part: String, st: TextStyle, adv: Float, track: Float, rtl: Boolean, own: Boolean, base: Int, fonts: FontFamily.Resolver, density: Density): Drawn {
+    val room = floor(adv + abs(track)).toInt() + 1
+    val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
+    val lead = leftInked(m, p, part, if (own) base else if (rtl) BidiBase.RTL else BidiBase.LTR) ?: return Drawn(layout, 0f, null)
+    val b = if (own) inkOf(m, p, part) else m.markInk(p, part, rtl, lead.c)
+    val dx = if (spacedAtEnds(m, p)) (if (own) inkOf(m, fp, part) else m.markInk(fp, part, rtl, lead.c)).left - b.left + lead.before * track else 0f
+    return Drawn(layout, dx, b)
+}
+
+private fun TextMeasurer.han(h: Han, ps: Paints, c: String, track: Float, fonts: FontFamily.Resolver, density: Density): Drawn =
+    h.drawn ?: drawn(ps.m, ps.han, ps.flatHan, c, ps.hanStyle, h.adv, track, false, false, BidiBase.LTR, fonts, density).also { h.drawn = it }
 
 fun TextMeasurer.word(
     text: String,
@@ -350,29 +412,29 @@ fun TextMeasurer.word(
         if (r.han) pen = pen.roundToInt().toFloat()
         val p = ps.paintFor(r)
         val part = t.substring(r.start, r.end)
-        val face = when (r.cjk) {
-            Cjk.Han -> style.copy(fontFamily = Fonts.cjk, fontSize = style.fontSize * Tok.fontHanEm)
-            Cjk.Noto -> style.copy(fontFamily = Fonts.cjk)
-            Cjk.Korean -> style.copy(fontFamily = Fonts.hangul)
-            Cjk.None, Cjk.Blank -> if (r.covered) style else regularStyle
-        }
         val dy = if (r.han) -rise else 0f
-        val own = one && !fixed
-        val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
         val fp = ps.flatFor(r)
-        val adv = if (one) levels.fold(0f) { w, q -> w + advance(m, fp, t, q.start, q.end, q.rtl) } else advance(m, fp, part, 0, part.length, r.rtl)
-        val room = floor(adv + abs(track)).toInt() + 1
-        val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
-        val lead = leftInked(m, p, part, if (own) base else if (r.rtl) BidiBase.RTL else BidiBase.LTR)
-        var dx = 0f
-        if (lead != null) {
-            val b = if (own) inkOf(m, p, part) else m.markInk(p, part, r.rtl, lead.c)
-            if (spacedAtEnds(m, p)) dx = (if (own) inkOf(m, fp, part) else m.markInk(fp, part, r.rtl, lead.c)).left - b.left + lead.before * track
-            val at = Rect(pen + b.left + dx, b.top + dy, pen + b.right + dx, b.bottom + dy)
+        val h = if (r.kept) ps.kept(part, track) else null
+        val adv = h?.adv ?: if (one) levels.fold(0f) { w, q -> w + advance(m, fp, t, q.start, q.end, q.rtl) } else advance(m, fp, part, 0, part.length, r.rtl)
+        val d = if (h != null) {
+            han(h, ps, part, track, fonts, density)
+        } else {
+            val own = one && !fixed
+            val face = when (r.cjk) {
+                Cjk.Han -> ps.hanStyle
+                Cjk.Noto -> style.copy(fontFamily = Fonts.cjk)
+                Cjk.Korean -> style.copy(fontFamily = Fonts.hangul)
+                Cjk.None, Cjk.Blank -> if (r.covered) style else regularStyle
+            }
+            val st = if (own) face.copy(textDirection = TextDirection.ContentOrLtr) else face.copy(textDirection = if (r.rtl) TextDirection.Rtl else TextDirection.Ltr)
+            drawn(m, p, fp, part, st, adv, track, r.rtl, own, base, fonts, density)
+        }
+        d.ink?.let { b ->
+            val at = Rect(pen + b.left + d.dx, b.top + dy, pen + b.right + d.dx, b.bottom + dy)
             ink = ink?.let { union(it, at) } ?: at
         }
-        out += WordRun(layout, pen, dx - layout.getLineLeft(0), dy)
-        if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + reportedTracks(m, p, fp, track, part, r.rtl) * track
+        out += WordRun(d.layout, pen, d.dx - d.layout.getLineLeft(0), dy)
+        if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + (h?.tracks ?: reportedTracks(m, p, fp, track, part, r.rtl)) * track
     }
     val width = widthOf(if (lacked == null) levels else pieces, t, ps, track, run || !bidiPlain(t, base))
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
