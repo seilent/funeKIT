@@ -23,6 +23,7 @@ import net.seilent.funekit.kit.groundBands
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
+import net.seilent.funekit.kit.clearOf
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.letterGlowOf
 import net.seilent.funekit.kit.letterTile
@@ -50,10 +51,13 @@ import net.seilent.funekit.screens.music.hub.KIND_TILE
 import net.seilent.funekit.screens.music.hub.TileLights
 import net.seilent.funekit.screens.music.hub.glowing
 import net.seilent.funekit.screens.music.hub.tileLights
+import kotlin.math.max
 import kotlin.math.min
 import net.seilent.funekit.kit.thumb as drawThumb
 
-class ColInk(val title: List<Word>, val artist: Word, val tracks: List<Word>, val box: BoxInk?)
+class ColInk(val title: List<Word>, val artist: Word, val tracks: List<Word>, val box: BoxInk?) {
+    val clear: List<Int> = (title + artist + tracks.take(1)).zipWithNext(::clearOf)
+}
 
 class AlbumColDraw(
     val m: AlbumColModel,
@@ -109,14 +113,17 @@ class AlbumColDraw(
         if (k == null) return
         clipRect(geo.textX.toFloat(), 0f, geo.right.toFloat(), side.toFloat()) {
             val tc = if (e.accent) accent else Ink.white
+            val n = k.title.size
+            var line = geo.titleAt(0)
             k.title.forEachIndexed { i, w ->
-                word(w, geo.textX.toFloat(), geo.titleAt(i).toFloat(), tc, Roles.albcolTitle.alpha)
-                rec?.word("$name.title$i", w, geo.textX.toFloat(), geo.titleAt(i).toFloat(), Roles.albcolTitle.alpha, tc)
+                if (i > 0) line += max(geo.titleAt(i) - geo.titleAt(i - 1), k.clear[i - 1])
+                word(w, geo.textX.toFloat(), line.toFloat(), tc, Roles.albcolTitle.alpha)
+                rec?.word("$name.title$i", w, geo.textX.toFloat(), line.toFloat(), Roles.albcolTitle.alpha, tc)
             }
-            val line = geo.artistAt(k.title.size)
+            line += max(geo.artistAt(n) - geo.titleAt(max(1, n) - 1), if (n > 0) k.clear[n - 1] else 0)
             word(k.artist, geo.textX.toFloat(), line.toFloat(), Ink.white, Roles.albcolArtist.alpha)
             rec?.word("$name.artist", k.artist, geo.textX.toFloat(), line.toFloat(), Roles.albcolArtist.alpha)
-            var y = line + geo.trackDrop
+            var y = line + max(geo.trackDrop, k.clear.getOrElse(n) { 0 })
             for ((i, w) in k.tracks.withIndex()) {
                 if (y + geo.tail > side) break
                 word(w, geo.textX.toFloat(), y.toFloat(), Ink.white, Roles.sectionLabel.alpha)

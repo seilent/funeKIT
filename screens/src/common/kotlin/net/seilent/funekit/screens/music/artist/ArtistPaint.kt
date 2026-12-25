@@ -37,6 +37,7 @@ import net.seilent.funekit.kit.Tiles
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
+import net.seilent.funekit.kit.clearOf
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.groundBands
@@ -87,7 +88,9 @@ private const val KIND_GLOW = "glow"
 
 private val RING_GLYPHS = listOf(Glyphs.play, Glyphs.plus, Glyphs.shuffle)
 
-class AlbumInk(val title: List<Word>, val year: Word, val box: BoxInk?)
+class AlbumInk(val title: List<Word>, val year: Word, val box: BoxInk?) {
+    val clear: List<Int> = title.zipWithNext(::clearOf)
+}
 
 fun DrawScope.detailRing(g: Glyph, i: Int, cx: Int, cy: Int, d: Int, l: RingLook, s: Scale, rec: DrawRecord?, n: String, a: Float = 1f) {
     val stroke = px(if (l.focused) Tok.ringStrokeFocused else Tok.ringStrokeIdle, s.stdPpu)
@@ -226,19 +229,20 @@ class ArtistDraw(
         val glow = if (lit && !accentOff) null else look.glow?.let { RowGlow(if (look.back) pn.glow.back else pn.glow.glow, it) }
         if (glow != null) {
             val tp = rolePx(Roles.detailTitle, s, s.stdPpu)
-            val texts = k.title.mapIndexed { i, w -> GlowText(w, pen64(geo.textX.toFloat()), titleAt(i), tp) }
+            val texts = k.title.mapIndexed { i, w -> GlowText(w, pen64(geo.textX.toFloat()), titleAt(k, i), tp) }
             pressGlow(glow.glow, texts, Edges(geo.textX, 0, geo.right, clipBottom.toInt()), s.ppu, glow.level)
             val reach = px(Tok.pressGlowDilate, s.ppu) + px(Tok.pressGlow, s.ppu)
             (rec as? GridRecord)?.edges("$n.glow", KIND_GLOW, Edges(geo.textX - reach, 0, geo.right, clipBottom.toInt()), Ink.white, glow.level)
         }
         clipRect(geo.textX.toFloat(), 0f, geo.right.toFloat(), clipBottom) {
             k.title.forEachIndexed { i, w ->
-                val y = titleAt(i).toFloat()
+                val y = titleAt(k, i).toFloat()
                 word(w, geo.textX.toFloat(), y, if (lit) accent else Ink.white, if (lit) 1f else al)
                 rec?.word("$n.title$i", w, geo.textX.toFloat(), y, if (lit) 1f else al, if (lit) accent else Ink.white)
             }
             if ((a.year ?: 0) > 0) {
-                val y = yearAt(k.title.size).toFloat()
+                val rows = max(1, k.title.size)
+                val y = (titleAt(k, rows - 1) + yearAt(rows) - titleAt(rows - 1)).toFloat()
                 word(k.year, geo.textX.toFloat(), y, Ink.white, Roles.detailSub.alpha)
                 rec?.word("$n.year", k.year, geo.textX.toFloat(), y, Roles.detailSub.alpha)
             }
@@ -246,6 +250,8 @@ class ArtistDraw(
     }
 
     private fun titleAt(i: Int): Int = px64(fx(Tok.detailTitleDrop) + fx(Tok.detailTitlePitch) * i, fx(s.stdPpu))
+
+    private fun titleAt(k: AlbumInk, i: Int): Int = (1..i).fold(titleAt(0)) { y, n -> y + max(titleAt(n) - titleAt(n - 1), k.clear[n - 1]) }
 
     private fun yearAt(n: Int): Int = px64(fx(Tok.detailTitleDrop) + fx(Tok.detailTitlePitch) * (maxOf(1, n) - 1) + fx(Tok.detailSubPitch), fx(s.stdPpu))
 
