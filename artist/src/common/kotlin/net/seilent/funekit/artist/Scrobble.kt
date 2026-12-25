@@ -239,6 +239,8 @@ class ListenBrainz(
     private val agent: Agent,
 ) {
     fun validate(token: String, run: HttpRun?): String? {
+        val t = token.trim()
+        if (t.isEmpty() || t.any { it !in '!'..'~' }) return null
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
         val r = http.get("$base/1/validate-token", headers(token), run)
