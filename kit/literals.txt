@@ -243,7 +243,7 @@ net/seilent/funekit/kit/saver/SaverFx.kt PHASES 4 fos player/board/a105.h:285 pe
 net/seilent/funekit/kit/saver/SaverFx.kt CORNERS 4 fos player/ui/saver.cpp:2341 a box or the screen has four corners (funeOS ui/saver.cpp place, region, quads_of, glyph_rect)
 net/seilent/funekit/kit/saver/SaverFx.kt GRID_MS 16L fos player/ui/saver.h:110 the crossing checks run on a 16 ms grid (funeOS ui/saver.h kGridMs)
 net/seilent/funekit/kit/saver/SaverFx.kt CROSS_FRAMES 15 fos player/ui/saver.h:111 crossing text may touch for 15 frames at most (funeOS ui/saver.h kCrossFrames)
-net/seilent/funekit/kit/saver/SaverFx.kt GLYPH_STEPS 640 fos player/ui/saver.h:113 the glyph steps an arrange pass may spend (funeOS ui/saver.h kGlyphSteps)
+net/seilent/funekit/kit/saver/SaverFx.kt GLYPH_STEPS 640 FB FB-saver-arrange the glyph steps an arrange pass may spend
 net/seilent/funekit/kit/saver/SaverFx.kt LEAD_MS 1500L fos player/ui/saver.h:119 a show's glyphs and a time lane's relay are laid 1.5 s ahead (funeOS ui/saver.h kLeadMs)
 net/seilent/funekit/kit/saver/SaverFx.kt SLOT_LEAD_MS 2000L fos player/board/r1.h:280 the shown saver asks its art slot again 2 s ahead of a scene change or a tile lane's lead on a board with a slot lead (funeOS kSaverSlotLeadMs, 0 on v1.h:264, a105.h:286, pb.h:251; slot_wanted saver.cpp:8233-8247)
 net/seilent/funekit/kit/saver/SaverFx.kt DIAG 45 fos player/ui/saver.cpp:94 a turned lane runs at 45 or -45 degrees (funeOS ui/saver.cpp turned)
@@ -265,8 +265,8 @@ net/seilent/funekit/kit/saver/SaverArrange.kt PASSES 7 fos player/ui/saver.cpp:2
 net/seilent/funekit/kit/saver/SaverArrange.kt LAST_PASS 6 fos player/ui/saver.cpp:2952 the last of the 7 arrange passes (funeOS ui/saver.cpp arrange)
 net/seilent/funekit/kit/saver/SaverCopies.kt TEN_MIN 600000L fos player/ui/saver.cpp:2909 a time lane grows a digit at 10 minutes (funeOS ui/saver.cpp arrange)
 net/seilent/funekit/kit/saver/SaverCopies.kt HOUR 3600000L fos player/ui/saver.cpp:2910 a time lane grows a digit and a colon at an hour (funeOS ui/saver.cpp arrange)
-net/seilent/funekit/kit/saver/SaverArrange.kt REF_W 272L fos player/ui/saver.cpp:3164 the reference panel width a wider panel's window is cut to (funeOS ui/saver.cpp kRefW, ref_window)
-net/seilent/funekit/kit/saver/SaverArrange.kt REF_H 480L fos player/ui/saver.cpp:3164 the reference panel height (funeOS ui/saver.cpp kRefH, ref_window)
+net/seilent/funekit/kit/saver/SaverArrange.kt REF_W 272L FB FB-saver-arrange the reference panel width a wider panel's window is cut to
+net/seilent/funekit/kit/saver/SaverArrange.kt REF_H 480L FB FB-saver-arrange the reference panel height a wider panel's window is cut by
 net/seilent/funekit/kit/saver/SaverCopies.kt SUB_MAX 63 fos player/ui/saver.cpp:2911 a time lane's growth rounds up to whole px (funeOS ui/saver.cpp arrange + 63)
 net/seilent/funekit/kit/saver/SaverArrange.kt TWO 2 fos player/ui/saver.cpp:3158 bisection midpoints, pairs and halves (funeOS ui/saver.cpp reach, extent arrays, region)
 net/seilent/funekit/kit/saver/SaverCopies.kt TWO 2 fos player/ui/saver.cpp:4817 pairs of copies and parts (funeOS ui/saver.cpp lane_copy_range, keep_glyphs, kept_letter)
