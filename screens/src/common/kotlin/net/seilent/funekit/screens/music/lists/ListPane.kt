@@ -64,6 +64,7 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     val fade = ThumbFade()
     var paging: Paging? = null
     var whole: List<Row>? = null
+    private var held: Row? = null
     var pitch = 1
     var view = 0
     val aim = Aim(track)
@@ -164,10 +165,17 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
 
     fun down(r: Int, size: Int, at: Long) {
         val was = focus.row
+        held = row(r)
         focus.set(r, size, at, true)
         focus.setUnpress(was)
         press.down(r, at)
         glow.arm(r, at)
+    }
+
+    internal fun seat(r: Int): Int {
+        val h = held ?: return r
+        val rows = whole ?: return r
+        return rows.indexOfFirst { it.kind == h.kind && it.id == h.id }
     }
 
     fun cut() {

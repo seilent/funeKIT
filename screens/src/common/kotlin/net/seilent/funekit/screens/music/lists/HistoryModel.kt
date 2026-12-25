@@ -96,14 +96,14 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
     fun stale(k: ViewKey): Boolean = seen != null && k != seen
 
     suspend fun load(v: LibraryView, k: ViewKey, now: Long) {
-        val first = seen == null
         val cap = Tok.history_rows.toInt()
-        for ((p, l) in listOf(Listing.History, Listing.NewAlbums).withIndex()) {
+        val read = listOf(Listing.History, Listing.NewAlbums).map { l -> v.page(l, 0, v.page(l, 0, 0).total).rows.take(cap) }
+        val first = seen == null
+        for ((p, rows) in read.withIndex()) {
             val pn = panes[p]
+            pn.aim.land()
             val keep = key(p, pn.focus.row)
             val screen = pn.focus.row * pn.pitch - pn.track.q
-            val total = v.page(l, 0, 0).total
-            val rows = v.page(l, 0, total).rows.take(cap)
             pn.whole = rows
             val n = rows.size
             if (first) {
