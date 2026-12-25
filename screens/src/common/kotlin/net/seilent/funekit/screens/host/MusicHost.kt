@@ -3417,18 +3417,20 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(r) {
             snapshotFlow { r.text }.drop(1).collect { entryStamp() }
         }
+        val height = Screens.host.rootHeight()
         LaunchedEffect(r, ime) {
             snapshotFlow { Triple(r.live, idle?.away == true, ime.target()) }.collect { (live, away, b) ->
                 when {
-                    !live -> r.armed = false
-                    b > 0 -> if (!away) r.armed = true
-                    !r.armed -> Unit
+                    !live -> r.armedAt = 0
+                    b > 0 -> if (!away) r.armedAt = height()
+                    r.armedAt == 0 -> Unit
                     away -> {
-                        r.armed = false
+                        r.armedAt = 0
                         r.fell = true
                     }
+                    r.armedAt != height() -> r.armedAt = 0
                     else -> {
-                        r.armed = false
+                        r.armedAt = 0
                         stack.backed()
                         entryBack(r)
                     }

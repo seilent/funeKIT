@@ -20,7 +20,7 @@ class SearchQuery(first: String) {
     var open by mutableStateOf(false)
         private set
     var word by mutableStateOf("")
-    var armed = false
+    var armedAt = 0
     var fresh = false
     var landing by mutableStateOf(false)
     var commits by mutableIntStateOf(0)
@@ -35,7 +35,7 @@ class SearchQuery(first: String) {
     fun openField(committed: String) {
         text = committed
         word = ""
-        armed = false
+        armedAt = 0
         fresh = true
         open = true
         opens++
@@ -48,7 +48,7 @@ class SearchQuery(first: String) {
     fun shut(committed: String) {
         text = committed
         word = ""
-        armed = false
+        armedAt = 0
         open = false
     }
 

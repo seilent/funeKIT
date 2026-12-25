@@ -7,7 +7,7 @@ FB-refusedline pending a list edit, heart or delete the link refuses as read onl
 FB-addline 2026-12-04 a queue add the seam refuses with a line shows that line, where funeOS's own add shows no toast on a refusal and its link words only a busy or not ready card, as card unavailable, absent at v0.6.1
 FB-saver-phone pending a phone session arms the saver only while it plays, where funeOS arms on an active phone source, paused too
 FB-entry-keys pending a typed entry's key area is Android's keyboard over the panel ground, the ground below the field with no soft keyboard
-FB-entry-fall pending the keyboard's hide after it rose runs the entry's back, so one back cancels as on funeOS
+FB-entry-fall pending the keyboard's hide at the window height it rose at runs the entry's back, so one back cancels as on funeOS
 FB-entry-reopen pending a store refusal after the entry closed toasts it and opens the entry again on the typed text while the page it was asked from still shows
 FB-browse-head pending a browse page section heading sits on a 35 u baseline in quickplayHeader at hubEdge, its tiles 5 u under it, and a later heading qpSectionGap under the tile row above, as funeCOMP's browse page
 FB-browse-field pending the browse page's search text sits on the pivot baseline at hubEdge in listPrimary, typed into the kit's hidden search field and drawn as the library search draws its own, with the cursor at the end, the text cut at the right hubEdge, at the left one too while open, and search in an empty field

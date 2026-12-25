@@ -77,7 +77,7 @@ class TypedRun internal constructor(val ask: TypedAsk, val over: Overlay) {
         internal set
     var hides by mutableIntStateOf(0)
         internal set
-    internal var armed = false
+    internal var armedAt = 0
     internal var fell = false
     internal var up = false
     internal var leave: (() -> Unit)? = null

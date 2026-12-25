@@ -99,10 +99,17 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
     LaunchedEffect(q, state) {
         snapshotFlow { state.text.toString() }.collect { t -> if (q.open && t != q.text) typedNow.value(t) }
     }
+    val height = Screens.host.rootHeight()
     LaunchedEffect(q, ime) {
         snapshotFlow { q.open to ime.target() }.collect { (open, b) ->
             if (!open) return@collect
-            if (b > 0) q.armed = true else if (q.armed) closeNow.value()
+            if (b > 0) {
+                q.armedAt = height()
+            } else if (q.armedAt != 0) {
+                val put = q.armedAt == height()
+                q.armedAt = 0
+                if (put) closeNow.value()
+            }
         }
     }
     Kit.host.Back(q.open) { closeNow.value() }
