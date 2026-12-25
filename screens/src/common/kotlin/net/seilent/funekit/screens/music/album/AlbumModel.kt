@@ -255,6 +255,12 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun row(i: Int): Row? = paging.window?.row(i)
 
+    internal fun rowOf(song: Long): Int {
+        val w = paging.window ?: return -1
+        val i = w.rows.indexOfFirst { it.id == song }
+        return if (i < 0) -1 else w.offset + i
+    }
+
     internal val isBook: Boolean get() = paging.window?.rows?.firstOrNull()?.book ?: book
 
     internal val ringCount: Int get() = if (isBook) BOOK_RINGS else ALBUM_RING_X.size
@@ -420,15 +426,16 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
             loads++
             return false
         }
+        val old = paging.window
+        val n = v.page(Listing.AlbumTracks(id), 0, 0).total
+        paging.show(v, 0, max(0, n - 1))
+        aim.land()
         head = h
         gone = false
-        val key = row(focus.row)?.id
-        val off = track.topOf(focus.row) - track.q
-        val l = Listing.AlbumTracks(id)
-        total = v.page(l, 0, 0).total
+        total = n
         gen = v.generation
-        paging = Paging(l)
-        paging.show(v, 0, max(0, total - 1))
+        val key = old?.row(focus.row)?.id
+        val off = track.topOf(focus.row) - track.q
         val w = paging.window
         val r = (key?.let { k -> w?.rows?.indexOfFirst { it.id == k }?.takeIf { it >= 0 }?.plus(w.offset) } ?: focus.row).coerceIn(0, max(0, total - 1))
         press.reset()

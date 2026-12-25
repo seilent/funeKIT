@@ -214,6 +214,9 @@ fun AlbumColLayer(
         } else {
             var started = false
             var valid = false
+            var letter = -1
+            var album = NO_ALBUM
+            fun held(): Int = if (letter >= 0) m.map?.rowOf(letter) ?: -1 else m.rowOf(album)
             Tap(
                 onPress = {},
                 onCancel = {
@@ -227,13 +230,13 @@ fun AlbumColLayer(
                     m.poke()
                 },
                 onTap = {
-                    if (valid) {
+                    val at = held()
+                    if (at >= 0) {
                         m.press.tap(now())
-                        m.aimTo(scrollInto(m.track.topOf(r), m.track.topOf(r + 1) - m.track.topOf(r), m.track))
-                        val l = m.letterAt(r)
-                        val row = m.row(r)
-                        if (l >= 0) {
-                            onJump(l)
+                        m.aimTo(scrollInto(m.track.topOf(at), m.track.topOf(at + 1) - m.track.topOf(at), m.track))
+                        val row = m.row(at)
+                        if (letter >= 0) {
+                            onJump(letter)
                         } else if (row != null && r == m.ringRow) {
                             if (!onAlbumRing(row)) m.press.untap(now())
                         } else if (row != null) {
@@ -243,7 +246,7 @@ fun AlbumColLayer(
                     }
                 },
                 onLong = {
-                    val target = if (valid) m.target(r) else null
+                    val target = m.target(held())
                     if (target != null && onSheet(target)) {
                         m.press.reset()
                         m.poke()
@@ -258,8 +261,10 @@ fun AlbumColLayer(
                         val at = now()
                         if (r < m.count && (m.letterAt(r) >= 0 || m.row(r) != null)) {
                             valid = true
+                            letter = m.letterAt(r)
+                            album = m.row(r)?.id ?: NO_ALBUM
                             m.focus.set(r, m.count, at, true)
-                            m.ringRow = if (m.letterAt(r) < 0 && geo.ringAt(o.x, o.y - s.headerDrop - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
+                            m.ringRow = if (letter < 0 && geo.ringAt(o.x, o.y - s.headerDrop - geo.boxTop + t.over + t.px - t.topOf(r))) r else -1
                             m.press.down(r, at)
                             m.poke()
                         }

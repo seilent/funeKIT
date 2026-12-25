@@ -123,8 +123,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         private set
     var map: HubMap? by mutableStateOf(null)
         private set
-    var paging by mutableStateOf(Paging(listing))
-        private set
+    val paging = Paging(listing)
     var gen = -1L
         private set
     val jumpGrid = JumpGrid()
@@ -140,6 +139,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     val art = mutableStateMapOf<ArtKey, HeldArt?>()
     internal val cover = CoverSize()
     val tracks = mutableStateMapOf<Long, List<String>>()
+    private val named = HashSet<Long>()
     var playing by mutableLongStateOf(NO_ALBUM)
     var hidden by mutableLongStateOf(NO_ALBUM)
     var opened = false
@@ -200,9 +200,14 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
 
     suspend fun load(v: LibraryView) {
         val s = v.sections(listing)
+        write(s, hubMap(s), v.generation)
+    }
+
+    private fun write(s: ByteArray, m: HubMap, generation: Long) {
         sections = s
-        map = hubMap(s)
-        gen = v.generation
+        map = m
+        gen = generation
+        named.clear()
         loads++
     }
 
@@ -215,6 +220,17 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         track.count(n, track.first)
         if (t != null) t.toRow(at) else track.toRow(at)
         counted = map
+    }
+
+    private fun stand(by: Int, at: Int, now: Long) {
+        aim.land()
+        val n = count
+        val top = track.first + by
+        lists.firstOrNull()?.count(n, top) ?: track.count(n, top)
+        counted = map
+        if (n == 0) focus.attach()
+        focus.set(at, n, now, false)
+        afterScroll(now)
     }
 
     fun jump(section: Int, now: Long): Boolean {
@@ -248,8 +264,9 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         if (most <= 0) return
         for (r in max(0, firstRow)..min(count - 1, lastRow)) {
             val a = row(r) ?: continue
-            if (a.id in tracks) continue
+            if (a.id in named) continue
             tracks[a.id] = v.page(Listing.AlbumTracks(a.id), 0, most).rows.map { it.title }
+            named += a.id
         }
     }
 
@@ -281,6 +298,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         val unread = ids.isEmpty() && count > 0
         for (k in art.keys.toList()) if (k !in keys && !(unread && art[k] != null && (k as? ArtKey.Cover)?.ref is ArtRef.Track)) art.remove(k)
         for (k in tracks.keys.toList()) if (k !in ids) tracks.remove(k)
+        named.retainAll(ids)
     }
 
     fun entry(r: Int): ColEntry {
@@ -300,16 +318,15 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         return ColLook(focusShown && r == focus.row, press.lit(r, now), press.ring(r, now))
     }
 
+    internal fun rowOf(album: Long): Int =
+        (track.first..min(count - 1, track.rowAt(track.q + track.view - 1))).firstOrNull { row(it)?.id == album } ?: -1
+
     fun rectOf(album: Long): Edges? {
         val g = geo ?: return null
-        val n = count
-        if (n == 0) return null
-        for (r in track.first..min(n - 1, track.rowAt(track.q + g.view - 1))) {
-            if (row(r)?.id != album) continue
-            val top = g.rowTop(track, r)
-            return Edges(0, top, g.side, top + g.side)
-        }
-        return null
+        val r = rowOf(album)
+        if (r < 0) return null
+        val top = g.rowTop(track, r)
+        return Edges(0, top, g.side, top + g.side)
     }
 
     override fun cell(album: Long): Boolean {
@@ -319,32 +336,29 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     }
 
     suspend fun migrate(v: LibraryView, now: Long) {
+        val old = map ?: return
+        val was = paging.window
         val first = track.first
-        val onLetter = map?.indexAt(first)?.let { it < 0 } == true
-        val topKey = if (onLetter) null else (first until count).firstNotNullOfOrNull { row(it) }?.id
-        val topSection = map?.sectionAt(first, 0, sections ?: ByteArray(0)) ?: -1
-        paging = Paging(listing)
-        tracks.clear()
-        load(v)
-        val m = map ?: return
+        val sec = letterAt(first)
+        val top = if (sec >= 0) first else (first until count).firstOrNull { row(it) != null } ?: first
+        val album = row(top)?.id
+        val s = v.sections(listing)
+        val m = hubMap(s)
+        val to = if (sec >= 0) {
+            m.rowOf(sec)
+        } else {
+            album?.let { paging.migrate(v, Kind.Album, it, old.indexAt(top)) }?.takeIf { it.found }?.let { m.rowOfIndex(it.at) } ?: -1
+        }
+        val by = if (to >= 0) to - top else 0
+        val rows = track.rowAt(track.view) + 1
+        val from = min(track.first + by, m.count - rows)
+        m.indices(from, from + rows)?.let { paging.show(v, it.first, it.last) }
+        val held = was?.row(old.indexAt(focus.row))?.id
+        val w = paging.window
+        val at = w?.rows?.indexOfFirst { it.id == held }?.takeIf { it >= 0 }?.let { m.rowOfIndex(w.offset + it) } ?: (focus.row + by)
+        write(s, m, v.generation)
         press.reset()
-        if (m.count == 0) return
-        val at = topKey?.let { v.indexOf(listing, Kind.Album, it) }
-        if (at != null) {
-            place(m.rowOfIndex(at), now)
-            return
-        }
-        if (topSection >= 0) {
-            for (d in 0 until Section.count) {
-                for (sec in listOf(topSection - d, topSection + d)) {
-                    if (m.has(sec)) {
-                        place(m.rowOf(sec), now)
-                        return
-                    }
-                }
-            }
-        }
-        place(0, now)
+        stand(by, at, now)
     }
 
     fun animating(now: Long): Boolean = focus.animating(now) || press.staleIn(track.drawFirst, track.rowAt(track.q + track.view - 1), 1, now) || fade.fading(now)
@@ -389,5 +403,6 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
         lists = emptyList()
         art.clear()
         tracks.clear()
+        named.clear()
     }
 }

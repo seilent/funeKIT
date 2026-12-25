@@ -239,6 +239,8 @@ fun AlbumLayer(
         } else {
             var started = false
             var valid = false
+            var song: Long? = null
+            fun held(): Int = song?.let(m::rowOf) ?: -1
             Tap(
                 onPress = {},
                 onCancel = {
@@ -253,15 +255,16 @@ fun AlbumLayer(
                     m.poke()
                 },
                 onTap = {
-                    if (valid) {
+                    val at = held()
+                    if (at >= 0) {
                         m.press.tap(now())
-                        m.aimTo(m.intoView(r))
-                        if (!play(r)) m.press.untap(now())
+                        m.aimTo(m.intoView(at))
+                        if (!play(at)) m.press.untap(now())
                         m.poke()
                     }
                 },
                 onLong = {
-                    val target = if (valid) m.target(r) else null
+                    val target = m.target(held())
                     if (target != null && onSheet(target)) {
                         m.press.reset()
                         m.glow.off()
@@ -275,8 +278,10 @@ fun AlbumLayer(
                     if (!started) {
                         started = true
                         val at = now()
-                        if (r < m.count && m.row(r) != null) {
+                        val row = if (r < m.count) m.row(r) else null
+                        if (row != null) {
                             valid = true
+                            song = row.id
                             m.focus.set(r, m.count, at, true)
                             m.onRings = false
                             m.press.down(r, at)
