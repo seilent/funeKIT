@@ -161,7 +161,6 @@ fun NowPlayingLayer(
     bandX: Int = 0,
     grow: Bleed = Bleed(),
     halfInks: List<NpInks>,
-    under: () -> Boolean = { false },
     still: NpStill = NpStill.Live,
     drawn: NpDrawn? = null,
 ) {
@@ -179,19 +178,17 @@ fun NowPlayingLayer(
     val visibleNow by rememberUpdatedState(visible)
     val asleepNow by rememberUpdatedState(asleep)
     val frozenNow by rememberUpdatedState(frozen)
-    val underNow by rememberUpdatedState(under)
     val nowNow by rememberUpdatedState(now)
     val halvesNow by rememberUpdatedState(halves)
     val inksNow by rememberUpdatedState(halfInks)
-    val held = remember(m) { derivedStateOf { frozenNow && !underNow() } }
     LaunchedEffect(m) {
-        fun seen() = listOf(m.revision, m.lyrics.revision, held.value, visibleNow, m.lyricsShown(), m.keySeeking, m.art, artNow, inksNow)
+        fun seen() = listOf(m.revision, m.lyrics.revision, frozenNow, visibleNow, m.lyricsShown(), m.keySeeking, m.art, artNow, inksNow)
         while (true) {
             if (asleepNow) snapshotFlow { asleepNow }.first { !it }
             var more = false
             val was = withFrameMillis { at ->
                 if (visibleNow && (m.art == null || artNow != null)) m.bare = if (artNow == null) m.shown.track else null
-                m.stepTo(at, !held.value)
+                m.stepTo(at, !frozenNow)
                 beat[0] = npNanosAt(at)
                 frame = at
                 more = visibleNow && inksNow.any { it.wrapLyrics(at) }
@@ -262,7 +259,7 @@ fun NowPlayingLayer(
             val on = m.lyrics.on(variant)
             val lyricsNow = lyr && (!variant || m.lyrics.phoneLyrics) && (if (fade != null && fade.from) !on else on)
             val k = fade?.alpha ?: 1f
-            val cut = held.value
+            val cut = !visible
             val back = rememberLook(m, hideFocus, snap, covered = cut) { npBackLook(m, clock(), hideFocus) }
             val text = rememberLook(m, halves, covered = cut) { halves.map { npTextLook(m, it.g, clock()) } }
             val mark = rememberLook(m, covered = cut) { npMarkLook(m, clock()) }

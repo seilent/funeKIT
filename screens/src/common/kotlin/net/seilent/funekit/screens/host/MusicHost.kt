@@ -3254,7 +3254,6 @@ class MusicHost<S : Any> internal constructor(
                             bandX = npX,
                             grow = grow,
                             halfInks = npHalfInks,
-                            under = ::npUnder,
                             still = when {
                                 !saver.up || stack.top != sc -> NpStill.Live
                                 saver.hiding -> if (hideReady && !(np.lyricsShown() && np.lyrics.blank)) NpStill.Hide else NpStill.Live
@@ -3803,12 +3802,6 @@ class MusicHost<S : Any> internal constructor(
         if (l.fading(t)) l.land(np.variant)
         val track = np.shown.track ?: return null
         return if (!l.shown(np.variant) || l.track != track || l.lines.isEmpty()) null else track
-    }
-
-    private fun npUnder(): Boolean {
-        val over = stack.overlay ?: return false
-        val r = fieldRun ?: return false
-        return r.track != null && r.over === over && !stack.moving && stack.top?.let(::isNp) == true
     }
 
     private fun offsetGone(track: Long): Boolean {
