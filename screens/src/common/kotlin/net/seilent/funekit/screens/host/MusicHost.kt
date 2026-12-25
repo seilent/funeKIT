@@ -2218,7 +2218,16 @@ class MusicHost<S : Any> internal constructor(
         }
         if (t.kind == SheetKind.Queue && word != INFO) {
             val q = queueOf(stack.top) ?: return true
-            scope.launch(FailFast) { act("queue", QUEUE) { q.verb(word, t.slot, t.revision, s, now()) } }
+            scope.launch(FailFast) {
+                act("queue", QUEUE) {
+                    try {
+                        q.verb(word, t.slot, t.revision, s, now())
+                    } catch (e: Refused) {
+                        if (e.text.isNotBlank()) toast.show(now(), e.text, e.title)
+                        throw e
+                    }
+                }
+            }
             return true
         }
         if (word == RENAME_PLAYLIST) {

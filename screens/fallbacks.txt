@@ -5,6 +5,7 @@ FB-nopress 2026-11-15 a settings row its supplier marks takes the focus on a dow
 FB-serviceheart pending a service row shows no heart: its heart state has no seam source
 FB-refusedline pending a list edit, heart or delete the link refuses as read only shows card read only over no second line from a host that hands over the first line alone, where funeOS shows check it on a computer: the seam takes a second line, and funeOS's link answer carries it since v0.6.1 for a list edit and a heart, none for a delete
 FB-addline 2026-12-04 a queue add the seam refuses with a line shows that line, where funeOS's own add shows no toast on a refusal and its link words only a busy or not ready card, as card unavailable, absent at v0.6.1
+FB-queueline pending a queue row's remove, play next or move the seam refuses with a line shows that line, where funeOS's own queue refuses none of them
 FB-saver-phone pending a phone session arms the saver only while it plays, where funeOS arms on an active phone source, paused too
 FB-entry-keys pending a typed entry's key area is Android's keyboard over the panel ground, the ground below the field with no soft keyboard
 FB-entry-fall pending the keyboard's hide at the window height it rose at runs the entry's back, so one back cancels as on funeOS
