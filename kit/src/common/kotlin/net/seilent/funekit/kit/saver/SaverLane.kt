@@ -198,6 +198,8 @@ internal class Lane(val spec: Spec) {
     var block = Blocker()
     var pieced = false
     var gave = false
+    var cutter = -1
+    var barred = 0
     var brkCopy = 0
     var brkKeep = 0
     var brkEdge = 0L
@@ -252,6 +254,8 @@ internal class Lane(val spec: Spec) {
         it.block = block.copy()
         it.pieced = pieced
         it.gave = gave
+        it.cutter = cutter
+        it.barred = barred
         it.brkCopy = brkCopy
         it.brkKeep = brkKeep
         it.brkEdge = brkEdge

@@ -55,6 +55,8 @@ internal fun SaverScenes.arrange(from: Long) {
             l.kept = -1
             l.cutBy = -1
             l.cutFell = false
+            l.cutter = -1
+            l.barred = 0
             lay(l)
             l.skip = sp.src != Src.Art && l.t.g.isEmpty()
             if (!l.skip) place(l)
@@ -659,6 +661,7 @@ internal fun SaverScenes.cutBlocker(y: Int, v: List<Need>, cap: Long, from: Long
     if (Y.block.lane < 0) return NEVER
     val K = lanes[Y.block.lane]
     if (K.spec.size >= giantCjk && K.period == 0 && K.spec.src != Src.Time) return NEVER
+    if (((K.barred shr y) and 1) != 0) return NEVER
     if (K.spec.src == Src.Art || K.spec.src == Src.First || K.t0 <= from || (K.period != 0 && K.count == 0) || K.t.g.size < TWO) return NEVER
     val full = K.t.g
     val fcut = K.t.cut
@@ -736,6 +739,7 @@ internal fun SaverScenes.cutBlocker(y: Int, v: List<Need>, cap: Long, from: Long
     K.kept = pick
     K.cutBy = if (chose < 0) -1 else chose - sceneAt
     K.cutFell = fell
+    K.cutter = y
     Y.block.keep = pick
     Y.block.len64 = if (x1 > x0) (x1 - x0).toLong() * SUB else 0L
     return d
@@ -760,7 +764,7 @@ internal fun SaverScenes.leads(y: Int, skip: Int): Boolean {
 
 private class Fix(val k: Int = -1, val copy: Int = 0, val keep: Int = 0, val add: Int = 0, val dt: Long = 0, val hold: Long = 0)
 
-private class Was(val g: List<G>, val cut: Int, val kept: Int, val span: Array<Span>, val by: Long, val fell: Boolean)
+private class Was(val g: List<G>, val cut: Int, val kept: Int, val span: Array<Span>, val by: Long, val fell: Boolean, val cutter: Int)
 
 internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
     if (lanes[y].skip || v.isEmpty()) return
@@ -1146,7 +1150,7 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
         val was = ArrayList<Was>()
         for (nd in once) {
             val K = lanes[nd.k]
-            was += Was(K.t.g, K.t.cut, K.kept, arrayOf(K.span[0].copy(), K.span[1].copy()), K.cutBy, K.cutFell)
+            was += Was(K.t.g, K.t.cut, K.kept, arrayOf(K.span[0].copy(), K.span[1].copy()), K.cutBy, K.cutFell, K.cutter)
         }
         if (once.isNotEmpty() && cutBlocker(y, once, cap, from, 1) != NEVER) {
             seen.clear()
@@ -1161,6 +1165,7 @@ internal fun SaverScenes.hold(y: Int, v: List<Need>, from: Long) {
                     K.kept = was[j].kept
                     K.cutBy = was[j].by
                     K.cutFell = was[j].fell
+                    K.cutter = was[j].cutter
                 }
                 j++
             }

@@ -368,6 +368,8 @@ class SaverScenes(
                 l.kept = -1
                 l.cutBy = -1
                 l.cutFell = false
+                l.cutter = -1
+                l.barred = 0
                 lay(l)
                 l.skip = l.skip || (l.spec.src != Src.Art && l.t.g.isEmpty())
             }
@@ -973,20 +975,32 @@ class SaverScenes(
     }
 
     internal fun layScene() {
-        assign()
-        if (!live()) return
-        for (l in lanes) {
-            lay(l)
-            l.skip = l.spec.src != Src.Art && l.t.g.isEmpty()
-            if (!l.skip) place(l)
-        }
-        arrange(-NEVER)
-        fit()
+        do {
+            assign()
+            if (!live()) return
+            for (l in lanes) {
+                lay(l)
+                l.skip = l.spec.src != Src.Art && l.t.g.isEmpty()
+                if (!l.skip) place(l)
+            }
+            arrange(-NEVER)
+            fit()
+        } while (live() && barCuts())
     }
 
-    private fun reword() {
-        words = wantWords
-        for (l in lanes) {
+    private fun barCuts(): Boolean {
+        var any = false
+        for (l in lanes) if (l.cutter >= 0 && lanes[l.cutter].skip) {
+            l.barred = l.barred or (1 shl l.cutter)
+            any = true
+        }
+        if (any) unlay()
+        return any
+    }
+
+    private fun unlay() {
+        for (i in lanes.indices) {
+            val l = lanes[i]
             l.t0 = sceneAt + secsMs(l.spec.inAt)
             l.across = toPx(l.spec.across)
             l.span[0] = Span()
@@ -994,7 +1008,15 @@ class SaverScenes(
             l.kept = -1
             l.cutBy = -1
             l.cutFell = false
+            l.cutter = -1
+            undoBreak(i)
         }
+    }
+
+    private fun reword() {
+        words = wantWords
+        for (l in lanes) l.barred = 0
+        unlay()
         layScene()
         if (!twin) askTiles()
         tileSet?.retain(lanes)
