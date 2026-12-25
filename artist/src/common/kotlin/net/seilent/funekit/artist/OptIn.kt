@@ -127,7 +127,7 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
             "bd8dae144dc585a7eb090e2071fe386bbe0df6ebcc47ee0d96d5ec5c23274530",
             "5caf39f825879e7982065e4402d7dde41be7ffcee984a0e1d273a7efb2b78f00",
         )
-        private const val EMPTY = "d41d8cd98f00b204e9800998ecf8427e"
+        private val STAND_INS = setOf("d41d8cd98f00b204e9800998ecf8427e", "e23066163f21176a822b54001ee648a2")
         const val XL = 1000
         const val REAL = 1500
         private val SIDE = Regex("/\\d+x\\d+-")
@@ -136,6 +136,8 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
 
         fun sized(url: String, side: Int): String = url.replace(SIDE, "/${side}x$side-")
 
-        fun picture(a: J, size: String): String? = a[size].str?.takeIf { u -> u.startsWith("http") && !u.contains("/artist//") && !u.contains("/artist/$EMPTY/") }
+        fun picture(a: J, size: String): String? = a[size].str?.takeIf { u -> u.startsWith("http") && !u.contains("/artist//") && !standIn(u) }
+
+        fun standIn(url: String): Boolean = STAND_INS.any { url.contains("/artist/$it/") }
     }
 }

@@ -437,7 +437,7 @@ class ArtistArt(
 
     fun imageId(e: ArtCache.Entry): String = extension(e.source)?.takeIf { e.id.isEmpty() }?.imageId(e.url) ?: ImageIds.of(e)
 
-    private fun placeholder(e: ArtCache.Entry) = e.source == Sources.DEEZER && (cache.sha(e) in placeholders || e.base in placeholders)
+    private fun placeholder(e: ArtCache.Entry) = e.source == Sources.DEEZER && (cache.sha(e) in placeholders || e.base in placeholders || Deezer.standIn(e.url))
 
     fun scanPlaceholders(): Int {
         synchronized(this) {
