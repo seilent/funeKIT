@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -178,8 +179,13 @@ fun artPickDraw(s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, de
     return ArtPickDraw(s) { t -> measurer.word(t, r, style, fonts, density, covers, s.board.fontHanMinPx) }
 }
 
+private fun DrawScope.pickGround(s: Scale) {
+    val drop = s.headerDrop.toFloat()
+    drawRect(Ink.black, Offset(0f, -drop), Size(size.width, size.height + drop))
+}
+
 fun DrawScope.pickContent(d: ArtPickDraw, m: ArtPickModel, rec: DrawRecord? = null, name: String = "") {
-    drawRect(Ink.black, Offset.Zero, size)
+    pickGround(d.s)
     val v = m.shown() ?: return
     val two = m.nexts()
     val photoH = d.photoH(two)
@@ -225,10 +231,11 @@ class ArtPickPaint(private val d: ArtPickDraw, private val m: ArtPickModel) : Pa
     override val top: Int = 0
     override val bottom: Int = d.s.heightPx
     override val count: Int = 1
+    override val above: Int = d.s.headerDrop
 
     override fun rowY(i: Int): Int = 0
 
-    override fun DrawScope.ground(leave: Float, arrive: Float) = drawRect(Ink.black, Offset.Zero, size)
+    override fun DrawScope.ground(leave: Float, arrive: Float) = pickGround(d.s)
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         if (i == 0) pickContent(d, m, rec, "$name.row0")
