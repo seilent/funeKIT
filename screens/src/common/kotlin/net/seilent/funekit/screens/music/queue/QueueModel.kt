@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.FocusTrack
 import net.seilent.funekit.kit.GlowPair
@@ -20,6 +22,7 @@ import net.seilent.funekit.api.Anchor
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.LibraryView
 import net.seilent.funekit.api.Listing
+import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.api.Stale
@@ -88,6 +91,7 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     override val aims: List<Aim> get() = listOf(pane.aim)
     val wake: Channel<Unit> get() = pane.wake
     private var seen: Triple<Long, Int, Int>? = null
+    private val syncing = Mutex()
 
     fun poke() = pane.poke()
 
@@ -183,12 +187,18 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
 
     fun changed(st: PlayerState): Boolean = keyOf(st) != seen
 
+    internal suspend fun follow(v: LibraryView, player: Player, now: Long, edited: Long? = null) = syncing.withLock {
+        val st = player.state.value
+        if (changed(st) || st.queueRevision == edited) sync(v, st, now)
+    }
+
     suspend fun sync(v: LibraryView, st: PlayerState, now: Long) {
         val key = pane.keyAt(focus.row)
         val off = focus.row * pitch - track.q
-        state(st)
+        if (st.queueRevision == seen?.first) state(st)
         paging.reload(v)
-        if (paging.window == null && size > 0) paging.show(v, 0, 0)
+        if (paging.window == null && st.queueSize > 0) paging.show(v, 0, 0)
+        state(st)
         shown = count()
         pane.reset()
         if (size == 0) {
@@ -256,9 +266,8 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         } catch (_: Stale) {
             return
         }
-        val st = p.state.value
-        src.viewed { v -> sync(v, st, now) }
-        place(if (to < 0) st.index + 1 else to, now, true)
+        src.viewed { v -> follow(v, p, now, rev) }
+        place(if (to < 0) index + 1 else to, now, true)
     }
 
     override fun drop() {

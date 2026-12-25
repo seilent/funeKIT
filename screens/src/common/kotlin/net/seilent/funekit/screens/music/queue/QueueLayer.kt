@@ -96,7 +96,7 @@ fun QueueLayer(
                                 m.show(v, st.index - AHEAD_ROWS, st.index + AHEAD_ROWS)
                                 m.open(st, now())
                             } else if (m.changed(st)) {
-                                m.sync(v, st, now())
+                                m.follow(v, src.player, now())
                             }
                         }
                     }
