@@ -193,12 +193,10 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
         val t = linkAfter(committed, query.text.trim())
         if (t.isEmpty()) return null
         query.shut(t)
-        if (t != committed) {
-            committed = t
-            focus = -1
-            engaged = false
-            list.requestScrollToItem(0)
-        }
+        committed = t
+        focus = -1
+        engaged = false
+        list.requestScrollToItem(0)
         return t
     }
 
