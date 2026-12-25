@@ -79,7 +79,7 @@ class Expired(val generation: Long) : Exception("generation $generation expired"
 
 class Stale(val revision: Long) : Exception("revision $revision stale")
 
-class Disconnected : Exception("player disconnected")
+open class Disconnected(message: String = "player disconnected") : Exception(message)
 
 class Busy(val text: String = "") : Exception(text.ifEmpty { "busy" })
 
