@@ -71,9 +71,41 @@ private const val VS17 = 0xE0100
 private const val VS256 = 0xE01EF
 private const val HAN_KEPT = 512
 private const val CLEAR = 2
+private const val BAND = "HO"
 
 fun clearOf(above: Word, below: Word): Int =
     if (above.text.none(::tallLetter) && below.text.none(::tallLetter)) 0 else ceil(above.inkBottom).toInt() + ceil(-below.inkTop).toInt() + CLEAR
+
+class InkLine(val word: Word, val style: TextStyle, val x: Float, val base: Int)
+
+private class InkRows(top: Float, bottom: Float) {
+    val top = floor(top).toInt()
+    val bottom = ceil(bottom).toInt()
+}
+
+fun TextMeasurer.liftLines(lines: List<InkLine>, left: Int, right: Int, role: Role, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Int> {
+    val at = IntArray(lines.size) { lines[it].base }
+    fun whole(w: Word) = InkRows(w.inkTop, w.inkBottom)
+    fun seen(l: InkLine): InkRows {
+        val w = l.word
+        if (l.x + w.inkLeft >= left && l.x + w.inkRight <= right) return whole(w)
+        val g = glyphInks(w.text, role, l.style, fonts, density, hanMinPx, base).filter { l.x + it.right > left && l.x + it.left < right }
+        return if (g.isEmpty()) InkRows(0f, 0f) else InkRows(g.minOf { it.top }, g.maxOf { it.bottom })
+    }
+    fun band(l: InkLine) = whole(word(BAND, role, l.style, fonts, density, covers, hanMinPx))
+    for (i in lines.lastIndex downTo 1) {
+        fun need(a: InkRows, b: InkRows) = Tok.markClearPx.roundToInt() - (at[i] + b.top - at[i - 1] - a.bottom)
+        val above = lines[i - 1]
+        val below = lines[i]
+        if (need(whole(above.word), whole(below.word)) <= 0) continue
+        val a = seen(above)
+        val b = seen(below)
+        val lift = need(a, b)
+        if (lift <= 0 || (b.top >= band(below).top && a.bottom <= band(above).bottom)) continue
+        for (k in 0 until i) at[k] -= lift
+    }
+    return at.toList()
+}
 
 class InkReach(private val up: Float, private val under: Float) {
     fun up(px: Int): Int = ceil(up * px).toInt()
@@ -480,13 +512,13 @@ fun TextMeasurer.word(
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
 
-fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float): List<Rect> {
+fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Rect> {
     val t = cased(text, role)
     val m = Kit.parts.words()
     val paint = m.face(style, fonts, density)
     val track = m.letterSpacing(paint) * m.size(paint)
     val ps = Paints(m, paint, paint, style, fonts, density)
-    val pieces = shown(t, whole(t, BidiBase.DEFAULT_LTR), ps, hanMinPx)
+    val pieces = shown(t, whole(t, base), ps, hanMinPx)
     val rise = hanRise(m, paint)
     val out = ArrayList<Rect>()
     var pen = 0f

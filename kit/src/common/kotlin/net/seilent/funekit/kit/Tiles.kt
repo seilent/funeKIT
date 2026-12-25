@@ -17,18 +17,15 @@ import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
-import net.seilent.funekit.fxOfPx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
-import kotlin.math.floor
-import kotlin.math.max
 
 private const val HALF = 2
 private const val PEN = 64
 
-class BoxInk(val lines: List<Word>, val rtl: Boolean, val x64: Int, val pitch: Long, val ppu: Long, private val ups: List<Long> = List(lines.size) { (lines.size - 1 - it) * pitch }) {
-    fun base(t: Edges, i: Int): Int = Tiles.base(t, ups[i], ppu)
+class BoxInk(val lines: List<Word>, val rtl: Boolean, val x64: Int, private val ups: List<Int>) {
+    fun base(t: Edges, i: Int): Int = t.y1 - ups[i]
 
     fun x(w: Word): Float = penPx(if (rtl) x64 - pen64(w.width) else x64)
 }
@@ -45,7 +42,7 @@ object Tiles {
 
     fun pitch(role: Role): Long = captionPitch * fx(role.size) / libSize
 
-    internal fun base(t: Edges, up: Long, ppu: Long): Int = t.y1 - px64(captionBase + up, ppu)
+    internal fun up(role: Role, under: Int, ppu: Float): Int = px64(captionBase + under * pitch(role), fx(ppu))
 
     fun line(t: Edges, ppu: Float): List<Edges> = Rows.insetRing(t, Tok.boxInset, Tok.boxLine, ppu)
 }
@@ -56,18 +53,15 @@ fun boxInk(m: TextMeasurer, fonts: FontFamily.Resolver, name: String, role: Role
     val inset64 = pen64(Tok.boxInset + Tok.boxCaptionX, ppu)
     val inner = Tiles.inner(t, ppu)
     val x64 = if (rtl) t.x1 * PEN - inset64 else t.x0 * PEN + inset64
-    if (text.isEmpty() || lines <= 0) return BoxInk(emptyList(), rtl, x64, 0L, 0L)
+    if (text.isEmpty() || lines <= 0) return BoxInk(emptyList(), rtl, x64, emptyList())
     val avail = if (rtl) x64 - inner.x0 * PEN else inner.x1 * PEN - x64
     val base = if (rtl) BidiBase.RTL else BidiBase.LTR
     val w = textWidth(role, style, fonts, density, covers, hanMinPx, base, true)
     val rows = wrapRanges(text, avail, lines) { b, e -> if (e > b) pen64(w(text.substring(b, e))) else 0 }
     val words = rows.mapIndexed { i, r -> m.word(text.substring(r.first, if (i == rows.lastIndex) text.length else r.second), role, style, fonts, density, covers, hanMinPx, base) }
-    val ppu64 = fx(ppu)
-    val pitch = Tiles.pitch(role)
-    val clear = words.zipWithNext { a, b -> max(pitch, fxOfPx(clearOf(a, b).toFloat(), ppu64)) }
-    val even = BoxInk(words, rtl, x64, clear.maxOrNull() ?: pitch, ppu64)
-    if (words.isEmpty() || even.base(t, 0) + floor(words[0].inkTop).toInt() >= inner.y0) return even
-    return BoxInk(words, rtl, x64, even.pitch, ppu64, List(words.size) { clear.drop(it).sum() })
+    val even = BoxInk(words, rtl, x64, List(words.size) { Tiles.up(role, words.lastIndex - it, ppu) })
+    val bases = m.liftLines(words.mapIndexed { i, r -> InkLine(r, style, even.x(r), even.base(t, i)) }, inner.x0, inner.x1, role, fonts, density, covers, hanMinPx, base)
+    return BoxInk(words, rtl, x64, bases.map { t.y1 - it })
 }
 
 private fun DrawScope.fill(e: Edges, alpha: Float, color: Color = Ink.white) =

@@ -18,12 +18,14 @@ import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.InkLine
 import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.Tiles
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.artTile
 import net.seilent.funekit.kit.boxInk
 import net.seilent.funekit.kit.letterTile
+import net.seilent.funekit.kit.liftLines
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.word
@@ -73,23 +75,29 @@ class HubGrid(val s: Scale) {
 
 data class GridCell(val letter: Int, val title: String, val sub: String, val ref: ArtRef?, val accent: Boolean)
 
-class GridInk(val cell: GridCell, val title: Word, val sub: Word, val box: BoxInk?)
+class GridInk(val cell: GridCell, val title: Word, val sub: Word, val box: BoxInk?, val drop: Int)
 
 fun gridInk(m: TextMeasurer, fonts: FontFamily.Resolver, g: HubGrid, c: GridCell, k: Int, density: Density, accentOff: Boolean, covers: Covers?): GridInk {
     val s = g.s
     val sp = s.stdPpu
     if (c.letter >= 0) {
         val ls = roleStyle(Roles.letterGlyph, s, density, Ink.white, ppu = sp)
-        return GridInk(c, m.word(Section.letter(c.letter), Roles.letterGlyph, ls, fonts, density, covers, g.s.board.fontHanMinPx), Word.none, null)
+        return GridInk(c, m.word(Section.letter(c.letter), Roles.letterGlyph, ls, fonts, density, covers, g.s.board.fontHanMinPx), Word.none, null, g.drop)
     }
     val cs = roleStyle(g.caption, s, density, Ink.white, ppu = sp)
     val ts = if (c.accent) Accent.bold(cs, accentOff) else cs
     val bs = roleStyle(g.box, s, density, Ink.white, ppu = sp)
+    val t = g.tileAt(k, 0)
+    val title = m.word(c.title, g.caption, ts, fonts, density, covers, g.s.board.fontHanMinPx)
+    val sub = m.word(c.sub, g.caption, cs, fonts, density, covers, g.s.board.fontHanMinPx)
+    val x = t.x0.toFloat()
+    val pair = if (sub.text.isEmpty()) emptyList() else listOf(InkLine(title, ts, x, g.drop), InkLine(sub, cs, x, g.sub))
     return GridInk(
         c,
-        m.word(c.title, g.caption, ts, fonts, density, covers, g.s.board.fontHanMinPx),
-        m.word(c.sub, g.caption, cs, fonts, density, covers, g.s.board.fontHanMinPx),
-        boxInk(m, fonts, c.title, g.box, bs, g.tileAt(k, 0), Tok.boxLines.toInt(), sp, density, covers, g.s.board.fontHanMinPx),
+        title,
+        sub,
+        boxInk(m, fonts, c.title, g.box, bs, t, Tok.boxLines.toInt(), sp, density, covers, g.s.board.fontHanMinPx),
+        m.liftLines(pair, t.x0, t.x1, g.caption, fonts, density, covers, g.s.board.fontHanMinPx).firstOrNull() ?: g.drop,
     )
 }
 
@@ -160,12 +168,12 @@ fun DrawScope.gridCell(
     val ta = if (c.accent) 1f else if (focused) Tok.alpha_full else s.board.type_gridCaption_alphaName
     val tc = if (c.accent) accent else Ink.white
     clipRect(cap.x0.toFloat(), cap.y0.toFloat(), cap.x1.toFloat(), cap.y1.toFloat()) {
-        word(ink.title, t.x0.toFloat(), (t.y1 + g.drop).toFloat(), tc, ta)
+        word(ink.title, t.x0.toFloat(), (t.y1 + ink.drop).toFloat(), tc, ta)
         word(ink.sub, t.x0.toFloat(), (t.y1 + g.sub).toFloat(), Ink.white, g.caption.alpha)
     }
     if (rec != null) {
         rec.clip(cap.x0.toFloat(), cap.y0.toFloat(), cap.x1.toFloat(), cap.y1.toFloat()) {
-            rec.word("$name.title", ink.title, t.x0.toFloat(), (t.y1 + g.drop).toFloat(), ta, tc)
+            rec.word("$name.title", ink.title, t.x0.toFloat(), (t.y1 + ink.drop).toFloat(), ta, tc)
             rec.word("$name.sub", ink.sub, t.x0.toFloat(), (t.y1 + g.sub).toFloat(), g.caption.alpha)
         }
     }
