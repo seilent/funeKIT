@@ -227,12 +227,14 @@ fun rowInk(m: TextMeasurer, fonts: FontFamily.Resolver, r: RowModel, s: Scale, d
     val number = if (divider) Word.none else text(r.number, Roles.listCount, count)
     val trailing = if (divider) Word.none else text(r.trailing, Roles.listCount, count)
     val number64 = if (r.number.isEmpty()) 0 else Layout.numberColumn64(s, r.number.length, digit)
-    val lines = Layout.row(s, 0, r.collection, r.bold, r.countLine, r.secondary.isNotEmpty(), r.ring, number64, r.appTile, r.song)
+    val laid = Layout.row(s, 0, r.collection, r.bold, r.countLine, r.secondary.isNotEmpty(), r.ring, number64, r.appTile, r.song)
     val right = Rows.right(s)
     val tx64 = Rows.trailingX64(s, if (r.trailing.isEmpty()) 0 else pen64(trailing.width))
     val primaryRight = if (r.trailing.isEmpty()) right else penFloor(tx64) - px(Tok.gutter, s.ppu)
     val secondary = if (divider) Word.none else text(r.secondary, Rows.secondaryRole(r))
     val album = if (divider || !r.song || r.album.isEmpty()) Word.none else text(r.album, Rows.secondaryRole(r))
+    val clear = max(clearOf(primary, secondary), clearOf(primary, album))
+    val lines = RowLines(laid.pitch, laid.title, max(laid.sub, laid.title + clear), laid.titleX64)
     val albumX64 = if (r.secondary.isEmpty()) 0 else pen64(secondary.inkRight) + pen64(Tok.gutter, s.ppu) - pen64(album.inkLeft)
     return RowInk(
         r,
