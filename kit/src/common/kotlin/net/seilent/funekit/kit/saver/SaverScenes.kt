@@ -94,7 +94,6 @@ class SaverScenes(
     internal val whoosh = ms(fx(Tok.motion_saverWhoosh)).toLong()
     private val slotLead = if (board.saverSlotLead) SLOT_LEAD_MS else 0L
     private var askAt = -1L
-    internal val openHold = secsMs(fx(Tok.motion_saverOpenHold))
     internal val pairBudget = secsMs(fx(Tok.motion_saverPairBudget))
     internal val pass = secsMs(fx(Tok.motion_saverPass))
     internal val tileTouchMs = secsMs(fx(Tok.motion_saverTileTouch))

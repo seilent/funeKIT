@@ -167,15 +167,15 @@ object Rows {
 private fun DrawScope.fill(e: Edges, color: Color, alpha: Float) =
     drawRect(color, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()), alpha)
 
-fun DrawScope.fieldLine(text: Word, hint: Word, left: Int, clipL: Int, clipR: Int, clipT: Int, clipB: Int, base: Float, textPx: Int, accent: Color, ppu: Float, rec: DrawRecord?, name: String) {
+fun DrawScope.fieldLine(text: Word, hint: Word, left: Int, clipL: Int, clipR: Int, clipT: Int, clipB: Int, base: Float, textPx: Int, accent: Color, ppu: Float, rec: DrawRecord?, name: String, hintAlpha: Float = Tok.alpha_low) {
     val cw = px(Tok.kb_cursorW, ppu)
     val w = text.width
     val x = min(left.toFloat(), clipR - cw - w)
     val hx = (left + cw + px(Tok.qpGutter, ppu)).toFloat()
     clipped(rec, clipL.toFloat(), clipT.toFloat(), clipR.toFloat(), clipB.toFloat()) {
         if (text.text.isEmpty()) {
-            word(hint, hx, base, Ink.white, Tok.alpha_low)
-            rec?.word("$name.hint", hint, hx, base, Tok.alpha_low)
+            word(hint, hx, base, Ink.white, hintAlpha)
+            rec?.word("$name.hint", hint, hx, base, hintAlpha)
         } else {
             word(text, x, base, Ink.white, Tok.alpha_full)
             rec?.word("$name.text", text, x, base, Tok.alpha_full)
@@ -268,7 +268,7 @@ class RowWord(val text: String, val x64: Int, val base: Int, val look: Float)
 
 fun listRowWord(t: RowTrack, top: Int, bottom: Int, row: Int, grid: Boolean, m: RowModel?, ink: RowInk?, s: Scale): RowWord? {
     if (m == null || ink == null || grid || row < 0 || row >= t.count) return null
-    val y = top + t.topOf(row) - t.q
+    val y = top + t.topOf(row) - t.drawn
     if (y < top || y + t.topOf(row + 1) - t.topOf(row) > bottom) return null
     if (m.kind != RowKind.Item || m.accent || m.primary.isEmpty()) return null
     var right = Rows.right(s)

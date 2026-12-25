@@ -746,7 +746,7 @@ class NpPaint(
             LyricView.Plain -> {
                 val track = l.plainTrack
                 val p = lyricPlain(g, ink.t)
-                val rows = lyricPlainRows(g, ink.t, ink.plain(p.spec, p.ahead(track.q)), track.q, ink.plainWhole && track.q >= track.max, ink.rtl)
+                val rows = lyricPlainRows(g, ink.t, ink.plain(p.spec, p.ahead(track.q)), track.drawn, ink.plainWhole && track.drawn >= track.max, ink.rtl)
                 LyricFrame(rows.map { NpRole.Plane to it }, if (ink.plainWhole) lyricPlainBar(g, p, l) else null)
             }
             is LyricView.Column -> {

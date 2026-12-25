@@ -105,7 +105,7 @@ object Vert {
         val t = Moves.strip(f.readText())
         val orients = names(t, "Orient")
         var rest = body(t, "Script script_of(uint32_t c)")
-        val scripts = if (SCOPE in rest) scoped(root) else names(t, "Script").associateWith { upper(it) }
+        val scripts = scoped(root)
         val rows = table.find(t)?.groupValues?.get(1) ?: fail("no kOrient table")
         val found = range.findAll(rows).toList()
         if (rows.replace(range, "").replace(",", "").isNotBlank()) fail("kOrient holds a row it cannot read")

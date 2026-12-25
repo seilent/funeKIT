@@ -205,8 +205,8 @@ class AlbumDraw(
         val art = geo.artRect(liftPx)
         val rows = geo.rowsTopPx(liftPx)
         val t = m.track
-        val ring = (geo.top - t.q).coerceIn(rows, bottom)
-        val split = (geo.top + t.topOf(t.drawFirst + 1) - t.q).coerceIn(ring, bottom)
+        val ring = (geo.top - t.drawn).coerceIn(rows, bottom)
+        val split = (geo.top + t.topOf(t.drawFirst + 1) - t.drawn).coerceIn(ring, bottom)
         val out = ArrayList<Pair<Edges, Part>>()
         fun band(e: Edges, p: Part) {
             val c = Edges(e.x0.coerceIn(0, w), e.y0.coerceIn(0, h), e.x1.coerceIn(0, w), e.y1.coerceIn(0, h))
@@ -250,7 +250,7 @@ class AlbumPaint(
     override val top: Int get() = geo.rowsTopPx(lift)
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.count
-    override val scroll: Int get() = m.track.q
+    override val scroll: Int get() = m.track.drawn
     override val npArtTop: Int get() = geo.artRect(lift).y0
     override val npLinesTop: Int = geo.bandTop
     override val npHeaderRight: Int = geo.headerRight

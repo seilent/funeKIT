@@ -50,7 +50,7 @@ class HistoryDraw(
         lines(m.empty(p), rec, name)
         val n = m.count(p)
         if (n == 0) return
-        val off = m.panes[p].track.q
+        val off = m.panes[p].track.drawn
         val first = maxOf(0, off / geo.pitch)
         val last = minOf(n - 1, (off + geo.view - 1) / geo.pitch)
         for (r in first..last) {
@@ -83,7 +83,7 @@ class HistoryPaint(
     override val top: Int = geo.top
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.count(p)
-    override val scroll: Int get() = m.panes[p].track.q
+    override val scroll: Int get() = m.panes[p].track.drawn
 
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
@@ -110,7 +110,7 @@ class HistoryPaint(
     override fun thumbFade(at: Long): Float = m.panes[p].fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = geo.thumb(count, scroll) ?: return
+        val r = geo.thumb(count, m.panes[p].track.q) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }

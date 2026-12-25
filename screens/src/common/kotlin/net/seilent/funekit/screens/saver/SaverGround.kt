@@ -34,7 +34,7 @@ import net.seilent.funekit.screens.music.nowplaying.npSource
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-internal const val GROUND_LEAD_MS = 500L
+internal const val GROUND_LEAD_MS = 1000L
 
 internal val NO_INSET = Bleed()
 

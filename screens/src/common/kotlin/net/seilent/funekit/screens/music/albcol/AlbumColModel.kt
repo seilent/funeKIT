@@ -102,7 +102,7 @@ class AlbumColGeo(val s: Scale) {
 
     fun letterTile(): Edges = Edges(side - tile, side - tile, side, side)
 
-    fun rowTop(t: RowTrack, r: Int): Int = boxTop + t.topOf(r) - t.q
+    fun rowTop(t: RowTrack, r: Int): Int = boxTop + t.topOf(r) - t.drawn
 
     fun ringAt(x: Float, y: Float): Boolean {
         val dx = x - ringX

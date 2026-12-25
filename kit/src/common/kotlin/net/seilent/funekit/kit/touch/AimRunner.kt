@@ -40,9 +40,12 @@ fun AimRunner(key: Any, aims: Int, aimed: Int, aim: Int, t: ListTouch, done: (In
 }
 
 private suspend fun ListTouch.ease(to: Int, jump: JumpScroll? = null, u: Float = 1f, stands: Boolean = false) {
+    if (jump == null && to == px && (scroll.over == 0f || scroll.returning)) return
     val n = cuts
-    if (jump != null) toPx(roundHalfUp(jump.from * u))
-    val from = px.toFloat()
+    val end = checkNotNull(rows).max
+    if (scroll.returning) freeze()
+    if (jump != null) toPx(roundHalfUp(glide(jump.from * u, end)))
+    val from = px + scroll.over
     val mine = ListAim(to)
     var t0 = -1L
     var e = 0L
@@ -54,10 +57,13 @@ private suspend fun ListTouch.ease(to: Int, jump: JumpScroll? = null, u: Float =
                 if (t0 < 0) t0 = at
                 e = at - t0
                 val q = if (jump != null) jump.at(e) * u else lerp(from, to.toFloat(), Curves.easeIn.at((e / Tok.motion_scroll).coerceIn(0f, 1f)))
-                if (cuts == n && !(stands && pressed) && aim === mine) toPx(roundHalfUp(q))
+                if (cuts == n && !(stands && pressed) && aim === mine) toPx(roundHalfUp(glide(q, end)))
             }
         }
     } finally {
-        if (aim === mine) aim = null
+        if (aim === mine) {
+            aim = null
+            loose()
+        }
     }
 }

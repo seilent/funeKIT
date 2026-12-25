@@ -404,7 +404,7 @@ fun AlbumLayer(
                 }
             }
         }
-        val ringRow = rememberLook(m, hideFocus, snap, covered = covered) { Triple(m.ringLooks(frame, hideFocus), m.track.lift, m.track.q) }
+        val ringRow = rememberLook(m, hideFocus, snap, covered = covered) { Triple(m.ringLooks(frame, hideFocus), m.track.lift, m.track.drawn) }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) {
             val (looks, lift, q) = ringRow.value
             with(draw) { rings(looks, lift, q, null, "album") }

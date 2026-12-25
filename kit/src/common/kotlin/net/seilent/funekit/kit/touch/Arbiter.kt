@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.motion.motionSeq
 import net.seilent.funekit.kit.stack.onMain
@@ -73,6 +74,7 @@ class ListTouch(
     private val track: Track = rows?.let { r ->
         object : Track {
             override val canMove: Boolean get() = r.canMove
+            override val max: Int get() = r.max
 
             override fun by(delta: Float): Float {
                 val f = r.drawFirst
@@ -113,6 +115,7 @@ class ListTouch(
     private var lift: ((Long) -> Unit)? = null
     private var clock: Job? = null
     private var stopped = false
+    private var parked = false
     internal var aiming = false
     var aim: ListAim? = null
 
@@ -127,12 +130,14 @@ class ListTouch(
     fun rowHeight(i: Int): Int = topOf(i + 1) - topOf(i)
 
     fun toRow(i: Int) {
+        stand()
         val r = checkNotNull(rows)
         r.toRow(i)
         state.requestScrollToItem(r.drawFirst)
     }
 
     fun toPx(px: Int) {
+        stand()
         val r = checkNotNull(rows)
         r.at(px)
         state.requestScrollToItem(r.drawFirst)
@@ -141,7 +146,20 @@ class ListTouch(
     internal fun landAim() {
         val to = aim ?: return
         aim = null
-        toPx(to.to)
+        landAt(to.to)
+    }
+
+    internal fun landAt(px: Int) {
+        scroll.halt()
+        toPx(px)
+        sync()
+    }
+
+    private fun stand() {
+        if (!scroll.returning && !parked) return
+        parked = false
+        scroll.halt()
+        sync()
     }
 
     fun count(n: Int, anchor: Int) {
@@ -157,6 +175,7 @@ class ListTouch(
 
     internal fun sync() {
         over = scroll.over
+        if (!stopped) rows?.out = roundHalfUp(over)
         moving = scroll.moving || lift != null
         dragging = scroll.dragging
         if (moving && !stopped && clock?.isActive != true) clock = scope.launch { while (moving) withFrameMillis { frame(it) } }
@@ -168,13 +187,14 @@ class ListTouch(
         v?.invoke(at)
         val caught = kind == Kind.Grid && (scroll.moving || aiming)
         aiming = false
+        parked = false
         val fast = scroll.grab(at)
         sync()
         return fast || caught
     }
 
     fun land() {
-        if (!scroll.returning) return
+        if (parked || !scroll.returning && (scroll.over == 0f || scroll.dragging)) return
         scroll.halt()
         sync()
     }
@@ -182,8 +202,50 @@ class ListTouch(
     fun halt() {
         if (lift == null && !scroll.moving) return
         lift = null
-        scroll.endDrag()
         scroll.halt()
+        sync()
+    }
+
+    fun freeze() {
+        if (lift == null && !scroll.moving) return
+        lift = null
+        scroll.freeze()
+        sync()
+    }
+
+    fun glide(to: Float, end: Int): Float {
+        if (scroll.over == 0f) return to
+        val q = to.coerceIn(0f, end.toFloat())
+        parked = false
+        scroll.hold(to - q)
+        sync()
+        return q
+    }
+
+    fun loose() {
+        scroll.loose()
+        sync()
+    }
+
+    fun park() {
+        if (parked) return
+        if (!scroll.returning) return cancel()
+        cuts++
+        lift = null
+        scroll.freeze()
+        parked = true
+        sync()
+    }
+
+    fun unpark(shown: Boolean) {
+        if (!parked) return
+        parked = false
+        if (shown) loose() else land()
+    }
+
+    internal fun fit() {
+        if (scroll.over == 0f) return
+        scroll.fit()
         sync()
     }
 
@@ -193,7 +255,7 @@ class ListTouch(
     fun cancel() {
         cuts++
         lift = null
-        scroll.endDrag()
+        parked = false
         scroll.halt()
         sync()
     }
@@ -208,6 +270,7 @@ class ListTouch(
         stopped = true
         clock?.cancel()
         clock = null
+        rows?.out = 0
     }
 
     internal fun release(fingerV: Float) {

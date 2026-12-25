@@ -302,7 +302,7 @@ fun lyricPlainRows(g: NpLayout, t: LyricTable, rows: List<Word?>, q: Int, end: B
     val roomY1 = px64(t.bottom, ppu)
     val a = lyricAlpha(fx(t.plain.alpha)) / A256
     val out = ArrayList<LyricRowDraw>()
-    var i = (off / pitch).toInt()
+    var i = max(0, (off / pitch).toInt())
     while (i < rows.size) {
         val slot = top + i * pitch - off
         if (slot >= bottom) break
@@ -339,7 +339,7 @@ fun DrawScope.npLyricColumn(g: NpLayout, c: LyricColumn, ink: LyricsInk, alpha: 
 fun DrawScope.npLyricPlain(g: NpLayout, m: LyricsModel, ink: LyricsInk, now: Long, alpha: Float) {
     val track = m.plainTrack
     val p = lyricPlain(g, ink.t)
-    lyricRows(lyricPlainRows(g, ink.t, ink.plain(p.spec, p.shown(track.q)), track.q, ink.plainWhole && track.q >= track.max, ink.rtl), alpha)
+    lyricRows(lyricPlainRows(g, ink.t, ink.plain(p.spec, p.shown(track.q)), track.drawn, ink.plainWhole && track.drawn >= track.max, ink.rtl), alpha)
     if (!ink.plainWhole) return
     val bar = lyricPlainBar(g, p, m) ?: return
     thumb(bar, m.plainFade.at(now) * alpha)

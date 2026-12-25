@@ -323,7 +323,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun ringA(liftPx: Int): Float = if (count == 0) 0f else (geo?.ringAlpha(liftPx) ?: 0) / A256.toFloat()
 
-    fun ringAt(x: Float, y: Float): Int = if (count == 0) -1 else geo?.ringAt(x, y, track.lift, track.q, ringCount) ?: -1
+    fun ringAt(x: Float, y: Float): Int = if (count == 0) -1 else geo?.ringAt(x, y, track.lift, track.drawn, ringCount) ?: -1
 
     fun headAt(x: Float, y: Float): Boolean = geo?.headAt(x, y, track.lift) == true
 

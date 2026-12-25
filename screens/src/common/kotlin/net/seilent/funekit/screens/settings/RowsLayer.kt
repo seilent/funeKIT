@@ -155,17 +155,20 @@ fun <R : Any, L> RowsLayer(
         }
     }
     LaunchedEffect(m, m.aimAt) {
-        if (!m.aiming) return@LaunchedEffect
+        if (!m.aiming) return@LaunchedEffect t.loose()
         val aimed = m.aimAt
         val cut = m.aimCut
         val cuts = t.cuts
-        val from = scrollOf(state, m.tops(p)).toFloat()
+        if (t.scroll.returning) t.freeze()
+        val from = scrollOf(state, m.tops(p)) + t.over
+        val end = m.limit(p)
         val to = m.aim.toFloat()
         val d = m.aimMs
         val curve = m.aimCurve
         var t0 = -1L
         var e = 0f
         if (d <= 0f && p in m.groups.indices && !t.scroll.dragging && !t.moving) {
+            t.glide(to, end)
             val tp = m.tops(p)
             val i = rowAtPx(m.aim, tp)
             state.requestScrollToItem(i, if (tp.isEmpty()) 0 else m.aim - tp[i])
@@ -176,17 +179,18 @@ fun <R : Any, L> RowsLayer(
                 if (t0 < 0) t0 = at
                 e = (at - t0).toFloat()
                 if (m.aimCut == cut && t.cuts == cuts) {
-                    val want = roundHalfUp(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))))
+                    val want = roundHalfUp(t.glide(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))), end))
                     state.dispatchRawDelta((want - scrollOf(state, m.tops(p))).toFloat())
                 }
             }
         }
+        t.loose()
         if (!m.aimLeft) m.aimEnded(aimed)
     }
 
     fun rowAt(y: Float, i: Int): Int {
         val tops = m.tops(p)
-        val c = (y - s.headerDrop - draw.top).toInt() + scrollOf(state, tops)
+        val c = (y - s.headerDrop - draw.top + t.over).toInt() + scrollOf(state, tops)
         val r = tops.indexOfLast { it <= c }
         return if (r in rows.indices) r else i
     }

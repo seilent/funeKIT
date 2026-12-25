@@ -317,7 +317,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         setFocus(pane, rows, to, now, true)
         val want = ensureVisible(tops(pivot)[to], heights(pivot)[to], target(), view, limit(pivot))
         if (want == target()) return
-        haltList()
+        lists.firstOrNull()?.freeze()
         aimTo(want, AimKind.Into)
     }
 
@@ -411,6 +411,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     fun landAim() {
         if (aimKind != AimKind.Drop && aimKind != AimKind.Into) return
+        lists.firstOrNull()?.land()
         lists.firstOrNull()?.state?.let { it.dispatchRawDelta((aim - scrollOf(it, tops(pivot))).toFloat()) }
         pane.px = aim.coerceIn(0, limit(pivot))
         stopAim()

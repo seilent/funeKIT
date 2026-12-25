@@ -286,7 +286,7 @@ class ArtistDraw(
                 shifted(rec, 0f, geo.rowTop(t, r).toFloat()) { row(p, r, m.look(p, r, now, hideFocus), rec, "$n.row$r", shown && !covered) }
             }
         }
-        if (p == ARTIST_ALBUMS) albumGlowsAt(t.q, now, hideFocus, n)?.let { tileLights(it, geo.bottom, s, rec) }
+        if (p == ARTIST_ALBUMS) albumGlowsAt(t.drawn, now, hideFocus, n)?.let { tileLights(it, geo.bottom, s, rec) }
     }
 
     internal fun albumGlowsAt(off: Int, now: Long, hideFocus: Boolean, n: String): TileLights? {
@@ -295,7 +295,7 @@ class ArtistDraw(
         val t = pn.track
         val side = geo.side
         val l = TileLights()
-        for (r in t.rowAt(off)..min(pn.count - 1, t.rowAt(off + geo.view - 1))) {
+        for (r in t.first..min(pn.count - 1, t.rowAt(off + geo.view - 1))) {
             val a = pn.row(r) ?: continue
             if (a.id == m.hiddenAlbum) continue
             val y = geo.boxTop + t.topOf(r) - off
@@ -412,7 +412,7 @@ class ArtistPaint(
     override val top: Int = geo.clipTop
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.panes[p].count
-    override val scroll: Int get() = m.panes[p].track.q
+    override val scroll: Int get() = m.panes[p].track.drawn
 
     override fun rowY(i: Int): Int = geo.boxTop + m.panes[p].track.topOf(i)
 

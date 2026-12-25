@@ -12,9 +12,9 @@ own. Selawik ships with its OFL text (`kit/src/main/assets/OFL-Selawik.txt`). Th
 DemiLight (Apache 2.0), NanumGothic Bold (OFL 1.1) and the static MV's Noto Serif JP cut (OFL 1.1), with their texts in
 the same folder and their sources in `kit/fonts/SOURCE`.
 
-The `home`, `disc` and `gear` icon paths in `tokens/funeos/player/gfx/glyph.cpp` are redrawn from Radix Icons 1.3.2
-(https://github.com/radix-ui/icons). `Glyphs`, the glyph table the kit generates from that file, leaves those three
-out. Radix Icons is under the MIT License:
+The icon paths in `tokens/funeos/player/gfx/glyph.cpp` are funeOS's own drawings. Until the funeOS v0.6.1 set, that file
+held `home`, `disc` and `gear` paths redrawn from Radix Icons 1.3.2 (https://github.com/radix-ui/icons), and this
+repo's history still does. Radix Icons is under the MIT License:
 
 ```text
 Copyright (c) 2022 WorkOS

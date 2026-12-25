@@ -449,6 +449,7 @@ class LyricsModel {
         val t = plainTrack
         if (was == null || t.count == 0) return
         plainList?.aim = null
+        plainList?.land()
         if (plainAims > plainAimed) {
             t.at(plainAim)
             plainAimed = ++plainAims
@@ -472,11 +473,11 @@ class LyricsModel {
     internal fun plainBy(d: Int) {
         val l = plainList ?: return
         if (l.pressed) return
-        l.halt()
         val t = plainTrack
         val from = if (plainAims > plainAimed) plainAim else t.q
         val to = (from + d * t.topOf(1)).coerceIn(0, t.max)
         if (to == from) return
+        l.freeze()
         plainAim = to
         plainAims++
     }

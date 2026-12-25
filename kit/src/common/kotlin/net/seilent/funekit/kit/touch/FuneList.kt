@@ -37,6 +37,7 @@ fun FuneList(
         touch.rowTap = rowTap
         touch.rowName = rowName
         touch.rowParts = rowParts
+        touch.fit()
     }
     val d = LocalDensity.current
     Box(modifier.listTarget(a, touch, layer, name)) {
@@ -45,16 +46,13 @@ fun FuneList(
                 val up = if (touch.rows?.collapse == true) 0 else touch.above
                 val p = m.measure(Constraints.fixed(c.maxWidth, c.maxHeight + up))
                 layout(c.maxWidth, c.maxHeight) { p.place(0, -up) }
-            }.graphicsLayer {
-                translationY = -touch.over
-                clip = true
-            },
+            }.graphicsLayer { clip = true },
         ) {
             LazyColumn(
                 Modifier.layout { m, c ->
                     val p = m.measure(Constraints.fixed(c.maxWidth, c.maxHeight + touch.pitch))
                     layout(c.maxWidth, c.maxHeight) { p.place(0, 0) }
-                }.graphicsLayer { translationY = -touch.drawSub.toFloat() },
+                }.graphicsLayer { translationY = -touch.drawSub - touch.over },
                 state = touch.state,
                 contentPadding = PaddingValues(bottom = with(d) { touch.pitch.toDp() }),
                 userScrollEnabled = false,

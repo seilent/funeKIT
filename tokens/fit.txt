@@ -150,6 +150,7 @@ motion.saverB6Whoosh hr
 motion.saverB7Speed hr
 motion.saverB7Whoosh hr
 motion.saverD1Speed hr
+motion.saverD1In free
 motion.saverD1Whoosh hr
 motion.saverD2Speed hr
 motion.saverD2Whoosh hr
@@ -187,8 +188,6 @@ motion.saverF5In free
 motion.saverF5Whoosh hr
 motion.saverH1Speed hr
 motion.saverH1Whoosh hr
-motion.saverH2Speed hr
-motion.saverH2Whoosh hr
 motion.saverH3Speed hr
 motion.saverH3Whoosh hr
 motion.saverH4Speed hr
@@ -329,15 +328,12 @@ saverA3Split hr
 saverA3Gap hr
 saverA2Gap hr
 saverCrossGap hr
+saverSlotGap free
 saverTouch hr
-saverE4Touch hr
 saverTileTouch hr
-saverInkCap hr
-saverInkCapCjk hr
 saverPackGap hr
 saverF1Trail hr
 saverF2Trail hr
-motion.saverWhooshSpeed hr
 saverE1Shift hr
 saverA1Shift hr
 saverF1Shift hr
@@ -379,7 +375,6 @@ saverF3Across hr
 saverF4Across free
 saverF5Across hr
 saverH1Across hr
-saverH2Across hr
 saverH3Across hr
 saverH4Across hr
 saverH5Across hr

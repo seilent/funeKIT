@@ -125,7 +125,7 @@ class ArtistGeo(val s: Scale) {
         return -1
     }
 
-    fun rowTop(t: RowTrack, r: Int): Int = boxTop + t.topOf(r) - t.q
+    fun rowTop(t: RowTrack, r: Int): Int = boxTop + t.topOf(r) - t.drawn
 
     fun rowRingAt(x: Float, y: Float): Boolean {
         val dx = x - (artX + side - rowInset - rowRing / RING_HALF)

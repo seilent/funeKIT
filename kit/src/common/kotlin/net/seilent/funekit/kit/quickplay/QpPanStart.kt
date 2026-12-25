@@ -15,6 +15,7 @@ fun qpLandAim(qp: QuickplayState, touch: ListTouch, l: QpLayout) {
 
 fun homeLandAim(menu: HomeMenu, touch: ListTouch, geo: HomeGeo) {
     menu.landAim()?.let {
+        touch.land()
         touch.state.dispatchRawDelta((it - geo.offU(touch.state.firstVisibleItemScrollOffset)) * geo.s.stdPpu)
         menu.rest(it, touch.state.firstVisibleItemScrollOffset)
     }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -184,6 +185,7 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
     internal var touch: ListTouch? = null
 
     override val lists: List<ListTouch> get() = listOfNotNull(touch)
+    internal val drawn: Int get() = list.firstVisibleItemScrollOffset + roundHalfUp(touch?.over ?: 0f)
 
     fun poke() {
         wake.trySend(Unit)
@@ -281,14 +283,14 @@ class ArtBrowseDraw(
         return typed.second
     }
 
-    internal fun glowsAt(m: ArtBrowseModel, now: Long, top: Int, name: String): TileLights? {
+    internal fun glowsAt(m: ArtBrowseModel, now: Long, top: Int, name: String, off: Int = m.list.firstVisibleItemScrollOffset): TileLights? {
         if (!m.press.glowing(now)) return null
         val v = m.view
         val items = browseItems(v, grid.cols)
         if (browseLine(v, items) != null) return null
         val first = min(m.list.firstVisibleItemIndex, items.size)
         var i = max(0, first - 1)
-        var y = top - m.list.firstVisibleItemScrollOffset - (if (i < first) height(items[i]) else 0)
+        var y = top - off - (if (i < first) height(items[i]) else 0)
         val l = TileLights()
         while (i < items.size && y < top + view) {
             val item = items[i]
@@ -349,7 +351,7 @@ fun DrawScope.browseContent(d: ArtBrowseDraw, m: ArtBrowseModel, now: Long, rec:
         return
     }
     clipped(rec, 0f, d.top.toFloat(), size.width, d.bottom.toFloat()) {
-        var y = d.top - m.list.firstVisibleItemScrollOffset
+        var y = d.top - m.drawn
         for (i in m.list.firstVisibleItemIndex until items.size) {
             if (y >= d.bottom) break
             val item = items[i]
@@ -357,7 +359,7 @@ fun DrawScope.browseContent(d: ArtBrowseDraw, m: ArtBrowseModel, now: Long, rec:
             y += d.height(item)
         }
     }
-    d.glowsAt(m, now, d.top, name)?.let { tileLights(it, d.bottom, d.s, rec) }
+    d.glowsAt(m, now, d.top, name, m.drawn)?.let { tileLights(it, d.bottom, d.s, rec) }
 }
 
 fun DrawScope.browseField(d: ArtBrowseDraw, text: String, open: Boolean, rec: DrawRecord? = null, name: String = "") {

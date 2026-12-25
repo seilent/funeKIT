@@ -166,7 +166,8 @@ fun HomeLayer(
     val sp = s.stdPpu
     LaunchedEffect(menu, menu.aims) {
         if (menu.aims == 0) return@LaunchedEffect
-        val from = geo.offU(touch.state.firstVisibleItemScrollOffset)
+        if (menu.aiming && !touch.scroll.dragging) touch.freeze()
+        val from = geo.offU(touch.state.firstVisibleItemScrollOffset) + touch.over / sp
         val to = menu.aim
         val d = Tok.motion_scroll
         var t0 = -1L
@@ -176,11 +177,12 @@ fun HomeLayer(
                 if (t0 < 0) t0 = it
                 e = (it - t0).toFloat()
                 val want = lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
-                if (menu.aiming) touch.state.dispatchRawDelta((want - geo.offU(touch.state.firstVisibleItemScrollOffset)) * sp)
+                if (menu.aiming) touch.state.dispatchRawDelta(touch.glide(want * sp, geo.contentPx - s.heightPx) - touch.state.firstVisibleItemScrollOffset)
             }
         }
         if (menu.aiming) menu.rest(to, touch.state.firstVisibleItemScrollOffset)
         menu.stopAim()
+        touch.loose()
     }
     val cut = {
         menu.ring.drop()

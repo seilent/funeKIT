@@ -22,6 +22,7 @@ private const val MS = 1000.0
 private const val WORD = 32
 private const val U32 = 0xFFFFFFFFL
 private const val ALL_COPIES = 1e18
+private const val OPEN_HOLD_MS = 1000L
 
 private fun lo32(d: Long): Long = d and U32
 
@@ -364,7 +365,7 @@ internal fun SaverScenes.openCut(from: Long) {
         if (!l.skip && l.spec.angle != UP && (f < 0 || l.spec.inAt < lanes[f].spec.inAt)) f = i
     }
     if (f < 0 || lanes[f].t0 <= from) return
-    val lim = openHold
+    val lim = OPEN_HOLD_MS
     fun held(only: Int): Long {
         val v = ArrayList<Need>()
         for (k in lanes.indices) {

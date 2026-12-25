@@ -21,7 +21,7 @@ enum class Part {
     Sub, Peek, Tile, NpIn, NpOut, NpLeave, NpEdge, NpPeek, NpUnder, NpPhoto, NpRing, NpArtist, NpAlbum, NpTitle, NpRings,
     NpTimeR, NpTimeL, NpBar, NpShuffle, NpNext, NpStatus, NpUHeader, NpURow0, NpURow1, NpURow2, NpURow3, NpURows, NpUArtist,
     NpLArtist, NpLRow1, NpLRows, NpLHead, NpLPivot, NpLName, NpLRing0, NpLRing1, NpLRing2, NpLLabel, NpLPress,
-    Face, HomeTurn,
+    Face,
 }
 
 enum class Prop { A, S, X, Y, R, PX, PY }
@@ -177,7 +177,6 @@ data class MoveEnds(
     val npCut: Boolean = false,
     val npHome: Boolean = false,
     val npArtist: Boolean = false,
-    val turn: Boolean = false,
     val plug: Boolean = false,
     val npQueue: Boolean = false,
     val colHold: Boolean = false,
@@ -185,14 +184,16 @@ data class MoveEnds(
     val colBack: Boolean = false,
     val thumb: Boolean = false,
     val leaveRows: Boolean = false,
+    val leaveParts: Boolean = false,
     val pxU: Float = 1f,
-    val homeU: Float = 1f,
     val sw: Float = 0f,
     val sh: Float = 0f,
     val zoomX: Float = 0f,
     val zoomY: Float = 0f,
     val zoomBase: Float = 0f,
     val lheadBase: Float = 0f,
+    val leavePx: Float = 0f,
+    val leavePy: Float = 0f,
     val tapX: Float = 0f,
     val tapY: Float = 0f,
     val lhead: Boolean = false,
@@ -675,11 +676,20 @@ class PageMove {
         }
     }
 
+    private fun leaveRise(e: MoveEnds) {
+        step(Part.LeaveHeader, Prop.A, 1f, 0f, 0)
+        ramp(Part.LeaveWord, Prop.S, 1f, Moves.kLeaveWordS1, 0, Moves.kLeaveOut, Curves.linear)
+        ramp(Part.LeaveWord, Prop.Y, 0f, Moves.kLeaveRise * e.pxU, 0, Moves.kLeaveOut, Curves.linear)
+        keys(Part.LeaveWord, Prop.A, Moves.kLeaveWordA)
+        set(Part.LeaveWord, Prop.PX, Moves.kLeaveWordX * e.sw)
+        set(Part.LeaveWord, Prop.PY, e.lheadBase)
+    }
+
     private fun colLegs(e: MoveEnds, f: MoveForms) {
         swap = ms(Tok.motion_swap)
         cut = true
         step(Part.Leave, Prop.A, 1f, 0f, 0)
-        fadeOrStep(Part.LeaveHeader, ms(Tok.motion_leave), f.leaveFade)
+        if (e.lhead) leaveRise(e) else fadeOrStep(Part.LeaveHeader, ms(Tok.motion_leave), f.leaveFade)
         step(Part.LeavePivots, Prop.A, 1f, 0f, 0)
         grounds(e)
         var we = max(ms(Tok.motion_t3mLabelDelay) + ms(Tok.motion_t3mLabel), ms(Tok.motion_t3mBaseDelay) + ms(Tok.motion_t3mBase))
@@ -691,7 +701,7 @@ class PageMove {
         tie(Part.Header)
         val s = last(Part.Word, Prop.S)
         val from = s?.end ?: (ms(Tok.motion_t3mLabelDelay) + ms(Tok.motion_t3mLabel))
-        if (f.t3mFade) ramp(Part.Content, Prop.A, 0f, 1f, from, ms(Tok.motion_t3cFade), Curves.linear) else step(Part.Content, Prop.A, 0f, 1f, from)
+        if (f.t3mFade) keys(Part.Content, Prop.A, Moves.kT3cContentA, Curves.linear, from) else step(Part.Content, Prop.A, 0f, 1f, from)
         set(Part.Content, Prop.S, 1f)
     }
 
@@ -734,11 +744,11 @@ class PageMove {
         tie(Part.Header)
     }
 
-    private fun zoomLegs(e: MoveEnds, s: Keys?, a: Keys, px: Float, header: Int) {
-        if (s != null) keys(Part.Zoom, Prop.S, s) else erase(Part.Zoom, Prop.S)
+    private fun zoomLegs(s: Keys, a: Keys, px: Float, py: Float, header: Int) {
+        keys(Part.Zoom, Prop.S, s)
         stepKeys(Part.Zoom, Prop.A, a)
-        set(Part.Zoom, Prop.PX, px * e.sw)
-        set(Part.Zoom, Prop.PY, e.zoomBase)
+        set(Part.Zoom, Prop.PX, px)
+        set(Part.Zoom, Prop.PY, py)
         step(Part.Header, Prop.A, 0f, 1f, header)
     }
 
@@ -778,15 +788,18 @@ class PageMove {
         if (e.grounds) ramp(Part.Ground, Prop.A, 0f, 1f, ms(Tok.motion_groundDelay), ms(Tok.motion_ground), Curves.linear)
     }
 
-    private fun pageFade(e: MoveEnds) {
+    private fun pageFade(e: MoveEnds, f: MoveForms) {
         swap = ms(Tok.motion_swap)
         for (p in listOf(Part.Leave, Part.LeaveHeader, Part.LeavePivots)) keys(p, Prop.A, Moves.kT4zA)
         ramp(Part.Leave, Prop.Y, 0f, Moves.kT4zDrop * e.pxU, 0, Moves.kT4zDropLen, Curves.linear)
         set(Part.LeaveGround, Prop.A, 1f)
-        for (p in listOf(Part.Header, Part.Pivots)) {
-            step(p, Prop.A, 0f, Moves.kT4zHeader0, Moves.kT4zHeader)
-            append(MoveLeg(p, Prop.A, Moves.kT4zHeader0, 1f, Moves.kT4zHeader, Moves.kT4zHeaderLand - Moves.kT4zHeader))
+        if (e.zoom && f.headerZoom) {
+            zoomLegs(Moves.kT4zZoom, Moves.kT4zZoomA, e.zoomX, e.zoomY, Moves.kT4zHeader)
+        } else {
+            step(Part.Header, Prop.A, 0f, 1f, Moves.kT4zHeader)
         }
+        keys(Part.Pivots, Prop.A, Moves.kT4zCut)
+        hold(Part.Pivots)
         keys(Part.Content, Prop.A, Moves.kT4zCut)
         set(Part.Content, Prop.S, 1f)
         if (e.grounds) ramp(Part.Ground, Prop.A, 0f, 1f, ms(Tok.motion_groundDelay), ms(Tok.motion_ground), Curves.linear)
@@ -842,12 +855,7 @@ class PageMove {
         }
         step(Part.LeavePivots, Prop.A, 1f, 0f, 0)
         if (e.lhead) {
-            step(Part.LeaveHeader, Prop.A, 1f, 0f, 0)
-            keys(Part.LeaveWord, Prop.S, Moves.kT3PivHeader)
-            ramp(Part.LeaveWord, Prop.Y, 0f, Moves.kT3PivRise * e.pxU, 0, Moves.kT3PivRiseEnd, Curves.linear)
-            keys(Part.LeaveWord, Prop.A, Moves.kT3PivHeaderA)
-            set(Part.LeaveWord, Prop.PX, Moves.kT3PivHeaderX * e.sw)
-            set(Part.LeaveWord, Prop.PY, e.lheadBase)
+            leaveRise(e)
         } else if (e.morphHeaderOut) {
             step(Part.LeaveHeader, Prop.A, 1f, 0f, 0)
         }
@@ -874,7 +882,7 @@ class PageMove {
             set(Part.Pivots, Prop.PX, Moves.kT3PivRowX * e.sw)
             set(Part.Pivots, Prop.PY, Moves.kT3PivRowY * e.sh)
         }
-        step(Part.Content, Prop.A, 0f, 1f, Moves.kT3PivContent)
+        keys(Part.Content, Prop.A, Moves.kT3PivContentA)
         set(Part.Content, Prop.S, 1f)
     }
 
@@ -892,7 +900,7 @@ class PageMove {
         popGrounds(e)
         wordEnd = wordLegs(WordLeg.Pop, e)
         if (e.zoom && f.headerZoom) {
-            zoomLegs(e, Moves.kT4RowZoom, Moves.kT4RowZoomA, Moves.kT4RowZoomX, Moves.kT4RowHeader)
+            zoomLegs(Moves.kT4RowZoom, Moves.kT4RowZoomA, Moves.kT4RowZoomX * e.sw, e.zoomBase, Moves.kT4RowHeader)
         } else {
             step(Part.Header, Prop.A, 0f, 1f, Moves.kT4RowHeader)
         }
@@ -907,21 +915,44 @@ class PageMove {
     }
 
     private fun pivotPop(e: MoveEnds, f: MoveForms) {
-        if (f.leaveFade) keys(Part.Leave, Prop.A, Moves.kT4PivLeave) else step(Part.Leave, Prop.A, 1f, 0f, 0)
-        if (f.chromeSlide) pivotsOut(e)
-        keys(Part.LeavePivots, Prop.A, Moves.kT4PivPivotsA)
+        if (f.leaveFade) keys(Part.Leave, Prop.A, if (e.leaveParts) Moves.kT4PartsA else Moves.kT4PivLeave) else step(Part.Leave, Prop.A, 1f, 0f, 0)
+        if (e.leaveParts) {
+            keys(Part.Leave, Prop.S, Moves.kT4PartsS)
+            set(Part.Leave, Prop.PX, Moves.kT4GridX * e.sw)
+            set(Part.Leave, Prop.PY, Moves.kT4GridY * e.sh)
+            if (f.chromeSlide) {
+                keys(Part.LeavePivots, Prop.X, Moves.kT4PartsPivX.scaled(e.pxU))
+                keys(Part.LeavePivots, Prop.Y, Moves.kT4PartsPivY.scaled(e.pxU))
+            }
+            keys(Part.LeavePivots, Prop.S, Moves.kT4PartsPivS)
+            set(Part.LeavePivots, Prop.PX, e.leavePx)
+            set(Part.LeavePivots, Prop.PY, e.leavePy)
+            keys(Part.LeavePivots, Prop.A, Moves.kT4PartsPivA)
+        } else {
+            if (f.chromeSlide) pivotsOut(e)
+            keys(Part.LeavePivots, Prop.A, Moves.kT4PivPivotsA)
+        }
         step(Part.LeaveHeader, Prop.A, 1f, 0f, 0)
         popGrounds(e)
         wordEnd = wordLegs(WordLeg.Pop, e)
         if (e.zoom && f.headerZoom) {
-            zoomLegs(e, null, Moves.kT4PivZoomA, Moves.kT4PivZoomX, Moves.kT4PivHeader)
-            ramp(Part.Zoom, Prop.S, Tok.motion_headerZoom, 1f, Moves.kT4PivZoomIn, Moves.kT4PivHeader - Moves.kT4PivZoomIn, Curves.easeOut)
+            zoomLegs(Moves.kT4PivZoom, Moves.kT4PivZoomA, e.zoomX, e.zoomY, Moves.kT4PivHeader)
         } else {
             step(Part.Header, Prop.A, 0f, 1f, Moves.kT4PivHeader)
         }
-        if (e.pivots) keys(Part.Pivots, Prop.A, Moves.kT4PivPivots)
-        stepKeys(Part.Content, Prop.A, Moves.kT4PivRows)
-        set(Part.Content, Prop.S, 1f)
+        if (e.pivots) keys(Part.Pivots, Prop.A, Moves.kPivCut, Curves.linear, Moves.kT4PivCutIn)
+        keys(Part.Content, Prop.A, Moves.kT4PivRowsA, Curves.linear, Moves.kT4PivRowsIn)
+        keys(Part.Content, Prop.S, Moves.kT4PivRowsS, Curves.linear, Moves.kT4PivRowsIn)
+        set(Part.Content, Prop.PX, Moves.kT4GridX * e.sw)
+        set(Part.Content, Prop.PY, Moves.kT4GridY * e.sh)
+    }
+
+    private fun albumPop(e: MoveEnds) {
+        for (p in listOf(Part.Leave, Part.LeaveHeader, Part.LeavePivots)) keys(p, Prop.A, Moves.kT4mLeaveA)
+        keys(Part.Leave, Prop.S, Moves.kT4mLeaveS)
+        set(Part.Leave, Prop.PX, Moves.kT4mLeaveX * e.sw)
+        set(Part.Leave, Prop.PY, Moves.kT4mLeaveY * e.sh)
+        if (e.grounds) keys(Part.LeaveGround, Prop.A, Moves.kT4mLeaveA) else set(Part.LeaveGround, Prop.A, 1f)
     }
 
     private fun pushPop(k: MoveKind, e: MoveEnds, f: MoveForms) {
@@ -939,6 +970,8 @@ class PageMove {
             cut = true
             for (p in listOf(Part.Leave, Part.LeaveHeader, Part.LeavePivots)) step(p, Prop.A, 1f, 0f, 0)
             leaveGround(e, f)
+        } else if (k == MoveKind.T4m && f.leaveFade) {
+            albumPop(e)
         } else {
             leavePage(e, f, leave, true)
             fadeOrStep(Part.LeavePivots, leave, f.leaveFade)
@@ -950,7 +983,7 @@ class PageMove {
     private fun t3m(e: MoveEnds, f: MoveForms) {
         swap = ms(Tok.motion_swap)
         step(Part.Leave, Prop.A, 1f, 0f, 0)
-        fadeOrStep(Part.LeaveHeader, ms(Tok.motion_leave), f.leaveFade)
+        if (e.lhead) leaveRise(e) else fadeOrStep(Part.LeaveHeader, ms(Tok.motion_leave), f.leaveFade)
         step(Part.LeavePivots, Prop.A, 1f, 0f, 0)
         grounds(e)
         tileIn(e)
@@ -1015,10 +1048,6 @@ class PageMove {
     }
 
     private fun t4h(k: MoveKind, e: MoveEnds, f: MoveForms) {
-        if (k == MoveKind.T4n && e.turn) {
-            turnLegs(e)
-            return
-        }
         val word = k == MoveKind.T4h && e.word
         val pl = ms(Tok.motion_t4hPivot)
         val cl = ms(Tok.motion_t4hContent)
@@ -1118,11 +1147,11 @@ class PageMove {
             ramp(Part.NpUnder, Prop.R, Moves.kT8HomeR, 0f, inAt, Moves.kT8HomeTurn, Curves.easeOut)
             ramp(Part.NpUnder, Prop.X, Moves.kT8HomeX * e.pxU, 0f, inAt, Moves.kT8HomeSlide, Curves.linear)
             set(Part.NpUnder, Prop.PX, Moves.kT8HomeHinge * e.pxU)
-            ramp(Part.NpUnder, Prop.A, 0f, 1f, inAt, Moves.kT8HomeFade, Curves.linear)
+            ramp(Part.NpUnder, Prop.A, 0f, 1f, inAt, Moves.kT8HomeFade, Curves.easeOut)
             ramp(Part.Sub, Prop.A, 0f, 1f, inAt + Moves.kT8SubDelay, Moves.kT8Sub, Curves.linear)
             keys(Part.NpPeek, Prop.X, Moves.kT8HomePeekX.scaled(e.pxU), Curves.linear, inAt)
             keys(Part.NpPeek, Prop.R, Moves.kT8HomePeekR, Curves.linear, inAt)
-            step(Part.NpPeek, Prop.A, 0f, 1f, inAt + Moves.kT8HomePeekIn)
+            keys(Part.NpPeek, Prop.A, Moves.kT8HomePeekA, Curves.linear, inAt)
             return
         }
         if (e.npArtist) {
@@ -1142,21 +1171,6 @@ class PageMove {
         step(Part.NpUnder, Prop.A, 0f, a.v[0], inAt + a.t[0])
         append(MoveLeg(Part.NpUnder, Prop.A, a.v[0], a.v[1], inAt + a.t[0], a.t[1] - a.t[0], Curves.easeOut))
         step(Part.NpURows, Prop.A, 0f, 1f, inAt + Moves.kT8ArtistRest)
-    }
-
-    private fun turnLegs(e: MoveEnds) {
-        val inAt = Moves.kT4nOut + ms(Tok.motion_npDark)
-        swap = Moves.kT4nOut
-        ramp(Part.Leave, Prop.R, 0f, Tok.motion_t8OutAngle, ms(Tok.motion_t8OutDelay), ms(Tok.motion_t8Out), Curves.powIn15)
-        step(Part.Leave, Prop.A, 1f, 0f, Moves.kT4nOut)
-        step(Part.LeaveGround, Prop.A, 1f, 0f, 0)
-        ramp(Part.HomeTurn, Prop.R, Moves.kT4nInR, 0f, inAt, Moves.kT4nIn, Curves.cubicOut)
-        ramp(Part.HomeTurn, Prop.X, Moves.kT4nInX * e.homeU, 0f, inAt, Moves.kT4nInSlide, Curves.linear)
-        set(Part.HomeTurn, Prop.PX, Moves.kT4nInHinge * e.homeU)
-        step(Part.HomeTurn, Prop.A, 0f, 1f, inAt)
-        ramp(Part.Sub, Prop.A, 0f, 1f, inAt + Moves.kT4nSubDelay, Moves.kT4nSub, Curves.linear)
-        step(Part.Peek, Prop.A, 0f, e.peek1, inAt)
-        ramp(Part.Peek, Prop.X, Moves.kT4nPeekX * e.homeU, 0f, inAt, Moves.kT4nPeek, Curves.easeOut)
     }
 
     private fun albumLeave(e: MoveEnds) {
@@ -1249,7 +1263,7 @@ class PageMove {
             MoveKind.T3a -> artLegs(e, f)
             MoveKind.T4a -> artBackLegs(e, f)
             MoveKind.T3z -> pageZoom(e)
-            MoveKind.T4z -> pageFade(e)
+            MoveKind.T4z -> pageFade(e, f)
             MoveKind.T3m -> t3m(e, f)
             MoveKind.T2, MoveKind.T2n -> t2(k, e, f)
             MoveKind.T2w -> t2w(e)

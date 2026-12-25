@@ -2,6 +2,7 @@ package net.seilent.funekit.kit.touch
 
 import androidx.compose.animation.core.FloatDecayAnimationSpec
 import net.seilent.funekit.kit.motion.Curves
+import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.core.msToNanos
 import net.seilent.funekit.core.nanosToMs
 import net.seilent.funekit.gen.Tok
@@ -47,6 +48,7 @@ sealed interface Fling {
 
 interface Track {
     val canMove: Boolean
+    val max: Int get() = 0
 
     fun by(delta: Float): Float
 
@@ -121,11 +123,6 @@ class Scroll(
         Kind.Quickplay -> Tok.motion_qpFlingRetention
         Kind.Grid -> Tok.motion_flingRetention
     }
-    private val backMs = when (kind) {
-        Kind.List -> Tok.motion_overscrollBackList
-        Kind.Quickplay -> Tok.motion_overscrollBackQp
-        Kind.Grid -> 0f
-    }
     private val k = MS_PER_S / Tok.motion_flingTick * -ln(retention)
     private val stop = px(
         when (kind) {
@@ -138,6 +135,8 @@ class Scroll(
     private val min = px(Tok.flingMin, touchPpu).toFloat()
     private val cap = form?.cap ?: px(Tok.flingCap, touchPpu).toFloat()
     private val room = px(Tok.motion_overscrollCap, stdPpu).toFloat()
+    private val deep = px(Tok.motion_overscrollCapList, stdPpu).toFloat()
+    private val shallow = px(Tok.motion_overscrollBackDepth, stdPpu).toFloat()
     private val land = Tok.motion_overscrollLand * ppu
     private val maxStep = Tok.motion_flingMaxStep.toLong()
     private val window = Tok.motion_flingWindow.toLong()
@@ -162,6 +161,13 @@ class Scroll(
     private var pos = 0f
     private var end = 0L
     private var past = false
+    private var pull: Float? = null
+    private var held = 0f
+    private var sink = 0f
+    private var sinkIn = 0f
+    private var backAt = NO_TIME
+    private var ago = 0f
+    private var edgeAt = 0
     private var easeFrom = 0f
     private var easeAt = NO_TIME
     private var fromMove = false
@@ -187,6 +193,10 @@ class Scroll(
     }
 
     fun grab(at: Long): Boolean {
+        if (kind == Kind.List) {
+            loose()
+            if (returning) return abs(over) > room || backAt != NO_TIME && at - backAt + ago < sinkIn
+        }
         val c = curve
         val fast = flinging && when {
             c != null -> abs(c.getVelocityFromNanos(nanos(max(0L, clock + at - last)), 0f, v0)) >= min
@@ -198,9 +208,14 @@ class Scroll(
     }
 
     fun halt() {
-        if (returning) over = 0f
+        over = 0f
+        freeze()
+    }
+
+    fun freeze() {
         returning = false
         past = false
+        pull = null
         easeAt = NO_TIME
         dragging = false
         flinging = false
@@ -210,18 +225,38 @@ class Scroll(
         easeLeft = 0
     }
 
+    fun loose() {
+        if (over != 0f && !returning && !dragging) back(over, NO_TIME)
+    }
+
+    internal fun hold(depth: Float) {
+        over = depth
+        edgeAt = track.max
+    }
+
+    private fun back(depth: Float, at: Long, ago: Float = 0f, sinkIn: Float = 0f) {
+        over = depth
+        sink = depth
+        this.sinkIn = sinkIn
+        this.ago = ago
+        backAt = at
+        last = at
+        edgeAt = track.max
+        returning = depth != 0f
+    }
+
     fun begin(y: Float) {
-        halt()
+        val lead = returning && edge == Edge.Lead
+        if (!lead) freeze()
+        past = lead
+        pull = if (lead) abs(over) else null
+        held = abs(over)
         raw = over
         finger = y
         dragging = true
     }
 
     fun drag(y: Float, fingerV: Float = 0f) {
-        if (past) {
-            finger = y
-            return
-        }
         var rest = finger - y
         finger = y
         if (raw != 0f && rest != 0f && rest.sign != raw.sign) {
@@ -233,38 +268,49 @@ class Scroll(
             val used = track.by(rest)
             if (track.atEnd(rest > 0f)) raw += rest - used
         }
-        val r = if (ends()) room else 0f
-        if (edge == Edge.Lead && r > 0f && raw != 0f) {
-            past = true
-            over = lead(fingerV) * raw.sign
-            raw = over
-            returning = over != 0f
-            last = NO_TIME
+        val r = if (ends()) max(room, held) else held
+        if (edge == Edge.Follow || r == 0f) {
+            over = raw.coerceIn(-r, r)
+            held = abs(over)
             return
         }
-        over = raw.coerceIn(-r, r)
+        if (raw == 0f) {
+            over = 0f
+            returning = false
+            past = false
+            pull = null
+            return
+        }
+        if (past) {
+            if (pull != null) pull = abs(raw)
+            return
+        }
+        past = true
+        back(lead(fingerV) * raw.sign, NO_TIME)
+    }
+
+    private fun letGo() {
+        val p = pull
+        if (returning && p != null && p <= abs(over)) back(over, NO_TIME)
+        dragging = false
+        past = false
+        pull = null
     }
 
     fun endDrag() {
         if (!dragging) return
-        dragging = false
-        past = false
-        if (over != 0f && !returning) {
-            returning = true
-            last = NO_TIME
-        }
+        letGo()
+        loose()
     }
 
     fun release(now: Long, fingerV: Float) {
         if (past) {
-            past = false
-            dragging = false
+            letGo()
             return
         }
-        halt()
+        freeze()
         if (over != 0f) {
-            returning = true
-            last = now
+            back(over, now)
             if (kind == Kind.Quickplay) {
                 easeFrom = over
                 easeAt = now
@@ -302,20 +348,55 @@ class Scroll(
         fromMove = true
     }
 
-    private fun hit(delta: Float): Boolean {
+    private fun hit(delta: Float, dt: Long, now: Long, left: Long = 0L): Boolean {
         val used = track.by(delta)
         if (abs(used) >= abs(delta) || !track.atEnd(delta > 0f)) return false
-        if (ends()) {
-            over = lead(v) * delta.sign
-            flinging = false
-            v = 0f
-            coastMs = 0
-            easeLeft = 0
-            returning = over != 0f
+        val speed = abs(v)
+        freeze()
+        if (!ends()) return true
+        if (kind == Kind.List) {
+            cross(speed, delta.sign, now, left + dt * (delta - used) / delta)
         } else {
-            halt()
+            back(lead(speed) * delta.sign, now)
         }
         return true
+    }
+
+    private fun cross(speed: Float, side: Float, now: Long, ago: Float) {
+        val depth = min(speed * Tok.motion_overscrollLeadList / MS_PER_S, deep)
+        if (depth == 0f) return
+        back(depth * side, now, ago, TWO * depth * MS_PER_S / speed)
+        stepBack(now)
+    }
+
+    private fun backMs(): Float {
+        val p = ((abs(sink) - shallow) / (deep - shallow)).coerceIn(0f, 1f)
+        return lerp(Tok.motion_overscrollBackShort, Tok.motion_overscrollBackLong, p)
+    }
+
+    private fun stepBack(now: Long) {
+        if (backAt == NO_TIME) backAt = now
+        val t = max(0f, now - backAt + ago)
+        val sinks = t < sinkIn
+        var d = if (sinks) sink * Curves.easeOut.at(t / sinkIn) else sink * (1 - Curves.cubicOut.at((t - sinkIn) / backMs()))
+        pull?.let { d = d.coerceIn(-it, it) }
+        if (!sinks && abs(d) < land) d = 0f
+        over = d
+        returning = sinks || d != 0f
+    }
+
+    internal fun fit() {
+        if (over == 0f || dragging || kind != Kind.List) return
+        val was = over
+        if (!track.atEnd(over > 0f)) {
+            over -= track.by(over)
+        } else if (over > 0f && track.max < edgeAt) {
+            over = min(over + edgeAt - track.max, deep)
+        }
+        edgeAt = track.max
+        if (over == was || !returning) return
+        returning = false
+        loose()
     }
 
     fun step(now: Long): Boolean {
@@ -326,12 +407,17 @@ class Scroll(
             if (!returning) easeAt = NO_TIME
             return true
         }
+        if (returning && kind == Kind.List) {
+            fit()
+            if (returning) stepBack(now)
+            return true
+        }
         if (returning) {
             var dt = if (last == NO_TIME) 0L else max(0L, now - last)
             last = now
             var d = over
             while (dt > 0 && abs(d) >= land) {
-                d *= exp(-min(dt, maxStep) / backMs)
+                d *= exp(-min(dt, maxStep) / Tok.motion_overscrollBackQp)
                 dt -= maxStep
             }
             over = if (abs(d) < land) 0f else d
@@ -348,7 +434,7 @@ class Scroll(
             val p = c.getValueFromNanos(nanos(clock), 0f, v0)
             val delta = p - pos
             pos = p
-            if (hit(delta)) return true
+            if (hit(delta, dt, now)) return true
             v = c.getVelocityFromNanos(nanos(clock), 0f, v0)
             if (clock >= end) halt()
             return true
@@ -371,7 +457,7 @@ class Scroll(
                 nv = v * keep(dt.toFloat())
             }
             span -= dt
-            if (hit(d)) return true
+            if (hit(d, dt, now, span)) return true
             v = nv
             if (abs(v) < stop) {
                 halt()

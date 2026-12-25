@@ -42,3 +42,4 @@ FB-landscape-collapse pending a landscape album page collapses by its ring band 
 FB-phone-ask pending on the page of a phone's own player a tapped shuffle or repeat ring shows its new state at once, and the phone's own again if the phone has not said the new one after 1 s, where funeOS waits for the phone's word
 FB-lyrics-wrap pending a lyric is wrapped 5 ms in each frame from its open, its rows show once those of the page are made, for one with no stamps those of the longest scroll step too, and its scroll bar once all are
 FB-backdrop-kept pending a backdrop change inside a fade keeps the leaving pictures, at most 6 and 29491200 pixels together, each drawn at its share, where funeOS paints them into one picture
+FB-saver-wait pending the saver screen, which opens with no page under it, shows half a second after it opens and lays its first scene and its ground in that time, where funeOS asks both ahead of the saver's due time

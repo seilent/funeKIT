@@ -1,7 +1,6 @@
 package net.seilent.funekit.screens.host
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
@@ -20,24 +19,23 @@ import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
-import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.fieldLine
 import net.seilent.funekit.kit.motion.PanelLook
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.stack.DrawRecord
-import net.seilent.funekit.kit.stack.Mark
 import net.seilent.funekit.kit.stack.layer
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
+import net.seilent.funekit.screens.music.hub.searchFrame
 import kotlin.math.ceil
 import kotlin.math.min
 
 internal class EntryInk(val text: Word, val hint: Word, val unit: Word, val textPx: Int)
 
-private fun entryRole(): Role = Roles.listPrimary.let { Role(it.size, it.weight, Case.Mixed, it.alpha, it.tracking) }
+private fun entryRole(): Role = Roles.listPrimary.let { Role(Tok.kb_fieldText, it.weight, Case.Mixed, it.alpha, it.tracking) }
 
 internal fun entryInk(m: TextMeasurer, ask: TypedAsk, text: String, k: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?): EntryInk {
     val tr = entryRole()
@@ -49,10 +47,6 @@ internal fun entryInk(m: TextMeasurer, ask: TypedAsk, text: String, k: Scale, fo
 
 internal fun entryField(k: Scale, dx: Int): Edges =
     Edges(dx + px(Tok.edge, k.ppu), px(Tok.kb_fieldTop, k.ppu), dx + px(k.w - Tok.edge, k.ppu), px(Tok.kb_fieldTop + Tok.kb_fieldH, k.ppu))
-
-private fun DrawScope.fill(e: Edges, color: Color) = drawRect(color, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()))
-
-private fun rect(e: Edges) = Rect(e.x0.toFloat(), e.y0.toFloat(), e.x1.toFloat(), e.y1.toFloat())
 
 internal fun DrawScope.entryPanel(
     ink: EntryInk,
@@ -72,7 +66,6 @@ internal fun DrawScope.entryPanel(
                 drawRect(Ink.elevated, Offset(0f, b.top.toFloat()), Size(size.width, size.height - b.top - b.bottom))
                 inset(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat()) {
                     val f = entryField(k, dx)
-                    Rows.letterBorder(f, px(Tok.kb_fieldBorder, k.ppu)).forEach { fill(it, Ink.border) }
                     if (rec == null) entryText(ink, k, dx, f, accent, bare, null) else rec.on(Ink.elevated) { entryText(ink, k, dx, f, accent, bare, rec) }
                 }
             }
@@ -81,11 +74,11 @@ internal fun DrawScope.entryPanel(
 }
 
 private fun DrawScope.entryText(ink: EntryInk, k: Scale, dx: Int, f: Edges, accent: Color, bare: Boolean, rec: DrawRecord?) {
-    rec?.box("entry.field", Mark.Ring, rect(f), 1f, Ink.border)
+    searchFrame(f, px(Tok.searchBoxBorder, k.ppu), rec, "entry.field")
     if (bare) return
-    val pad = px(Tok.kb_fieldPad, k.ppu)
-    val top = px(Tok.kb_fieldTop + Tok.kb_fieldPad, k.ppu)
-    val base = (top + Metrics.ascent(ink.textPx)).toFloat()
+    val pad = px(Tok.searchBoxInset, k.ppu)
+    val up = Metrics.ascent(ink.textPx)
+    val base = (f.y0 + ((f.h - up - Metrics.descent(ink.textPx)) shr 1) + up).toFloat()
     var right = f.x1 - pad
     if (ink.unit.text.isNotEmpty()) {
         val ux = right - ink.unit.width
@@ -94,5 +87,5 @@ private fun DrawScope.entryText(ink: EntryInk, k: Scale, dx: Int, f: Edges, acce
         right = min(dx + px(k.w - Tok.edge - Tok.kb_keyW, k.ppu), right - ceil(ink.unit.width).toInt()) - pad
     }
     val left = f.x0 + pad
-    fieldLine(ink.text, ink.hint, left, left, right, f.y0, f.y1, base, ink.textPx, accent, k.ppu, rec, "entry")
+    fieldLine(ink.text, ink.hint, left, left, right, f.y0, f.y1, base, ink.textPx, accent, k.ppu, rec, "entry", Tok.alpha_full)
 }

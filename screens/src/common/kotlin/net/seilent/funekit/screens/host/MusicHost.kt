@@ -978,8 +978,8 @@ class MusicHost<S : Any> internal constructor(
             if (t.kind != MoveKind.T8) np.cancelTouch()
             np.lyrics.plainList?.cancel()
         }
-        for (s in listOfNotNull(t.from, t.to)) modelOf(s)?.lists?.forEach { it.land() }
-        modelOf(t.from)?.lists?.forEach { it.cancel() }
+        modelOf(t.to)?.lists?.forEach { it.land() }
+        modelOf(t.from)?.lists?.forEach { it.park() }
         modelOf(t.from)?.aimsLeave()
         modelOf(t.to)?.aimsLand()
         if (edit?.second?.let { it === modelOf(t.from) } == true && rangeLeft()) rangeHud.dismiss()
@@ -987,7 +987,12 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun aimsRest() {
-        for (s in stack.pages) modelOf(s)?.let { if (s == stack.top) it.aimsBack() else it.aimsLand() }
+        for (s in stack.pages) {
+            val m = modelOf(s) ?: continue
+            val top = s == stack.top
+            if (top) m.aimsBack() else m.aimsLand()
+            m.lists.forEach { it.unpark(top) }
+        }
     }
 
     private fun npPressCut(t: Turn<S>) {
@@ -4817,7 +4822,7 @@ class MusicHost<S : Any> internal constructor(
         fun top() {
             a.focus.set(0, n, t, false)
             if (a.scrollTarget == 0) return
-            l.halt()
+            l.freeze()
             a.aimTo(0)
         }
         when (k) {

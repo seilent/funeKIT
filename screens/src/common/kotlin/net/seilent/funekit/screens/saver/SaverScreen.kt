@@ -66,6 +66,8 @@ import kotlin.coroutines.CoroutineContext
 
 internal const val SAVER_HZ = 60f
 
+private const val DREAM_WAIT_MS = 500L
+
 private data class TrackAsk(val shown: NpShown, val phone: Boolean, val art: ImageBitmap?, val key: Long?, val starts: Int, val playing: Boolean, val running: Boolean)
 
 internal class SaverParts(val e: SaverScenes, val text: SaverGlyphs, val tiles: SaverTiles, val ground: SaverGround, val store: SaverFrames, val lay: SaverLay)
@@ -312,7 +314,7 @@ internal fun SaverShow(
         snapshotFlow { r.scenes === p.e && npHasTrack(np) }.first { it }
         val n = np.shown
         p.e.setTrack(n.title, n.artist, n.album, np.variant)
-        val due = now() + GROUND_LEAD_MS
+        val due = now() + DREAM_WAIT_MS
         r.soon = true
         r.groundSoon = true
         try {

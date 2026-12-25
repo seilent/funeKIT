@@ -3,6 +3,7 @@ package net.seilent.funekit.screens.settings
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import net.seilent.funekit.Roles
+import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
@@ -33,7 +34,7 @@ open class RowsPaint<R : Any, L>(
     override val top: Int = d.top
     override val bottom: Int = d.bottom
     override val count: Int = tops.size
-    override val scroll: Int get() = m.pane(p).px
+    override val scroll: Int get() = m.pane(p).px + roundHalfUp(m.lists.firstOrNull()?.over ?: 0f)
 
     override fun rowY(i: Int): Int = d.top + if (i < tops.size) tops[i] else m.content(p)
 
@@ -55,7 +56,7 @@ open class RowsPaint<R : Any, L>(
     override fun thumbFade(at: Long): Float = m.fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = d.thumbAt(p, scroll) ?: return
+        val r = d.thumbAt(p, m.pane(p).px) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }

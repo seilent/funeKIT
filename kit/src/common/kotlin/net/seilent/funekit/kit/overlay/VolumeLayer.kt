@@ -81,8 +81,6 @@ internal interface Tilt {
 }
 
 private const val HALF = 2
-private const val ROOM = 3
-private const val EIGHTHS = 8
 private const val PEN = 64
 private const val ARC_STEP = 24
 private const val PADS = 3
@@ -140,7 +138,7 @@ class VolumeInk(
     val seekRight: Word = Word.none,
 )
 
-class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW, val canvasW: Float = Tok.canvasW, val landscape: Landscape? = null) {
+class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.canvasW, val landscape: Landscape? = null) {
     val minStem: Long = fx(board.minStemPx)
     private val band = volumeBand(board, landscape)
     val cx: Int get() = px(w, ppu) / HALF
@@ -164,7 +162,13 @@ class VolumeParts(val board: TokBoard.Board, val ppu: Float, val w: Float = Tok.
 
     fun exitBase(): Int = px(board.vol_exitY, ppu) + capMid(rolePx(Roles.volExit))
 
-    fun numberRoom64(): Int = pen64(canvasW / HALF - Tok.vol_plus * ROOM / EIGHTHS, ppu) - pen64(Tok.vol_numberX, ppu)
+    private val plusLeft by lazy(LazyThreadSafetyMode.NONE) {
+        val slot = px(Tok.vol_plus, ppu).toFloat()
+        val left = outline(Glyphs.plus.path).subs.flatten().minOf { it.x }
+        floor(boxCenter(Offset(cx.toFloat(), 0f), slot).x + (left - Glyphs.box / HALF) * slot / Glyphs.box).toInt()
+    }
+
+    fun numberRoom64(): Int = plusLeft * PEN - pen64(Tok.vol_numberClear, ppu) - pen64(Tok.vol_numberX, ppu)
 
     fun numberX(number: Word): Float = Tok.vol_numberX * ppu - number.inkLeft
 
@@ -784,7 +788,7 @@ fun VolumeLayer(hud: VolumeHud, s: Scale, modifier: Modifier = Modifier, scrim: 
     val fonts = LocalFontFamilyResolver.current
     val density = LocalDensity.current
     val covers = rememberCovers()
-    val v = remember(hud.board, hud.w, hud.canvasW, hud.landscape, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w, hud.canvasW, hud.landscape) }
+    val v = remember(hud.board, hud.w, hud.landscape, s.ppu) { VolumeParts(hud.board, s.ppu, hud.w, hud.landscape) }
     val glow = remember { Glow() }
     val cur = hud.artist to hud.title
     val old = hud.oldArtist to hud.oldTitle

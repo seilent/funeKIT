@@ -140,7 +140,7 @@ class AlbumColDraw(
         val sp = s.stdPpu
         val side = geo.side
         val l = TileLights()
-        for (r in t.rowAt(off)..min(n - 1, t.rowAt(off + geo.view - 1))) {
+        for (r in t.first..min(n - 1, t.rowAt(off + geo.view - 1))) {
             val e = m.entry(r)
             val y = geo.boxTop + t.topOf(r) - off
             val look = m.look(r, now, focusShown)
@@ -223,7 +223,7 @@ class AlbumColPaint(
     override val top: Int = geo.clipTop
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.count
-    override val scroll: Int get() = m.track.q
+    override val scroll: Int get() = m.track.drawn
 
     override fun rowY(i: Int): Int = geo.boxTop + m.track.topOf(i)
 
@@ -237,7 +237,7 @@ class AlbumColPaint(
 
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
         restRows(this@AlbumColPaint, now, rec, name)
-        d.glowsAt(m.track.q, now, true, name)?.let { tileLights(it, geo.bottom, d.s, rec) }
+        d.glowsAt(m.track.drawn, now, true, name)?.let { tileLights(it, geo.bottom, d.s, rec) }
     }
 
     override fun wordSide(pivot: Boolean): WordSide? = d.headerSide

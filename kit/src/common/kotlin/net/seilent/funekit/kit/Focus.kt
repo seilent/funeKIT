@@ -54,7 +54,7 @@ fun keyInto(row: Int, list: ListTouch, firstDocks: Boolean = false): Int? {
     val off = list.aim?.to ?: t.q
     val want = scrollInto(t.topOf(row), t.topOf(row + 1) - t.topOf(row), t, off, firstDocks)
     if (want == off) return null
-    list.halt()
+    list.freeze()
     return want
 }
 

@@ -136,8 +136,9 @@ if [ "$origin" -eq 1 ]; then
 fi
 
 tokens="tokens.txt tokens-v1.txt tokens-r1.txt tokens-a105.txt tokens-pb.txt"
-vendored=(player/gfx/glyph.cpp player/gfx/shape.cpp player/ui/pagemove.cpp player/ui/pagemove.h player/ui/tokens-a105.txt
-    player/ui/tokens-pb.txt player/ui/tokens-r1.txt player/ui/tokens-v1.txt player/ui/tokens.txt)
+vendored=(player/gfx/glyph.cpp player/gfx/shape.cpp player/gfx/shape.h player/ui/pagemove.cpp
+    player/ui/pagemove.h player/ui/tokens-a105.txt player/ui/tokens-pb.txt player/ui/tokens-r1.txt player/ui/tokens-v1.txt
+    player/ui/tokens.txt)
 audit=("${vendored[@]}")
 git -C "$funeos" archive "$full" "${audit[@]}" | tar -x -C "$tmp"
 

@@ -53,7 +53,6 @@ internal class Spec(
     val even: Boolean = false,
     val split: Long = 0,
     val roll: Long = 0,
-    val touch: Long = 0,
     val nominal: Boolean = false,
 )
 
@@ -95,7 +94,7 @@ internal fun specsOf(b: TokBoard.Board): List<Spec> = listOf(
         Spec(SaverScene.B, DIAG, Src.Art, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverTileB5), fx(b.motion_saverB5Speed), fx(Tok.motion_saverB5In), fx(b.saverB5Across), fx(b.motion_saverB5Whoosh), false, Look.Plain),
         Spec(SaverScene.B, -DIAG, Src.Time, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverDigits), fx(b.motion_saverB6Speed), fx(Tok.motion_saverB6In), fx(b.saverB6Across), fx(b.motion_saverB6Whoosh), false, Look.Plain),
         Spec(SaverScene.B, -DIAG, Src.Art, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverTileB7), fx(b.motion_saverB7Speed), fx(Tok.motion_saverB7In), fx(b.saverB7Across), fx(b.motion_saverB7Whoosh), false, Look.Plain),
-        Spec(SaverScene.D, DIAG, Src.Time, Src.Album, Weight.SemiLight, Weight.Bold, fx(b.saverGiantDigits), fx(b.motion_saverD1Speed), fx(Tok.motion_saverD1In), fx(b.saverD1Across), fx(b.motion_saverD1Whoosh), false, Look.Plain, join = fx(b.saverD1Join)),
+        Spec(SaverScene.D, DIAG, Src.Time, Src.Album, Weight.SemiLight, Weight.Bold, fx(b.saverGiantDigits), fx(b.motion_saverD1Speed), fx(b.motion_saverD1In), fx(b.saverD1Across), fx(b.motion_saverD1Whoosh), false, Look.Plain, join = fx(b.saverD1Join)),
         Spec(SaverScene.D, DIAG, Src.Artist, Src.Album, Weight.Regular, Weight.Regular, fx(b.saverRow), fx(b.motion_saverD2Speed), fx(Tok.motion_saverD2In), fx(b.saverD2Across), fx(b.motion_saverD2Whoosh), true, Look.Plain),
         Spec(SaverScene.D, DIAG, Src.Album, Src.Title, Weight.SemiLight, Weight.SemiLight, fx(b.saverSmall), fx(b.motion_saverD3Speed), fx(b.motion_saverD3In), fx(b.saverD3Across), fx(b.motion_saverD3Whoosh), true, Look.Plain, gap = fx(b.saverD3Gap), split = fx(b.saverD3Split)),
         Spec(SaverScene.D, DIAG, Src.Title, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverD4Size), fx(b.motion_saverD4Speed), fx(Tok.motion_saverD4In), fx(b.saverD4Across), fx(b.motion_saverD4Whoosh), false, Look.Plain),
@@ -104,7 +103,7 @@ internal fun specsOf(b: TokBoard.Board): List<Spec> = listOf(
         Spec(SaverScene.E, 0, Src.Artist, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverGiant), fx(b.motion_saverE1Speed), fx(Tok.motion_saverE1In), fx(b.saverE1Across), fx(b.motion_saverE1Whoosh), true, Look.Eased, shift = fx(b.saverE1Shift), shiftT = fx(Tok.motion_saverE1Entry), fadeT = fx(Tok.motion_saverE1Fade)),
         Spec(SaverScene.E, 0, Src.Album, Src.Title, Weight.Regular, Weight.Bold, fx(b.saverRowE), fx(b.motion_saverE2Speed), fx(Tok.motion_saverE2In), fx(b.saverE2Across), fx(b.motion_saverE2Whoosh), true, Look.Plain, period = fx(b.saverE2Period), even = true, nominal = true),
         Spec(SaverScene.E, 0, Src.Artist, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverSmallE), fx(b.motion_saverE3Speed), fx(Tok.motion_saverE3In), fx(b.saverE3Across), fx(b.motion_saverE3Whoosh), true, Look.Plain, pieces = E3_PIECES, gap = fx(b.saverE3Gap)),
-        Spec(SaverScene.E, 0, Src.Title, Src.Time, weightOf(Tok.type_saverFourth_style), Weight.Bold, fx(b.type_saverFourth_size), fx(b.motion_saverE4Speed), fx(Tok.motion_saverE4In), fx(b.saverFourthBaseline), fx(b.motion_saverE4Whoosh), true, Look.Plain, touch = fx(b.saverE4Touch)),
+        Spec(SaverScene.E, 0, Src.Title, Src.Time, weightOf(Tok.type_saverFourth_style), Weight.Bold, fx(b.type_saverFourth_size), fx(b.motion_saverE4Speed), fx(Tok.motion_saverE4In), fx(b.saverFourthBaseline), fx(b.motion_saverE4Whoosh), true, Look.Plain),
         Spec(SaverScene.E, 0, Src.Art, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverTileE5), fx(b.motion_saverE5Speed), fx(Tok.motion_saverE5In), fx(b.saverE5Across), fx(b.motion_saverE5Whoosh), false, Look.Plain, on = fx(Tok.motion_saverE5On), off = fx(Tok.motion_saverE5Off), tall = fx(b.saverTileE5Tall)),
         Spec(SaverScene.F, DIAG, Src.Artist, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverLarge), fx(b.motion_saverF1Speed), fx(Tok.motion_saverF1In), fx(b.saverF1Across), fx(b.motion_saverF1Whoosh), true, Look.Slide, gap = fx(b.saverF1Gap), shift = fx(b.saverF1Shift), shiftT = fx(Tok.motion_saverF1Entry), fadeT = fx(Tok.motion_saverFFade), trail = fx(b.saverF1Trail), tail = true),
         Spec(SaverScene.F, DIAG, Src.Album, Src.None, Weight.Bold, Weight.Bold, fx(b.saverF2Size), fx(b.motion_saverF2Speed), fx(Tok.motion_saverF2In), fx(b.saverF2Across), fx(b.motion_saverF2Whoosh), true, Look.Slide, gap = fx(b.saverF2Gap), shift = fx(b.saverF2Shift), shiftT = fx(Tok.motion_saverF2Entry), fadeT = fx(Tok.motion_saverFFade), trail = fx(b.saverF2Trail), tail = true),

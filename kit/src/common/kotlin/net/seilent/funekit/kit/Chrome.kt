@@ -13,9 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -49,7 +51,7 @@ fun pivotId(page: String, word: String): String = "$page/pivot/${idWord(word)}"
 
 class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActive: Word)
 
-class ChromePart(val dx: Float = 0f, val dy: Int = 0, val alpha: Float = 1f, val hidden: Boolean = false)
+class ChromePart(val dx: Float = 0f, val dy: Int = 0, val alpha: Float = 1f, val hidden: Boolean = false, val s: Float = 1f, val ox: Float = 0f, val oy: Float = 0f)
 
 class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true, val headerImage: WordImage = WordImage()) {
     var active by mutableIntStateOf(0)
@@ -208,9 +210,9 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val
     }
 }
 
-fun DrawScope.chrome(c: Chrome, now: Long) = chrome(c, now, size.width)
+fun DrawScope.chrome(c: Chrome, now: Long) = chrome(c, now, 0f, size.width)
 
-internal fun DrawScope.chrome(c: Chrome, now: Long, reach: Float) {
+internal fun DrawScope.chrome(c: Chrome, now: Long, left: Float, reach: Float) {
     val s = c.scale
     val hp = c.headerPart
     if (!hp.hidden) {
@@ -228,13 +230,23 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, reach: Float) {
         }
     }
     val row = c.row(now)
-    clipRect(0f, 0f, reach, s.heightPx.toFloat()) {
+    clipRect(left, 0f, reach, s.heightPx.toFloat()) {
         for (i in 0 until c.count) {
             val part = c.pivotParts[i]
             if (part.hidden) continue
             val color = lerp(Ink.pivotInactive, Ink.white, c.pivotOn(i, now))
             val w = if (i == c.active) c.pivots[i].active else c.pivots[i].rest
-            word(w, row + c.pivotOffset(i) + part.dx, (px(s.board.page_pivotBaseline, s.ppu) + part.dy).toFloat(), color, c.pivotAlpha(i, now) * part.alpha)
+            val x = row + c.pivotOffset(i) + part.dx
+            val y = (px(s.board.page_pivotBaseline, s.ppu) + part.dy).toFloat()
+            val a = c.pivotAlpha(i, now) * part.alpha
+            if (part.s == 1f) {
+                word(w, x, y, color, a)
+            } else {
+                withTransform({
+                    translate(part.ox, part.oy)
+                    scale(part.s, part.s, Offset.Zero)
+                }) { word(w, x, y, color, a) }
+            }
         }
     }
 }

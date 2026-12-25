@@ -293,9 +293,7 @@ class HubDraw(
     private fun DrawScope.searchBox(alpha: Float, k: RowInk?, glow: RowGlow?, rec: DrawRecord?, name: String) {
         val b = geo.box
         val w = px(Tok.searchBoxBorder, s.ppu)
-        fill(Edges(b.x0 + w, b.y0 + w, b.x1 - w, b.y1 - w), Tok.searchBoxFillAlpha)
-        Rows.letterBorder(b, w).forEach { fill(it, Tok.searchBoxBorderAlpha) }
-        rec?.box("$name.box", Mark.Ring, Rect(b.x0.toFloat(), b.y0.toFloat(), b.x1.toFloat(), b.y1.toFloat()), Tok.searchBoxBorderAlpha)
+        searchFrame(b, w, rec, "$name.box")
         if (k == null) return
         val textPx = rolePx(Roles.listPrimary, s)
         val base = (b.y1 - w - px(Tok.searchBoxDescentGap, s.ppu) - Metrics.descent(textPx)).toFloat()
@@ -305,7 +303,7 @@ class HubDraw(
                 val x = right - k.trailing.width
                 word(k.trailing, x, base, Ink.white, Roles.listCount.alpha)
                 rec?.word("$name.count", k.trailing, x, base, Roles.listCount.alpha)
-                right -= ceil(k.trailing.width).toInt() + px(Tok.kb_fieldPad, s.ppu)
+                right -= ceil(k.trailing.width).toInt() + px(Tok.searchBoxInset, s.ppu)
             }
             fieldLine(k.primary, ink(SEARCH_OPEN_HINT).primary, px(Tok.hubEdge, s.ppu), b.x0 + w, right, b.y0 + w, b.y1 - w, base, textPx, accent, s.ppu, rec, name)
             return
@@ -342,7 +340,7 @@ class HubDraw(
         if (text.isNotEmpty()) statusLine(s, line(text), rec, "$name.line")
         if (map == null || map.count == 0 || m.carded || m.scanOn) return
         val t = pn.track
-        val off = t.q
+        val off = t.drawn
         val first = t.drawFirst
         val last = minOf(map.count - 1, t.rowAt(off + geo.view - 1))
         for (r in first..last) {
@@ -409,7 +407,7 @@ class HubPaint(
     override val above: Int = geo.above
     override val bottom: Int = geo.bottom
     override val count: Int get() = if (m.carded || m.scanOn) 0 else m.panes[p].map?.count ?: 0
-    override val scroll: Int get() = m.panes[p].track.q
+    override val scroll: Int get() = m.panes[p].track.drawn
 
     override fun rowY(i: Int): Int = geo.top + m.panes[p].track.topOf(i)
 
@@ -447,7 +445,7 @@ class HubPaint(
         if (i < 0) return null
         val r = map.rowOfIndex(i + w.offset)
         if (r < 0) return null
-        val e = geo.grid.tileAt(map.colOfIndex(i + w.offset), geo.top + pn.track.topOf(r) - pn.track.q)
+        val e = geo.grid.tileAt(map.colOfIndex(i + w.offset), geo.top + pn.track.topOf(r) - pn.track.drawn)
         return if (e.y0 < geo.clipTop) null else e
     }
 
@@ -462,7 +460,7 @@ class HubPaint(
         val id = pn.row(pn.cell(row, 0))?.id ?: return null
         val ref = pn.thumbs[id]?.firstOrNull() ?: return null
         val img = thumbArt(ref) ?: return null
-        val y = geo.top + pn.track.topOf(row) - pn.track.q + Layout.thumbsTop(geo.s, 0)
+        val y = geo.top + pn.track.topOf(row) - pn.track.drawn + Layout.thumbsTop(geo.s, 0)
         val e = Edges(d.thumbX, y, d.thumbX + geo.thumb, y + geo.thumb)
         if (e.y0 < geo.clipTop || e.y1 > geo.bottom) return null
         flight = img
@@ -479,7 +477,7 @@ class HubPaint(
     override fun thumbFade(at: Long): Float = m.fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = hubThumbAt(m, geo, p, scroll) ?: return
+        val r = hubThumbAt(m, geo, p, m.panes[p].track.q) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }
@@ -502,6 +500,12 @@ internal class TileLights {
 
 private fun DrawScope.fill(e: Edges, alpha: Float) =
     drawRect(Ink.white, Offset(e.x0.toFloat(), e.y0.toFloat()), Size(e.w.toFloat(), e.h.toFloat()), alpha)
+
+internal fun DrawScope.searchFrame(b: Edges, w: Int, rec: DrawRecord?, name: String) {
+    fill(Edges(b.x0 + w, b.y0 + w, b.x1 - w, b.y1 - w), Tok.searchBoxFillAlpha)
+    Rows.letterBorder(b, w).forEach { fill(it, Tok.searchBoxBorderAlpha) }
+    rec?.box(name, Mark.Ring, Rect(b.x0.toFloat(), b.y0.toFloat(), b.x1.toFloat(), b.y1.toFloat()), Tok.searchBoxBorderAlpha)
+}
 
 internal fun PressSlots.glowing(now: Long): Boolean = glowing(on.item, now) || glowing(back.item, now)
 

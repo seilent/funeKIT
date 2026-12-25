@@ -64,7 +64,6 @@ enum class Part : uint8_t {
     NpLLabel,
     NpLPress,
     Face,
-    HomeTurn,
     Count
 };
 
@@ -94,7 +93,7 @@ enum class MorphKind : uint8_t { None, Pivot, Row };
 
 enum class NpForm : uint8_t { Page, Front, Ring };
 
-enum class NpLeave : uint8_t { Pane, Album, Detail };
+enum class NpLeave : uint8_t { Pane, Album, Detail, Bands };
 
 struct Leg {
     Part part = Part::Leave;
@@ -114,11 +113,9 @@ struct Key {
 };
 
 inline constexpr fx kPopPitch0 = fx_int(984) / 1000, kPopDrop0 = fx_int(79) / 10;
-inline constexpr int kT4nItems = 133, kT4nOut = 167;
+inline constexpr int kT4nItems = 133;
 
 constexpr fx key_fx(double v) { return (fx)(v * 65536 + (v < 0 ? -0.5 : 0.5)); }
-
-inline constexpr fx kT4nInEye = key_fx(0.498);
 
 inline constexpr Key kT4hPitch[] = {{0, key_fx(0.975)}, {17, key_fx(0.94)}, {50, key_fx(0.928)},
                                     {67, key_fx(0.912)}, {83, key_fx(0.90)}, {100, key_fx(0.885)}};
@@ -127,6 +124,11 @@ inline constexpr Key kT4RowDy[] = {{0, key_fx(7.9)},   {33, key_fx(21.8)},  {50,
 inline constexpr Key kT4RowPitch[] = {{0, key_fx(0.984)},  {33, key_fx(0.942)},  {50, key_fx(0.930)},
                                       {67, key_fx(0.914)}, {83, key_fx(0.903)},  {100, key_fx(0.891)},
                                       {117, key_fx(0.883)}};
+inline constexpr Key kT4PartsS[] = {{0, kOne},             {17, key_fx(0.98)},   {33, key_fx(0.965)},
+                                    {50, key_fx(0.955)},  {67, key_fx(0.93)},   {83, key_fx(0.915)},
+                                    {100, key_fx(0.90)},  {117, key_fx(0.89)},  {133, key_fx(0.882)},
+                                    {150, key_fx(0.877)}, {167, key_fx(0.867)}, {183, key_fx(0.86)}};
+inline constexpr fx kT4GridX = key_fx(0.497), kT4GridY = key_fx(0.53);
 
 struct MoveForms {
     bool leave_fade = true;
@@ -154,14 +156,15 @@ struct MoveEnds {
     bool word = false;
     MorphKind morph_kind = MorphKind::None;
     bool rows = false;
-    bool leave_rows = false;
+    bool leave_rows = false, leave_parts = false;
     fx rows_dx = 0;
     NpForm np_form = NpForm::Page;
     NpLeave np_leave = NpLeave::Pane;
-    bool np_cut = false, np_home = false, np_artist = false, plug = false, np_queue = false, turn = false;
+    bool np_cut = false, np_home = false, np_artist = false, plug = false, np_queue = false;
     bool col_hold = false, tile_back = false, col_back = false, thumb = false;
-    fx px_u = kOne, home_u = kOne, sw = 0, sh = 0;
+    fx px_u = kOne, sw = 0, sh = 0;
     fx zoom_x = 0, zoom_y = 0, zoom_base = 0, lhead_base = 0, tap_x = 0, tap_y = 0;
+    fx leave_px = 0, leave_py = 0;
     bool lhead = false;
 };
 
@@ -179,6 +182,7 @@ public:
     uint32_t serial() const { return serial_; }
     int64_t frame_time(int64_t at);
     int64_t shown(int64_t at);
+    void later(int64_t d) { t0_ += d; }
     bool clocked() const { return clock_; }
     fx at(Part p, Prop q, int64_t t) const;
     bool has(Part p, Prop q) const { return leg(p, q) != nullptr; }
@@ -210,8 +214,10 @@ public:
     void append(const Leg& l);
     void keys(Part p, Prop q, const Key* k, int n, Curve c = Curve::Linear, int delay = 0);
     void pivot(Part p, fx x, fx y, int at);
+    void parts_tile(fx s, fx x, fx y);
     void clear(Part p);
     void land(Part p);
+    static void pivrow_span(const MoveEnds& e, int w, int& left, int& right);
     const std::vector<Leg>& legs() const { return legs_; }
 
 private:
@@ -228,8 +234,8 @@ private:
     void np_group(int ink, const MoveEnds& e);
     void album_leave(const MoveEnds& e);
     void detail_leave(const MoveEnds& e);
+    void page_leave();
     void t8_legs(const MoveEnds& e);
-    void turn_legs(const MoveEnds& e);
     void finish();
     void col_legs(const MoveEnds& e, const MoveForms& f);
     void art_legs(const MoveEnds& e, const MoveForms& f);
@@ -237,12 +243,16 @@ private:
     void tile_back(const MoveEnds& e);
     void row_push(const MoveEnds& e, const MoveForms& f);
     void pivot_push(const MoveEnds& e, const MoveForms& f);
+    void t2_pivots(const MoveEnds& e);
+    void leave_rise(const MoveEnds& e);
+    void t4m_leave(const MoveEnds& e);
+    void t3_pivots(const MoveEnds& e);
     void row_pop(const MoveEnds& e, const MoveForms& f);
     void pivot_pop(const MoveEnds& e, const MoveForms& f);
     void rows_out(const MoveEnds& e, bool home);
-    void zoom_legs(const MoveEnds& e, const Key* s, int ns, const Key* a, int na, fx px, int header);
+    void zoom_legs(const Key* s, int ns, const Key* a, int na, fx px, fx py, int header);
     void page_zoom(const MoveEnds& e);
-    void page_fade(const MoveEnds& e);
+    void page_fade(const MoveEnds& e, const MoveForms& f);
 
     MoveKind kind_ = MoveKind::T3;
     int64_t t0_ = 0;

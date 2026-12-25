@@ -445,12 +445,12 @@ object Gen {
         return o.append("}\n").toString()
     }
 
-    private val dropped = setOf("home", "disc", "gear")
+    private val dropped = emptySet<String>()
     private val carried = setOf(
         "back", "play", "pause", "seekForward", "seekBack", "pauseWide", "next", "previous", "skipNext",
         "skipPrevious", "shuffle", "repeat", "one", "heart", "plus", "minus", "bluetooth", "phone", "battery",
         "wifiDot", "wifiArc1", "wifiArc2", "speaker", "speakerWaves", "micHead", "micBase", "searchRing",
-        "searchHandle",
+        "searchHandle", "home", "disc", "gear", "heartBroken", "check", "cross",
     )
 
     val drawn = listOf("play", "pause", "next", "previous")

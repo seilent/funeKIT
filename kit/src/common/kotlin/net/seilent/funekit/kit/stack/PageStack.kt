@@ -34,7 +34,7 @@ enum class PageKind { Grid, Hub, Plain }
 
 const val NO_ALBUM = Long.MIN_VALUE
 
-class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = NO_ALBUM, val morph: Boolean = true, val keep: P? = null, val rowWord: String? = null)
+class Turn<P : Any>(val kind: MoveKind, val from: P?, val to: P?, val popping: Boolean, val retarget: Boolean = false, val at: Long = 0L, val row: Int = -1, val album: Long = NO_ALBUM, val keep: P? = null, val rowWord: String? = null)
 
 private class Kept<P : Any>(val page: P, val row: Int, val word: String?)
 
@@ -569,7 +569,7 @@ class PageStack<P : Any>(
         if (phase != Phase.Rest) land(now)
         if (pages.isEmpty()) return@ask
         val t = Turn(MoveKind.None, top, null, popping = true)
-        start(Turn(popKind(t), t.from, null, popping = true, morph = false), now, retarget = false)
+        start(Turn(popKind(t), t.from, null, popping = true), now, retarget = false)
     }
 
     fun reset(to: List<P>) = ask(overlay) { now ->
@@ -673,7 +673,7 @@ class PageStack<P : Any>(
         val kept = if (popped) from.from?.let { pushed(it) } else null
         val row = if (popped) kept?.row ?: -1 else from.row
         val album = if (from.album != NO_ALBUM) from.album else (if (from.popping) from.from else from.to)?.let(albumOf) ?: NO_ALBUM
-        val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.morph, from.keep, if (popped) kept?.word else from.rowWord)
+        val t = Turn(from.kind, from.from, from.to, from.popping, retarget, now, row, album, from.keep, if (popped) kept?.word else from.rowWord)
         turn = t
         begin(now)
         started(t)
@@ -695,7 +695,8 @@ class PageStack<P : Any>(
         val v = move
         fun cur(p: Part, q: Prop) = v.at(p, q, now)
         val ca = cur(Part.Content, Prop.A)
-        val cs = if (moveEnds.rows) 1f else cur(Part.Content, Prop.S)
+        val rows = moveEnds.rows && (v.kind == MoveKind.T2 || v.kind == MoveKind.T2n || v.kind == MoveKind.T3)
+        val cs = if (rows) 1f else cur(Part.Content, Prop.S)
         val ha = cur(Part.Header, Prop.A)
         val zoomed = moveEnds.zoom && cur(Part.Zoom, Prop.A) > 0f && ha <= 0f
         val zs = cur(Part.Zoom, Prop.S)
@@ -769,7 +770,7 @@ class PageStack<P : Any>(
         landAt = -1L
         move.reverse(now)
         turn?.to?.let { leaving += it }
-        turn = turn?.let { Turn(it.kind, it.to, it.from, true, it.retarget, it.at, morph = it.morph) }
+        turn = turn?.let { Turn(it.kind, it.to, it.from, true, it.retarget, it.at) }
         begin(now)
         phase = Phase.Enter
     }

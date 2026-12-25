@@ -68,6 +68,8 @@ class RowTrack(pitch: Int, view: Int, q: Int = 0, above: Int = 0, pitch64: Long 
         private set
     var q by mutableIntStateOf(q)
         private set
+    var out by mutableIntStateOf(0)
+        internal set
     private var pending = 0f
     private var counted = false
 
@@ -84,7 +86,8 @@ class RowTrack(pitch: Int, view: Int, q: Int = 0, above: Int = 0, pitch64: Long 
 
     fun tapRow(y: Float): Int = rowAt(floor(y).toInt() + q)
 
-    val max: Int get() = max(0, topOf(count) - view)
+    override val max: Int get() = max(0, topOf(count) - view)
+    val drawn: Int get() = q + out
     val first: Int get() = rowAt(q)
     val sub: Int get() = q - topOf(first)
     val drawFirst: Int get() = rowAt(max(0, q - above))

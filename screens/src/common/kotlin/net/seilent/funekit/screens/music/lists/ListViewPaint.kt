@@ -80,7 +80,7 @@ class ListViewPaint(
     override val top: Int = geo.top
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.total
-    override val scroll: Int get() = m.track.q
+    override val scroll: Int get() = m.track.drawn
 
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
@@ -95,7 +95,7 @@ class ListViewPaint(
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
         with(d) { lines(m.count(), m.empty(), rec, name) }
         if (m.total == 0) return
-        val off = m.track.q
+        val off = m.track.drawn
         val first = maxOf(0, off / geo.pitch)
         val last = minOf(m.total - 1, (off + geo.view - 1) / geo.pitch)
         for (r in first..last) {
@@ -108,7 +108,7 @@ class ListViewPaint(
     override fun thumbFade(at: Long): Float = m.pane.fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = geo.thumb(count, scroll) ?: return
+        val r = geo.thumb(count, m.track.q) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }

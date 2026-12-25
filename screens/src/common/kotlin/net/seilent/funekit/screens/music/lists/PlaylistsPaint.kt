@@ -67,7 +67,7 @@ class PlaylistsPaint(
     override val top: Int = geo.top
     override val bottom: Int = geo.bottom
     override val count: Int get() = if (m.ready) m.size else 0
-    override val scroll: Int get() = m.track.q
+    override val scroll: Int get() = m.track.drawn
 
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
@@ -82,7 +82,7 @@ class PlaylistsPaint(
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
         if (!m.ready) return
         with(d) { lines(if (m.status() == null) m.count() else null, m.status(), rec, name) }
-        val off = m.track.q
+        val off = m.track.drawn
         val first = maxOf(0, off / geo.pitch)
         val last = minOf(m.size - 1, (off + geo.view - 1) / geo.pitch)
         for (r in first..last) {
@@ -107,7 +107,7 @@ class PlaylistsPaint(
     override fun thumbFade(at: Long): Float = m.pane.fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = geo.thumb(count, scroll) ?: return
+        val r = geo.thumb(count, m.track.q) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }

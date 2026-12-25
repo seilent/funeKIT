@@ -1,22 +1,54 @@
 #include "shape.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <climits>
+#include <cstdio>
+#include <cstring>
 #include <iterator>
+#include <memory>
+#include <new>
 #include <hb.h>
+#include <sys/mman.h>
 
 #include "stb_truetype.h"
 
+#include "../board/board.h"
+#include "../core/fx.h"
 #include "../core/log.h"
 #include "../core/prof.h"
 #include "../lib/util.h"
+#include "../ui/tokens.h"
 #include "fontkey.h"
+#include "rscratch.h"
 
 namespace fd {
 
 using namespace fontkey;
 
 namespace {
+
+struct Taken {
+    void *para = nullptr, *g = nullptr, *grown = nullptr;
+    ~Taken()
+    {
+        raster_free(grown);
+        raster_free(g);
+        raster_free(para);
+    }
+};
+
+constexpr size_t kSaverLive = 30;
+constexpr size_t kGridRows = (size_t)((tok::canvasH + tok::tileRowPitch - 1) / tok::tileRowPitch) + 1;
+constexpr size_t kGridLive = 2 * (size_t)(std::max(tok::gridCols, tok::gridColsLand) >> kFxBits) * kGridRows;
+constexpr size_t kLayoutLive = std::max(kGridLive, kSaverLive);
+
+static_assert(kLayoutEntries >= 2 * kLayoutLive, "the index holds this board's live layouts twice");
+static_assert(board::kRasterRange >= kLayoutStack, "a layout build at the cut fits the raster range");
+static_assert(kLayoutHeads < 32768, "slot links are int16_t");
+static_assert(kLayoutPool - page_round(kLayoutHeads * kHeadSlot) >= kLayoutBytes + (kLayoutHolds + 1) * kLayoutCut &&
+                  kLayoutPool - page_round(kLayoutHeads * kHeadSlot) >= (2 * kLayoutHolds + 1) * kLayoutCut,
+              "the pool's region holds a full index, the holder and a build, and a cut build after a full drop");
 
 int floor_px(int v64) { return v64 >= 0 ? v64 >> 6 : -((-v64 + 63) >> 6); }
 
@@ -27,21 +59,6 @@ size_t first_at(const TextLayout& l, size_t byte)
     return (size_t)(std::lower_bound(l.g.begin(), l.g.end(), byte,
                                      [](const TextLayout::G& g, size_t b) { return g.byte < b; }) -
                     l.g.begin());
-}
-
-std::vector<int> visual_order(const TextLayout& l, size_t b, size_t e)
-{
-    std::vector<int> order;
-    for (const BidiRun& br : bidi_runs(l.para, b, e)) {
-        size_t lo = first_at(l, br.b), hi = first_at(l, br.e);
-        if (br.level & 1)
-            for (size_t k = hi; k > lo; k--)
-                order.push_back((int)k - 1);
-        else
-            for (size_t k = lo; k < hi; k++)
-                order.push_back((int)k);
-    }
-    return order;
 }
 
 enum Orient : uint8_t { kTurn, kUp, kUpOrTurn };
@@ -71,6 +88,9 @@ constexpr OrientRange kOrient[] = {
 
 const hb_feature_t kVertFeatures[] = {{HB_TAG('v', 'r', 't', '2'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
                                       {HB_TAG('v', 'k', 'n', 'a'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END}};
+const hb_feature_t kTabularFeatures[] = {
+    {HB_TAG('t', 'n', 'u', 'm'), 1, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END},
+    {HB_TAG('k', 'e', 'r', 'n'), 0, HB_FEATURE_GLOBAL_START, HB_FEATURE_GLOBAL_END}};
 
 Orient orient(uint32_t c)
 {
@@ -100,6 +120,7 @@ bool closes(uint32_t c)
     case 0x201D:
     case 0x2025:
     case 0x2026:
+    case 0x22EF:
     case 0x3001:
     case 0x3002:
     case 0x3009:
@@ -175,29 +196,140 @@ bool opens(uint32_t c)
 bool sticks(uint32_t c)
 {
     return closes(c) || small_kana(c) || c == 0x30FB || c == 0x30FC || c == 0x3005 || c == 0x303B || c == 0x309D ||
-           c == 0x309E || c == 0x30FD || c == 0x30FE || (c >= 0x3099 && c <= 0x309C) || c == 0xFF65 || c == 0xFF70;
+           c == 0x309E || c == 0x30FD || c == 0x30FE || (c >= 0x3099 && c <= 0x309C) || c == 0xFF65 || c == 0xFF70 ||
+           c == 0x301C || c == 0xFF5E || c == 0x303C || c == 0x30A0 || c == 0xFF9E || c == 0xFF9F || c == 0x203C ||
+           c == 0x203D || (c >= 0x2047 && c <= 0x2049);
 }
 
-namespace {
+bool particle_cp(uint32_t c)
+{
+    return c == 0x304C || c == 0x3067 || c == 0x3068 || c == 0x306B || c == 0x306E || c == 0x306F || c == 0x3078 ||
+           c == 0x3082 || c == 0x3084 || c == 0x3092;
+}
 
-enum Script : uint8_t { kOther, kHan, kHira, kKata, kLatin };
+bool word_cp(uint32_t c) { return !blank(c) && orient(c) == kTurn; }
 
 Script script_of(uint32_t c)
 {
     if ((c >= 0x3400 && c <= 0x4DBF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xF900 && c <= 0xFAFF) ||
         (c >= 0x20000 && c <= 0x3FFFF) || (c >= 0x3005 && c <= 0x3007))
-        return kHan;
+        return Script::Han;
     if (c >= 0x3041 && c <= 0x309F)
-        return kHira;
+        return Script::Hira;
     if ((c >= 0x30A1 && c <= 0x30FF) || (c >= 0x31F0 && c <= 0x31FF) || (c >= 0xFF66 && c <= 0xFF9F))
-        return kKata;
+        return Script::Kata;
     if ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
         (c >= 0xC0 && c <= 0x24F && c != 0xD7 && c != 0xF7))
-        return kLatin;
-    return kOther;
+        return Script::Latin;
+    return Script::Other;
 }
 
-bool phrase(Script a, Script b) { return a != kOther && b != kOther && a != b && b != kHira; }
+namespace {
+
+bool phrase(Script a, Script b) { return a != Script::Other && b != Script::Other && a != b && b != Script::Hira; }
+
+bool stem_kana(uint32_t c)
+{
+    return c == 0x3044 || c == 0x304D || c == 0x304E || c == 0x3057 || c == 0x3061 || c == 0x3073 || c == 0x307F ||
+           c == 0x308A;
+}
+
+int column_break(const std::vector<VerticalUnit>& units, size_t k, int inked)
+{
+    const VerticalUnit &a = units[k - 1], &b = units[k];
+    if ((!b.blank && (sticks(b.c0) || b.c0 == 0x3092 || b.c0 == 0x3093 || b.c0 == 0x30F3)) ||
+        (!a.blank && opens(a.c1)))
+        return -1;
+    if (a.blank || b.blank || closes(a.c1) || opens(b.c0))
+        return 0;
+    Script back = k > 1 && !units[k - 2].blank ? units[k - 2].s1 : Script::Other;
+    if (phrase(a.s1, b.s0))
+        return b.s0 == Script::Han && back == Script::Han && stem_kana(a.c1) ? 5 : 2;
+    bool kana = a.s1 == Script::Hira;
+    if (kana && b.c0 >= 0x3089 && b.c0 <= 0x308D)
+        return 8;
+    if (a.c1 == 0x3092)
+        return 2;
+    if (kana && particle_cp(b.c0))
+        return 10;
+    if (b.s0 != Script::Hira)
+        return 8;
+    if (particle_cp(a.c1) && a.c1 != 0x3084 && back != Script::Hira && back != Script::Other) {
+        bool verb = b.c0 == 0x3055 || b.c0 == 0x3057 || b.c0 == 0x3059 || b.c0 == 0x305B || b.c0 == 0x305D;
+        return a.c1 == 0x3068 && verb ? 8 : 2;
+    }
+    if (a.c1 == 0x3066 && inked >= 3 && b.c0 != 0x304F && b.c0 != 0x305F && b.c0 != 0x306A)
+        return 3;
+    return 8;
+}
+
+std::vector<size_t> column_ends(const std::vector<VerticalUnit>& units, int track64, int em, int max64, int pitch64,
+                                const ColumnFit& fit)
+{
+    struct Step {
+        int64_t cost = -1, len = 0;
+        size_t to = 0;
+    };
+    size_t n = units.size();
+    std::vector<size_t> best;
+    std::vector<int64_t> best_len;
+    int64_t least = -1;
+    const int64_t tall[3] = {(int64_t)em * 28 / 5, (int64_t)em * 27 / 4, (int64_t)em * 79 / 10},
+                  cap[3] = {max64, (int64_t)em * 34 / 5, fit.long64};
+    for (int cols = 1; cols <= fit.most; cols++) {
+        int64_t wide = em + (int64_t)(cols - 1) * pitch64, high = 0;
+        for (int c = 0; c < 3; c++)
+            if (tall[c] * tall[c] + wide * wide <= (int64_t)fit.across64 * fit.across64)
+                high = cap[c];
+        if (high <= 0)
+            continue;
+        std::vector<Step> at((size_t)(cols + 1) * (n + 1));
+        at[n].cost = 0;
+        for (size_t left = 1; left <= (size_t)cols; left++)
+            for (size_t a = 0; a < n; a++) {
+                Step& s = at[left * (n + 1) + a];
+                int64_t len = 0, gap = 0;
+                int inked = 0, holes = 0, open = 0;
+                for (size_t k = a; k < n; k++) {
+                    const VerticalUnit& u = units[k];
+                    if (u.blank && inked) {
+                        gap += u.len + track64;
+                        open++;
+                    } else if (!u.blank) {
+                        len += gap + u.len + (inked ? track64 : 0);
+                        holes += open;
+                        gap = open = 0;
+                        inked++;
+                    }
+                    if (len > high)
+                        break;
+                    const Step& next = at[(left - 1) * (n + 1) + k + 1];
+                    int cut = k + 1 < n ? column_break(units, k + 1, inked) : 0;
+                    if (!inked || next.cost < 0 || cut < 0)
+                        continue;
+                    bool lone = inked == 1 && cut > 0 && u.s1 == Script::Hira;
+                    int64_t cost = next.cost + em + len * len * 10 / ((int64_t)em * 57) +
+                                   (int64_t)em * (cut + 4 * holes + (len > max64 ? 2 : 0) + (lone ? 2 : 0));
+                    if (s.cost < 0 || cost < s.cost || (cost == s.cost && len > s.len))
+                        s = {cost, len, k + 1};
+                }
+            }
+        std::vector<size_t> ends;
+        std::vector<int64_t> lens;
+        int64_t cost = at[(size_t)cols * (n + 1)].cost;
+        for (size_t left = (size_t)cols, a = 0; cost >= 0 && left > 0; left--) {
+            const Step& s = at[left * (n + 1) + a];
+            ends.push_back(a = s.to);
+            lens.push_back(s.len);
+        }
+        if (cost >= 0 && (least < 0 || cost < least || (cost == least && lens > best_len))) {
+            least = cost;
+            best = std::move(ends);
+            best_len = std::move(lens);
+        }
+    }
+    return best;
+}
 
 }
 
@@ -209,18 +341,217 @@ bool vertical_text(std::string_view s)
         if ((c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) || (c >= 0xAC00 && c <= 0xD7AF))
             return false;
         Script k = script_of(c);
-        cjk = cjk || k == kHan || k == kHira || k == kKata;
+        cjk = cjk || k == Script::Han || k == Script::Hira || k == Script::Kata;
     }
     return cjk && !bidi_first_rtl(s);
 }
 
-size_t TextLayout::bytes() const
+FitPool::FitPool(size_t slots, size_t slot_bytes, size_t bytes)
 {
-    return sizeof(TextLayout) + text.capacity() + para.cp.capacity() * 4 + para.at.capacity() * 4 +
-           para.type.capacity() * 4 + para.level.capacity() + g.capacity() * sizeof(G);
+    size_t slab = page_round(slots * slot_bytes);
+    void* p = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+    if (p == MAP_FAILED) {
+        fprintf(stderr, "funeos: layout pool: %s\n", strerror(errno));
+        return;
+    }
+    base_ = (unsigned char*)p;
+    arr_ = base_ + slab;
+    map_ = bytes;
+    slots_ = (uint32_t)slots;
+    slot_ = (uint32_t)slot_bytes;
+    cap_ = (uint32_t)(bytes - slab);
+    low_ = cap_;
+    high_ = kHead;
+    free_ = 0;
+    asan_hide(base_, map_);
+    put(0, {cap_, kNone});
 }
 
-std::vector<RangedFace> rtl_faces(const std::string& dir)
+FitPool::~FitPool()
+{
+    if (!base_)
+        return;
+    asan_show(base_, map_);
+    munmap(base_, map_);
+}
+
+FitPool::Head FitPool::get(uint32_t o) const
+{
+    Head h;
+    asan_show(arr_ + o, kHead);
+    memcpy(&h, arr_ + o, kHead);
+    asan_hide(arr_ + o, kHead);
+    return h;
+}
+
+void FitPool::put(uint32_t o, Head h)
+{
+    asan_show(arr_ + o, kHead);
+    memcpy(arr_ + o, &h, kHead);
+    asan_hide(arr_ + o, kHead);
+}
+
+void FitPool::link(uint32_t prev, uint32_t next)
+{
+    if (prev == kNone)
+        free_ = next;
+    else
+        put(prev, {get(prev).size, next});
+}
+
+void* FitPool::head()
+{
+    uint32_t i;
+    if (free_slot_ != kNone) {
+        i = free_slot_;
+        asan_show(base_ + (size_t)i * slot_, slot_);
+        memcpy(&free_slot_, base_ + (size_t)i * slot_, sizeof free_slot_);
+    } else if (fresh_ < slots_) {
+        i = fresh_++;
+        asan_show(base_ + (size_t)i * slot_, slot_);
+    } else {
+        return nullptr;
+    }
+    heads_++;
+    return base_ + (size_t)i * slot_;
+}
+
+void FitPool::give_head(void* p)
+{
+    memcpy(p, &free_slot_, sizeof free_slot_);
+    asan_hide(p, slot_);
+    free_slot_ = (uint32_t)(((unsigned char*)p - base_) / slot_);
+    heads_--;
+}
+
+void* FitPool::fit(uint32_t w)
+{
+    bool big = w > kBig;
+    uint32_t prev = kNone, pick = kNone, pick_prev = kNone, steps = 0;
+    for (uint32_t o = free_; o != kNone;) {
+        Head h = get(o);
+        steps++;
+        if (h.size >= w) {
+            pick = o;
+            pick_prev = prev;
+            if (!big)
+                break;
+        }
+        prev = o;
+        o = h.tag;
+    }
+    walk_ = std::max(walk_, steps);
+    if (pick == kNone)
+        return nullptr;
+    Head h = get(pick);
+    uint32_t o = pick;
+    if (h.size - w >= kMin && big) {
+        put(pick, {h.size - w, h.tag});
+        o = pick + h.size - w;
+    } else if (h.size - w >= kMin) {
+        put(pick + w, {h.size - w, h.tag});
+        link(pick_prev, pick + w);
+        high_ = std::max(high_, pick + w + kHead);
+    } else {
+        link(pick_prev, h.tag);
+        w = h.size;
+    }
+    put(o, {w, kNoOwner});
+    used_ += w;
+    if (big)
+        low_ = std::min(low_, o);
+    else
+        high_ = std::max(high_, o + w);
+    asan_show(arr_ + o + kHead, w - kHead);
+    return arr_ + o + kHead;
+}
+
+void FitPool::release(uint32_t o)
+{
+    uint32_t size = get(o).size, prev = kNone, next = free_, steps = 0;
+    used_ -= size;
+    asan_hide(arr_ + o + kHead, size - kHead);
+    while (next != kNone && next < o) {
+        steps++;
+        prev = next;
+        next = get(next).tag;
+    }
+    walk_ = std::max(walk_, steps);
+    if (next != kNone && o + size == next) {
+        Head n = get(next);
+        size += n.size;
+        next = n.tag;
+    }
+    if (prev != kNone) {
+        Head p = get(prev);
+        if (prev + p.size == o) {
+            put(prev, {p.size + size, next});
+            return;
+        }
+    }
+    put(o, {size, next});
+    link(prev, o);
+}
+
+uint32_t FitPool::neighbor() const
+{
+    uint32_t best = kNone, best_size = 0, best_from = 0, from = 0;
+    for (uint32_t o = free_; o != kNone;) {
+        Head h = get(o);
+        if (best == kNone || h.size > best_size) {
+            best = o;
+            best_size = h.size;
+            best_from = from;
+        }
+        from = o + h.size;
+        o = h.tag;
+    }
+    if (best == kNone)
+        return kNoOwner;
+    uint32_t end = best + best_size, before = kNone;
+    if (end < cap_) {
+        uint32_t tag = get(end).tag;
+        if (tag != kNoOwner)
+            return tag;
+    }
+    for (uint32_t o = best_from; o < best; o += get(o).size)
+        before = o;
+    return before == kNone ? kNoOwner : get(before).tag;
+}
+
+void* FitPool::take(size_t n)
+{
+    uint32_t w = need(n);
+    while (arr_ && w <= cap_) {
+        if (void* p = fit(w))
+            return p;
+        if (!drop_ || !drop_(ctx_, neighbor()))
+            break;
+        drops_++;
+    }
+    over_++;
+    return nullptr;
+}
+
+void FitPool::give(void* p) { release(off(p)); }
+
+void FitPool::own(void* p, uint32_t owner)
+{
+    uint32_t o = off(p);
+    put(o, {get(o).size, owner});
+}
+
+size_t FitPool::size_of(const void* p) const { return get(off(p)).size; }
+
+TextLayout::~TextLayout()
+{
+    if (block_)
+        pool_->give(block_);
+}
+
+size_t TextLayout::bytes() const { return kHeadSlot + bytes_; }
+
+std::vector<RangedFace> ranged_faces(const std::string& dir)
 {
     return {
         {dir + "/NotoSansArabic-Light.ttf",
@@ -228,6 +559,12 @@ std::vector<RangedFace> rtl_faces(const std::string& dir)
          (uint32_t)HB_SCRIPT_ARABIC,
          true},
         {dir + "/NotoSansHebrew-Light.ttf", {{0x0590, 0x05FF}, {0xFB1D, 0xFB4F}}, (uint32_t)HB_SCRIPT_HEBREW, false},
+        {dir + "/NotoSansThai-Light.ttf", {kThaiRange}, (uint32_t)HB_SCRIPT_THAI, false, weight_bit(Weight::Light)},
+        {dir + "/NotoSansThai-Regular.ttf",
+         {kThaiRange},
+         (uint32_t)HB_SCRIPT_THAI,
+         false,
+         (uint16_t)(kAllWeights & ~weight_bit(Weight::Light))},
     };
 }
 
@@ -270,50 +607,108 @@ void Fonts::drop_hb()
 std::shared_ptr<const TextLayout> Fonts::lay(const TextStyle& st, std::string_view s, Dir d, bool ready)
 {
     layouts_++;
-    auto l = std::make_shared<TextLayout>();
-    l->text.assign(s);
-    for (char& c : l->text)
-        c = (char)apply_case((unsigned char)c, st.tcase);
-    l->para = bidi_para(l->text, d);
-    l->para.cp.shrink_to_fit();
-    l->para.at.shrink_to_fit();
-    const BidiPara& p = l->para;
-    size_t n = p.cp.size();
+    uint32_t tails = raster_own_tails();
+    std::shared_ptr<const TextLayout> l = lay_build(st, s, d, ready);
+    lay_tails_ += raster_own_tails() - tails;
+    return l;
+}
+
+std::shared_ptr<const TextLayout> Fonts::lay_build(const TextStyle& st, std::string_view s, Dir d, bool ready)
+{
+    size_t n = bidi_count(s), len = s.size();
+    LayoutCut cut = layout_cut(n, len);
+    RasterScope scope;
+    Taken t;
+    auto scratch = [](size_t bytes) {
+        if (!raster_failed())
+            fprintf(stderr, "funeos: layout scratch %zu B: %s\n", bytes, strerror(errno));
+    };
+    auto* para = (unsigned char*)(t.para = raster_alloc(cut.g));
+    if (!para) {
+        scratch(cut.g);
+        return none_;
+    }
+    char* text = (char*)para + cut.text;
+    std::copy(s.begin(), s.end(), text);
+    text[len] = 0;
+    auto* cp = (uint32_t*)para;
+    auto* at = (uint32_t*)(para + cut.at);
+    auto* level = (int8_t*)(para + cut.level);
+    uint8_t base = 0;
+    if (!bidi_para(std::string_view(text, len), d, cp, at, (uint32_t*)(para + cut.type), level, base))
+        return none_;
+    size_t room = n, ng = 0;
+    auto* g = (TextLayout::G*)(t.g = raster_alloc(room * sizeof(TextLayout::G)));
+    if (room && !g) {
+        scratch(room * sizeof(TextLayout::G));
+        return none_;
+    }
+    auto fits = [&](size_t k) {
+        if (ng + k > room && room < len) {
+            t.grown = raster_alloc(len * sizeof(TextLayout::G));
+            if (!t.grown) {
+                scratch(len * sizeof(TextLayout::G));
+                return false;
+            }
+            std::uninitialized_copy(g, g + ng, (TextLayout::G*)t.grown);
+            g = (TextLayout::G*)t.grown;
+            room = len;
+        }
+        if (ng + k <= room)
+            return true;
+        fprintf(stderr, "funeos: layout %zu glyphs over %zu\n", ng + k, len);
+        return false;
+    };
+    bool complete = true;
     auto pick = [&](size_t i, int& fi, int& gid) {
-        bool ok = ready ? resolve_ready(st.weight, p.cp[i], fi, gid, true, st.saver, st.serif)
-                        : resolve(st.weight, p.cp[i], fi, gid, true, st.saver, st.serif);
+        uint32_t c = apply_case(cp[i], st.tcase);
+        bool ok = ready ? resolve_ready(st.weight, c, fi, gid, true, st.saver, st.serif)
+                        : resolve(st.weight, c, fi, gid, true, st.saver, st.serif);
         if (!ok && (ready || band_))
-            l->complete = false;
+            complete = false;
         return ok || (!ready && !band_);
     };
     size_t i = 0;
+    int prev_face = -1;
+    uint32_t prev_cp = 0;
     while (i < n) {
         int fi, gid;
-        if (bidi_ignorable(p.cp[i]) || !pick(i, fi, gid) || fi < 0) {
+        if (bidi_ignorable(cp[i]) || !pick(i, fi, gid) || fi < 0) {
             i++;
             continue;
         }
         Face& f = face(fi);
-        if (!f.ranged) {
+        if (!f.ranged && !st.tabular) {
+            uint32_t c = apply_case(cp[i], st.tcase);
+            const char* next = text + at[i + 1];
+            const char* r = next;
+            bool over = voiced(fi, prev_face, prev_cp, c, r, gid);
             int adv, lsb;
             stbtt_GetGlyphHMetrics(f.info, gid, &adv, &lsb);
-            l->g.push_back({(uint16_t)fi, (uint8_t)p.level[i], (uint32_t)gid, p.at[i], adv, 0, 0});
-            i++;
+            if (!fits(1))
+                return none_;
+            new (g + ng) TextLayout::G{(uint16_t)fi, (uint8_t)level[i], (uint32_t)gid, over ? g[ng - 1].byte : at[i],
+                                       over ? 0 : adv, 0, 0};
+            ng++;
+            prev_face = fi;
+            prev_cp = c;
+            i += r == next ? 1 : 2;
             continue;
         }
+        prev_face = -1;
         size_t j = i + 1;
         while (j < n) {
             int fj, gj;
-            if (!bidi_ignorable(p.cp[j]) &&
-                (p.level[j] != p.level[i] || !in_ranges(f, p.cp[j]) || !pick(j, fj, gj) || fj != fi))
+            if (!bidi_ignorable(cp[j]) &&
+                (level[j] != level[i] || (f.ranged && !in_ranges(f, cp[j])) || !pick(j, fj, gj) || fj != fi))
                 break;
             j++;
         }
-        uint8_t lv = (uint8_t)p.level[i];
-        size_t b = p.at[i], e = p.at[j];
+        uint8_t lv = (uint8_t)level[i];
+        size_t b = at[i], e = at[j];
         hb_font_t* font = hb(f);
         if (!hb_buf_) {
-            l->complete = false;
+            complete = false;
             i = j;
             continue;
         }
@@ -323,76 +718,181 @@ std::shared_ptr<const TextLayout> Fonts::lay(const TextStyle& st, std::string_vi
         unsigned flags = HB_BUFFER_FLAG_REMOVE_DEFAULT_IGNORABLES;
         if (b == 0)
             flags |= HB_BUFFER_FLAG_BOT;
-        if (e == l->text.size())
+        if (e == len)
             flags |= HB_BUFFER_FLAG_EOT;
         hb_buffer_set_flags(hb_buf_, (hb_buffer_flags_t)flags);
-        hb_buffer_add_utf8(hb_buf_, l->text.data(), (int)l->text.size(), (unsigned)b, (int)(e - b));
-        hb_shape(font, hb_buf_, nullptr, 0);
+        hb_buffer_add_utf8(hb_buf_, text, (int)len, (unsigned)b, (int)(e - b));
+        if (st.tabular)
+            hb_shape(font, hb_buf_, kTabularFeatures, (unsigned)std::size(kTabularFeatures));
+        else
+            hb_shape(font, hb_buf_, nullptr, 0);
         if (!hb_buffer_allocation_successful(hb_buf_)) {
-            l->complete = false;
+            complete = false;
             i = j;
             continue;
         }
         unsigned gn = 0;
         hb_glyph_info_t* gi = hb_buffer_get_glyph_infos(hb_buf_, &gn);
         hb_glyph_position_t* gp = hb_buffer_get_glyph_positions(hb_buf_, &gn);
-        size_t at = l->g.size();
-        for (unsigned k = 0; k < gn; k++)
-            l->g.push_back({(uint16_t)fi, lv, gi[k].codepoint, gi[k].cluster, gp[k].x_advance, gp[k].x_offset,
-                            gp[k].y_offset});
+        if (!fits(gn))
+            return none_;
+        size_t at0 = ng;
+        for (unsigned k = 0; k < gn; k++, ng++)
+            new (g + ng) TextLayout::G{(uint16_t)fi, lv, gi[k].codepoint, gi[k].cluster, gp[k].x_advance,
+                                       gp[k].x_offset, gp[k].y_offset};
         if (lv & 1)
-            std::reverse(l->g.begin() + (long)at, l->g.end());
+            std::reverse(g + at0, g + ng);
         i = j;
     }
-    l->g.shrink_to_fit();
+    if (!pool_.head_free()) {
+        fprintf(stderr, "funeos: layout heads %zu in use\n", kLayoutHeads);
+        return none_;
+    }
+    size_t w = cut.g + ng * sizeof(TextLayout::G);
+    auto* block = (unsigned char*)pool_.take(w);
+    if (!block) {
+        fprintf(stderr, "funeos: layout pool %zu B over %u B\n", w, pool_.use().cap);
+        return none_;
+    }
+    memcpy(block, para, cut.text + len + 1);
+    std::uninitialized_copy(g, g + ng, (TextLayout::G*)(block + cut.g));
+    std::shared_ptr<TextLayout> l = std::allocate_shared<TextLayout>(FitAlloc<TextLayout>(&pool_), &pool_);
+    l->text = std::string_view((const char*)block + cut.text, len);
+    l->para.cp = {(const uint32_t*)block, n};
+    l->para.at = {(const uint32_t*)(block + cut.at), n + 1};
+    l->para.type = {(const uint32_t*)(block + cut.type), n};
+    l->para.level = {(const int8_t*)(block + cut.level), n};
+    l->para.base = base;
+    l->g = {(const TextLayout::G*)(block + cut.g), ng};
+    l->complete = complete;
+    l->block_ = block;
+    l->bytes_ = pool_.size_of(block);
     return l;
 }
 
 std::shared_ptr<const TextLayout> Fonts::find_layout(const TextStyle& st, std::string_view s, Dir d, bool ready, int keep)
 {
-    if (s.size() > kBidiParaMax)
-        s = bidi_pieces(s)[0];
+    s = bidi_head(s);
     uint64_t h = hash64(s, (uint64_t)st.weight | (uint64_t)st.tcase << 8 | (uint64_t)d << 16 |
-                               (uint64_t)st.saver << 24 | (uint64_t)st.serif << 25);
-    auto hit = lru_map_.find(h);
-    if (hit != lru_map_.end())
-        for (std::list<Layout>::iterator e : hit->second)
-            if (e->text == s && e->weight == st.weight && e->tcase == st.tcase && e->dir == d && e->saver == st.saver &&
-                e->serif == st.serif) {
-                if (keep == 1)
-                    lru_.splice(lru_.begin(), lru_, e);
-                return e->l;
+                               (uint64_t)st.saver << 24 | (uint64_t)st.serif << 25 | (uint64_t)st.tabular << 26);
+    for (int16_t i = lay_head_[h % kLayoutBuckets]; i >= 0; i = lay_[i].chain) {
+        const Layout& e = lay_[i];
+        if (e.h == h && e.weight == st.weight && e.tcase == st.tcase && e.dir == d && e.saver == st.saver &&
+            e.serif == st.serif && e.tabular == st.tabular && e.l->text == s) {
+            if (keep == 1) {
+                lru_unlink(i);
+                lru_link(i, true);
             }
+            return e.l;
+        }
+    }
     std::shared_ptr<const TextLayout> l = lay(st, s, d, ready);
+    FitPool::Use u = pool_.use();
+    if (u.high > pool_high_ || u.low < pool_low_) {
+        pool_high_ = u.high;
+        pool_low_ = u.low;
+        log_info("text: pool high %u B low %u B of %u B, used %u B, heads %u of %zu, walk %u, drops %u, over %u, lay "
+                 "tails %u\n",
+                 u.high, u.low, u.cap, u.used, u.heads, kLayoutHeads, u.walk, u.drops, u.over, lay_tails_);
+    }
     if (keep == 0 || !l->complete)
         return l;
-    Layout e{std::string(s), st.weight, st.tcase, d, st.saver, st.serif, l->bytes() + s.size(), l};
-    std::list<Layout>::iterator at = lru_.insert(keep == 1 ? lru_.begin() : lru_.end(), std::move(e));
-    lru_map_[h].push_back(at);
-    lru_bytes_ += at->bytes;
-    while ((lru_.size() > kLayoutEntries || lru_bytes_ > kLayoutBytes) && lru_.size() > 1) {
-        std::list<Layout>::iterator old = std::prev(lru_.end());
-        if (old == at)
-            old = std::prev(old);
-        uint64_t oh = hash64(old->text, (uint64_t)old->weight | (uint64_t)old->tcase << 8 | (uint64_t)old->dir << 16 |
-                                         (uint64_t)old->saver << 24 | (uint64_t)old->serif << 25);
-        std::vector<std::list<Layout>::iterator>& v = lru_map_[oh];
-        v.erase(std::find(v.begin(), v.end(), old));
-        if (v.empty())
-            lru_map_.erase(oh);
-        lru_bytes_ -= old->bytes;
-        lru_.erase(old);
-    }
+    if (lay_free_ < 0)
+        lru_drop(lru_last_);
+    int16_t i = lay_free_;
+    Layout& e = lay_[i];
+    lay_free_ = e.next;
+    e.l = l;
+    e.h = h;
+    e.bytes = l->bytes();
+    e.weight = st.weight;
+    e.tcase = st.tcase;
+    e.dir = d;
+    e.saver = st.saver;
+    e.serif = st.serif;
+    e.tabular = st.tabular;
+    lru_link(i, keep == 1);
+    e.chain = lay_head_[h % kLayoutBuckets];
+    lay_head_[h % kLayoutBuckets] = i;
+    pool_.own(l->block_, (uint32_t)i);
+    lru_bytes_ += e.bytes;
+    lru_n_++;
+    while (lru_bytes_ > kLayoutBytes && lru_n_ > 1)
+        lru_drop(lru_last_ != i ? lru_last_ : lay_[lru_last_].prev);
     if (lru_bytes_ > lru_high_) {
         lru_high_ = lru_bytes_;
-        log_info("text: lru %zu entries, %zu bytes\n", lru_.size(), lru_bytes_);
+        log_info("text: lru %zu entries, %zu bytes\n", lru_n_, lru_bytes_);
     }
     return l;
+}
+
+void Fonts::lru_link(int16_t i, bool front)
+{
+    Layout& e = lay_[i];
+    if (front) {
+        e.prev = -1;
+        e.next = lru_first_;
+        (lru_first_ >= 0 ? lay_[lru_first_].prev : lru_last_) = i;
+        lru_first_ = i;
+    } else {
+        e.next = -1;
+        e.prev = lru_last_;
+        (lru_last_ >= 0 ? lay_[lru_last_].next : lru_first_) = i;
+        lru_last_ = i;
+    }
+}
+
+void Fonts::lru_unlink(int16_t i)
+{
+    Layout& e = lay_[i];
+    (e.prev >= 0 ? lay_[e.prev].next : lru_first_) = e.next;
+    (e.next >= 0 ? lay_[e.next].prev : lru_last_) = e.prev;
+}
+
+void Fonts::lru_drop(int16_t i)
+{
+    Layout& e = lay_[i];
+    lru_unlink(i);
+    int16_t* c = &lay_head_[e.h % kLayoutBuckets];
+    while (*c != i)
+        c = &lay_[*c].chain;
+    *c = e.chain;
+    pool_.own(e.l->block_, FitPool::kNoOwner);
+    lru_bytes_ -= e.bytes;
+    lru_n_--;
+    e.l.reset();
+    e.next = lay_free_;
+    lay_free_ = i;
+}
+
+bool Fonts::pool_drop(void* f, uint32_t owner)
+{
+    Fonts& t = *static_cast<Fonts*>(f);
+    if (!t.lru_n_)
+        return false;
+    bool alone = owner < kLayoutEntries && t.lay_[owner].l && t.lay_[owner].l.use_count() == 1;
+    t.lru_drop(alone ? (int16_t)owner : t.lru_last_);
+    return true;
 }
 
 std::shared_ptr<const TextLayout> Fonts::layout(const TextStyle& st, std::string_view s, Dir d, int keep)
 {
     return find_layout(st, s, d, false, keep);
+}
+
+void Fonts::visual_order(const TextLayout& l, size_t b, size_t e)
+{
+    order_.clear();
+    bidi_runs(l.para, b, e, bidi_out_, bidi_lv_, bidi_map_);
+    for (const BidiRun& br : bidi_out_) {
+        size_t lo = first_at(l, br.b), hi = first_at(l, br.e);
+        if (br.level & 1)
+            for (size_t k = hi; k > lo; k--)
+                order_.push_back((int)k - 1);
+        else
+            for (size_t k = lo; k < hi; k++)
+                order_.push_back((int)k);
+    }
 }
 
 int Fonts::place(const TextStyle& st, const TextLayout& l, const std::vector<int>& order,
@@ -405,25 +905,34 @@ int Fonts::place(const TextStyle& st, const TextLayout& l, const std::vector<int
         return 0;
     auto span = std::minmax_element(order.begin(), order.end());
     size_t lo = (size_t)*span.first, hi = (size_t)*span.second;
-    std::vector<uint32_t> unit(hi - lo + 1);
+    unit_.assign(hi - lo + 1, 0);
     for (size_t i = lo + 1; i <= hi; i++)
-        unit[i - lo] = l.g[i].byte == l.g[i - 1].byte || l.g[i].adv == 0 ? unit[i - 1 - lo] : unit[i - 1 - lo] + 1;
-    int pen = 0, track = 0;
+        unit_[i - lo] = l.g[i].byte == l.g[i - 1].byte || l.g[i].adv == 0 ? unit_[i - 1 - lo] : unit_[i - 1 - lo] + 1;
+    int pen = 0, track = 0, kern_gid = 0;
     for (size_t k = 0; k < order.size(); k++) {
         const TextLayout::G& g = l.g[(size_t)order[k]];
         Face& f = face(g.face);
         int u = upem_at(f, st.px);
+        bool over = false;
         if (k > 0) {
             const TextLayout::G& q = l.g[(size_t)order[k - 1]];
-            if (unit[(size_t)order[k] - lo] != unit[(size_t)order[k - 1] - lo] && !(f.joined && q.face == g.face))
+            over = !f.ranged && !st.tabular && g.adv == 0 && g.byte == q.byte && g.face == q.face &&
+                   order[k] == order[k - 1] + 1;
+            if (unit_[(size_t)order[k] - lo] != unit_[(size_t)order[k - 1] - lo] && !(f.joined && q.face == g.face))
                 track += st.track64;
-            if (!f.ranged && owner_of(q.face) == owner_of(g.face) && !(g.level & 1) && order[k] == order[k - 1] + 1)
-                pen += scale64(stbtt_GetGlyphKernAdvance(f.info, (int)q.gid, (int)g.gid), st.px, u);
+            if (!over && !f.ranged && owner_of(q.face) == owner_of(g.face) && !(g.level & 1) &&
+                order[k] == order[k - 1] + 1)
+                pen += scale64(stbtt_GetGlyphKernAdvance(f.info, kern_gid, (int)g.gid), st.px, u);
         }
         int adv = scale64(g.adv, st.px, u), x = pen + track;
         if (starts)
             (*starts)[k] = {pen, track};
-        if (f.ranged) {
+        if (over) {
+            int a, lsb;
+            stbtt_GetGlyphHMetrics(f.info, (int)g.gid, &a, &lsb);
+            adv = u != f.upem_raw ? rpx64(a, st.px, u) : scale64(a, st.px, u);
+            x = at[k - 1].first + at[k - 1].second - adv;
+        } else if (f.ranged) {
             pen = round64(pen);
             adv = rpx64(g.adv, st.px, u);
             x = pen + round64(track);
@@ -433,33 +942,39 @@ int Fonts::place(const TextStyle& st, const TextLayout& l, const std::vector<int
             x = pen + track;
         }
         at[k] = {x, adv};
-        pen += adv;
+        if (!over) {
+            pen += adv;
+            kern_gid = (int)g.gid;
+        }
     }
     return at.back().first + at.back().second;
 }
 
 int Fonts::span64(const TextStyle& st, const TextLayout& l, size_t b, size_t e)
 {
-    std::vector<std::pair<int, int>> at;
-    return place(st, l, visual_order(l, b, e), at);
+    if (st.ink_cap)
+        return span64(capped(st, l.text), l, b, e);
+    visual_order(l, b, e);
+    return place(st, l, order_, at_);
 }
 
 bool Fonts::prefix64(const TextStyle& st, const TextLayout& l, TextPrefix& p)
 {
+    if (st.ink_cap)
+        return prefix64(capped(st, l.text), l, p);
     p.g.clear();
     if (l.g.empty())
         return false;
     for (int v : l.para.level)
         if (v != (int)l.para.base)
             return false;
-    std::vector<int> order = visual_order(l, 0, l.text.size());
-    std::vector<std::pair<int, int>> at, starts;
-    place(st, l, order, at, &starts);
+    visual_order(l, 0, l.text.size());
+    place(st, l, order_, at_, &starts_);
     p.g.resize(l.g.size());
-    for (size_t k = 0; k < order.size(); k++) {
-        size_t i = (size_t)order[k];
+    for (size_t k = 0; k < order_.size(); k++) {
+        size_t i = (size_t)order_[k];
         const Face& f = face(l.g[i].face);
-        p.g[i] = {at[k].first, at[k].first + at[k].second, starts[k].first, starts[k].second,
+        p.g[i] = {at_[k].first, at_[k].first + at_[k].second, starts_[k].first, starts_[k].second,
                   f.ranged || upem_at(f, st.px) != f.upem_raw};
     }
     p.rtl = l.para.base & 1;
@@ -482,19 +997,24 @@ bool TextPrefix::span64(const TextLayout& l, size_t b, size_t e, int& w) const
     return true;
 }
 
-GlyphRun Fonts::run(const TextStyle& st, const TextLayout& l, size_t b, size_t e)
+void Fonts::run_into(GlyphRun& r, const TextStyle& st, const TextLayout& l, size_t b, size_t e)
 {
-    GlyphRun r;
+    if (st.ink_cap)
+        return run_into(r, capped(st, l.text), l, b, e);
     r.st = st;
+    r.plain.clear();
+    r.is_plain = false;
+    r.g.clear();
+    r.up = r.down = r.ink_top64 = r.ink_bottom64 = r.ink_right64 = 0;
+    r.ranged = false;
     r.complete = l.complete;
-    std::vector<int> order = visual_order(l, b, e);
-    std::vector<std::pair<int, int>> at;
-    r.width64 = place(st, l, order, at);
-    r.g.reserve(order.size());
-    for (size_t k = 0; k < order.size(); k++) {
-        const TextLayout::G& g = l.g[(size_t)order[k]];
+    visual_order(l, b, e);
+    r.width64 = place(st, l, order_, at_);
+    r.g.reserve(order_.size());
+    for (size_t k = 0; k < order_.size(); k++) {
+        const TextLayout::G& g = l.g[(size_t)order_[k]];
         Face& f = face(g.face);
-        GlyphRun::G o{g.face, g.gid, at[k].first, 0, 0, g.byte};
+        GlyphRun::G o{g.face, g.gid, at_[k].first, 0, 0, g.byte};
         int u = upem_at(f, st.px);
         if (f.ranged) {
             o.dx64 = rpx64(g.dx, st.px, u);
@@ -511,41 +1031,141 @@ GlyphRun Fonts::run(const TextStyle& st, const TextLayout& l, size_t b, size_t e
         r.down = std::max(r.down, (f.bottom * st.px + u - 1) / u + 1 + drop);
         r.g.push_back(o);
     }
+}
+
+GlyphRun Fonts::run(const TextStyle& st, const TextLayout& l, size_t b, size_t e)
+{
+    GlyphRun r;
+    run_into(r, st, l, b, e);
     return r;
+}
+
+void Fonts::run_into(GlyphRun& r, const TextStyle& st, std::string_view s, Dir d)
+{
+    if (st.ink_cap)
+        return run_into(r, capped(st, s), s, d);
+    std::shared_ptr<const TextLayout> l = find_layout(st, s, d, band_, 1);
+    run_into(r, st, *l, 0, l->text.size());
+}
+
+void Fonts::run_into(GlyphRun& r, const TextStyle& st, std::string_view s, size_t b, size_t e, Dir d, int keep)
+{
+    if (st.ink_cap)
+        return run_into(r, capped(st, s), s, b, e, d, keep);
+    std::shared_ptr<const TextLayout> l = find_layout(st, s, d, band_, keep);
+    run_into(r, st, *l, b, std::min(e, l->text.size()));
 }
 
 GlyphRun Fonts::run(const TextStyle& st, std::string_view s, Dir d)
 {
-    std::shared_ptr<const TextLayout> l = find_layout(st, s, d, band_, 1);
-    return run(st, *l, 0, l->text.size());
+    GlyphRun r;
+    run_into(r, st, s, d);
+    return r;
 }
 
-VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64, int pitch64)
+bool Fonts::ink_rows(const GlyphRun& r, int& top, int& bottom)
 {
-    VerticalLine v;
+    return ink_rows(r, 0, INT_MIN, INT_MAX, top, bottom);
+}
+
+bool Fonts::ink_row(int face, int px, int gid, InkRow& out)
+{
+    uint64_t key = key_of(0, face, px, gid);
+    InkRow& at = ink_rows_[(size_t)((key * 0x9E3779B97F4A7C15ull) >> 54)];
+    if (at.key != key) {
+        Rect b;
+        if (!glyph_box(face, px, gid, b))
+            return false;
+        at = b.empty() ? InkRow{key} : InkRow{key, (int16_t)b.x0, (int16_t)b.x1, (int16_t)b.y0, (int16_t)b.y1};
+    }
+    out = at;
+    return true;
+}
+
+bool Fonts::ink_rows(const GlyphRun& r, int x64, int x0, int x1, int& top, int& bottom)
+{
+    top = bottom = 0;
+    bool any = false;
+    for (const GlyphRun::G& g : r.g) {
+        InkRow at;
+        if (!ink_row(g.face, r.st.px, (int)g.gid, at))
+            return false;
+        int sx = (x64 + g.x64 + g.dx64 + 32) >> 6;
+        if (at.y0 == at.y1 || sx + at.x1 <= x0 || sx + at.x0 >= x1)
+            continue;
+        int dy = g.dy64 >> 6;
+        top = any ? std::min(top, at.y0 + dy) : at.y0 + dy;
+        bottom = any ? std::max(bottom, at.y1 + dy) : at.y1 + dy;
+        any = true;
+    }
+    return r.complete;
+}
+
+bool Fonts::ink_gap(const GlyphRun& up, int up64, int up_base, const GlyphRun& lo, int lo64, int lo_base, int x0,
+                    int x1, int& gap)
+{
+    for (const GlyphRun::G& u : up.g) {
+        InkRow a;
+        if (!ink_row(u.face, up.st.px, (int)u.gid, a))
+            return false;
+        int ux = (up64 + u.x64 + u.dx64 + 32) >> 6;
+        int u0 = std::max(x0, ux + a.x0), u1 = std::min(x1, ux + a.x1);
+        if (a.y0 == a.y1 || u0 >= u1)
+            continue;
+        int bottom = up_base + a.y1 + (u.dy64 >> 6);
+        for (const GlyphRun::G& l : lo.g) {
+            InkRow b;
+            if (!ink_row(l.face, lo.st.px, (int)l.gid, b))
+                return false;
+            int lx = (lo64 + l.x64 + l.dx64 + 32) >> 6;
+            if (b.y0 != b.y1 && lx + b.x1 > u0 && lx + b.x0 < u1)
+                gap = std::min(gap, lo_base + b.y0 + (l.dy64 >> 6) - bottom);
+        }
+    }
+    return up.complete && lo.complete;
+}
+
+bool Fonts::ho_band(const TextStyle& st, int& top, int& bottom)
+{
+    uint64_t key = ((uint64_t)st.px << 8) | ((uint64_t)st.weight << 4) | ((uint64_t)st.tcase << 2) |
+                   ((uint64_t)st.saver << 1) | (uint64_t)st.serif;
+    InkRow& at = ho_rows_[(size_t)((key * 0x9E3779B97F4A7C15ull) >> 59)];
+    if (at.key != key) {
+        int t = 0, b = 0;
+        if (!ink_rows(run(st, "HO", Dir::Ltr), t, b))
+            return false;
+        at = InkRow{key, 0, 0, (int16_t)t, (int16_t)b};
+    }
+    top = at.y0;
+    bottom = at.y1;
+    return true;
+}
+
+void Fonts::vertical_units(const TextStyle& st, std::string_view s, VertTurn turn, VerticalLine& v,
+                           std::vector<VerticalUnit>& units)
+{
+    if (st.ink_cap)
+        return vertical_units(capped(st, s), s, turn, v, units);
+    bool all = turn == VertTurn::All;
+    v.g.clear();
+    v.complete = true;
+    units.clear();
     v.st = st;
     std::string text(s);
-    for (char& c : text)
-        c = (char)apply_case((unsigned char)c, st.tcase);
     std::vector<uint32_t> cp, at;
     for (const char *p = text.data(), *e = p + text.size(); p < e;) {
         at.push_back((uint32_t)(p - text.data()));
-        cp.push_back(utf8_next(p, e));
+        cp.push_back(apply_case(utf8_next(p, e), st.tcase));
     }
     at.push_back((uint32_t)text.size());
     size_t n = cp.size();
     int px = st.px, em = px * 64;
-    struct Unit {
-        size_t g0, g1;
-        uint32_t b, e, c0, c1;
-        int len;
-        Script s0, s1;
-        bool blank;
-    };
-    std::vector<Unit> units;
     auto unit = [&](size_t g0, size_t i, size_t j, int len, bool space) {
+        size_t last = j - 1;
+        while (last > i && bidi_mark(cp[last]))
+            last--;
         units.push_back(
-            {g0, v.g.size(), at[i], at[j], cp[i], cp[j - 1], len, script_of(cp[i]), script_of(cp[j - 1]), space});
+            {g0, v.g.size(), at[i], at[j], cp[i], cp[last], len, script_of(cp[i]), script_of(cp[last]), space});
     };
     auto upright = [&](int fi, uint32_t gid, uint32_t byte) {
         Face& f = face(fi);
@@ -583,21 +1203,22 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
             continue;
         }
         size_t g0 = v.g.size(), j = i + 1;
-        if (blank(cp[i]) || orient(cp[i]) == kTurn) {
+        if (blank(cp[i]) || all || orient(cp[i]) == kTurn) {
             bool space = blank(cp[i]);
-            while (j < n && blank(cp[j]) == space && (space || orient(cp[j]) == kTurn))
+            while (j < n && blank(cp[j]) == space && (space || all || orient(cp[j]) == kTurn))
                 j++;
-            bool tcy = !space && j - i <= 2 && std::all_of(cp.begin() + (long)i, cp.begin() + (long)j, [](uint32_t c) {
+            bool tcy = !all && !space && j - i <= 2 &&
+                       std::all_of(cp.begin() + (long)i, cp.begin() + (long)j, [](uint32_t c) {
                            return c >= '0' && c <= '9';
                        });
-            if (space && roman == units.size() && j < n && script_of(cp[j]) == kLatin) {
+            if (space && roman == units.size() && j < n && script_of(cp[j]) == Script::Latin) {
                 unit(g0, i, j, em / 2, true);
                 i = j;
                 continue;
             }
-            if (!space && !tcy && std::any_of(cp.begin() + (long)i, cp.begin() + (long)j, [](uint32_t c) {
-                    return script_of(c) == kLatin;
-                })) {
+            if (turn == VertTurn::None && !space && !tcy &&
+                std::any_of(cp.begin() + (long)i, cp.begin() + (long)j,
+                            [](uint32_t c) { return script_of(c) == Script::Latin; })) {
                 int len = 0;
                 for (size_t k = i; k < j; k++) {
                     int fi = -1, gid = 0;
@@ -689,7 +1310,7 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
             if (at[m] == text.size())
                 flags |= HB_BUFFER_FLAG_EOT;
             hb_buffer_set_flags(hb_buf_, (hb_buffer_flags_t)flags);
-            hb_buffer_add_utf8(hb_buf_, text.data(), (int)text.size(), at[k], (int)(at[m] - at[k]));
+            hb_buffer_add_utf32(hb_buf_, cp.data(), (int)n, (unsigned)k, (int)(m - k));
             hb_shape(font, hb_buf_, kVertFeatures, (unsigned)std::size(kVertFeatures));
             if (!hb_buffer_allocation_successful(hb_buf_)) {
                 v.complete = false;
@@ -703,15 +1324,23 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
                 unsigned r = q + 1;
                 while (r < gn && gi[r].cluster == cl)
                     r++;
-                size_t c = (size_t)(std::lower_bound(at.begin(), at.end(), cl) - at.begin());
-                size_t ce = r < gn ? (size_t)(std::lower_bound(at.begin(), at.end(), gi[r].cluster) - at.begin()) : m;
+                size_t c = cl;
+                size_t ce = r < gn ? gi[r].cluster : m;
                 ce = std::max(ce, c + 1);
                 int f = fis[c - i] >= 0 ? fis[c - i] : own, len = 0;
                 size_t g = v.g.size();
+                uint32_t b = at[c];
                 for (unsigned t = q; t < r; t++) {
                     uint32_t gid = gi[t].codepoint;
                     bool alt = gid != (uint32_t)gids[c - i];
-                    len = std::max(len, orient(cp[c]) == kUpOrTurn && !alt ? mark(f, gid, cl) : upright(f, gid, cl));
+                    len = std::max(len, orient(cp[c]) == kUpOrTurn && !alt ? mark(f, gid, b) : upright(f, gid, b));
+                    if (t > q && v.g[g].angle == 0 && v.g.back().angle == 0) {
+                        Face& ff = face(f);
+                        int fu = upem_at(ff, px), ba = 0, ma = 0, lsb = 0;
+                        stbtt_GetGlyphHMetrics(ff.info, (int)v.g[g].gid, &ba, &lsb);
+                        stbtt_GetGlyphHMetrics(ff.info, (int)gid, &ma, &lsb);
+                        v.g.back().x64 = v.g[g].x64 + scale64(ba, px, fu) - scale64(ma, px, fu);
+                    }
                 }
                 unit(g, c, ce, len, false);
                 q = r;
@@ -720,6 +1349,16 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
         }
         i = j;
     }
+}
+
+VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64, int pitch64, const ColumnFit* fit)
+{
+    if (st.ink_cap)
+        return vertical(capped(st, s), s, max64, pitch64, fit);
+    VerticalLine v;
+    std::vector<VerticalUnit> units;
+    vertical_units(st, s, VertTurn::None, v, units);
+    int px = st.px, em = px * 64;
     auto span = [&](size_t a, size_t b) {
         while (a < b && units[a].blank)
             a++;
@@ -731,10 +1370,14 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
         return t;
     };
     size_t cut = units.size();
-    if (max64 > 0 && span(0, units.size()) > max64) {
+    std::vector<size_t> ends;
+    if (fit)
+        ends = column_ends(units, st.track64, em, max64, pitch64, *fit);
+    bool found = !ends.empty();
+    if (!fit && max64 > 0 && span(0, units.size()) > max64) {
         int64_t best = INT64_MAX;
         for (size_t k = 1; k < units.size(); k++) {
-            const Unit &a = units[k - 1], &b = units[k];
+            const VerticalUnit &a = units[k - 1], &b = units[k];
             if ((!b.blank && sticks(b.c0)) || (!a.blank && opens(a.c1)))
                 continue;
             int64_t l1 = span(0, k), l2 = span(k, units.size()), most = std::max(l1, l2);
@@ -748,10 +1391,14 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
             }
         }
     }
-    int ncol = units.empty() ? 0 : cut < units.size() ? 2 : 1;
+    if (!found && cut < units.size())
+        ends.push_back(cut);
+    if (!found && !units.empty())
+        ends.push_back(units.size());
+    int ncol = (int)ends.size();
     v.width64 = ncol ? em + (ncol - 1) * pitch64 : 0;
     for (int c = 0; c < ncol; c++) {
-        size_t a = c ? cut : 0, b = c ? units.size() : cut;
+        size_t a = c ? ends[(size_t)c - 1] : 0, b = ends[(size_t)c];
         while (a < b && units[a].blank)
             a++;
         while (b > a && units[b - 1].blank)
@@ -785,18 +1432,45 @@ VerticalLine Fonts::vertical(const TextStyle& st, std::string_view s, int max64,
         int x = floor_px(o.x64 + 32), y = floor_px(o.y64 + 32);
         o.box = o.angle ? Rect{x - b.y1, y + b.x0, x - b.y0, y + b.x1} : Rect{x + b.x0, y + b.y0, x + b.x1, y + b.y1};
     }
-    v.fits = max64 <= 0 || v.height64 <= max64;
+    v.fits = fit ? found : max64 <= 0 || v.height64 <= max64;
     return v;
 }
 
 bool Fonts::draw(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32_t rgb, int a)
 {
-    return draw_run(c, r, x64, baseline, rgb, a, nullptr);
+    return lay_run({&c, nullptr, c.clip()}, r, x64, baseline, rgb, a, nullptr);
 }
 
 bool Fonts::draw(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32_t rgb, int a, const Zoom& z)
 {
-    return draw_run(c, r, x64, baseline, rgb, a, z.on() ? &z : nullptr);
+    return lay_run({&c, nullptr, c.clip()}, r, x64, baseline, rgb, a, z.on() ? &z : nullptr);
+}
+
+bool Fonts::cover(AlphaRows& o, const GlyphRun& r, int x64, int baseline)
+{
+    return lay_run({nullptr, &o, o.clip}, r, x64, baseline, 0, 256, nullptr);
+}
+
+bool Fonts::sink_puts(const Sink& k, uint32_t rgb, int a) { return k.c ? blend_puts(*k.c, rgb, a) : cover_puts(*k.o); }
+
+bool Fonts::cover_puts(AlphaRows& o)
+{
+    bool all = true;
+    for (const Put& p : run_puts_) {
+        Cache& cache = key_bucket(p.key) ? scaled_ : plain_;
+        auto it = cache.map.find(p.key);
+        const Glyph* g = it == cache.map.end() || it->second.w <= 0 ? nullptr : &it->second;
+        all = all && g;
+        if (!g)
+            continue;
+        Rect s = Rect{p.x, p.y, p.x + g->w, p.y + g->h}.intersect(o.clip);
+        for (int y = s.y0; y < s.y1; y++)
+            for (int x = s.x0; x < s.x1; x++) {
+                uint8_t& m = o.rows[(size_t)y * (size_t)o.stride + (size_t)x];
+                m = union8(m, g->rot[LiveL::index(g->w, g->h, x - p.x, y - p.y)]);
+            }
+    }
+    return all;
 }
 
 bool Fonts::blend_puts(Canvas& c, uint32_t rgb, int a)
@@ -924,13 +1598,13 @@ bool Fonts::blend_puts(Canvas& c, uint32_t rgb, int a)
     return all;
 }
 
-bool Fonts::draw_run(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32_t rgb, int a, const Zoom* z)
+bool Fonts::lay_run(const Sink& k, const GlyphRun& r, int x64, int baseline, uint32_t rgb, int a, const Zoom* z)
 {
     if (r.is_plain)
-        return z ? draw(c, r.st, r.plain.c_str(), x64, baseline, rgb, a, *z)
-                 : draw(c, r.st, r.plain.c_str(), x64, baseline, rgb, a);
+        return z ? draw(*k.c, r.st, r.plain.c_str(), x64, baseline, rgb, a, *z)
+                 : lay(k, r.st, r.plain.c_str(), x64, baseline, rgb, a);
     prof::Scope ps(prof::Glyph);
-    Rect clip = c.clip();
+    Rect clip = k.clip;
     int px = r.st.px;
     int bucket = z ? press_bucket(px, z->s) : 0;
     int base = z ? (z->y(baseline * 64) + 32) >> 6 : baseline;
@@ -974,7 +1648,7 @@ bool Fonts::draw_run(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32
         gap = true;
     bool show = !hold || (!miss && (z ? !gap : complete));
     if (show && merge)
-        complete = blend_puts(c, rgb, a) && complete;
+        complete = sink_puts(k, rgb, a) && complete;
     if ((miss && need_ == Need::Visible) || (subst && (budget_ < 0 || need_ == Need::Visible)))
         owed_epoch_++;
     if (a > 0 && x0 <= x1)
@@ -984,6 +1658,8 @@ bool Fonts::draw_run(Canvas& c, const GlyphRun& r, int x64, int baseline, uint32
 
 bool Fonts::warm(const TextStyle& st, std::string_view s, Dir d, Need n, int bucket)
 {
+    if (st.ink_cap)
+        return warm(capped(st, s), s, d, n, bucket);
     if (!th_.joinable())
         return false;
     std::shared_ptr<const TextLayout> l = find_layout(st, s, d, true, 2);
@@ -999,6 +1675,8 @@ bool Fonts::warm(const TextStyle& st, std::string_view s, Dir d, Need n, int buc
 
 bool Fonts::cached(const TextStyle& st, std::string_view s, Dir d, int bucket)
 {
+    if (st.ink_cap)
+        return cached(capped(st, s), s, d, bucket);
     if (!th_.joinable())
         return true;
     std::shared_ptr<const TextLayout> l = find_layout(st, s, d, true, 1);

@@ -82,7 +82,7 @@ class QueuePaint(
     override val top: Int = geo.top
     override val bottom: Int = geo.bottom
     override val count: Int get() = m.rowsShown
-    override val scroll: Int get() = m.track.q
+    override val scroll: Int get() = m.track.drawn
 
     override fun rowY(i: Int): Int = geo.top + i * geo.pitch
 
@@ -98,7 +98,7 @@ class QueuePaint(
 
     override fun DrawScope.rest(now: Long, rec: DrawRecord?, name: String) {
         with(d) { lines(m.countLine(), m.line(), rec, name) }
-        val off = m.track.q
+        val off = m.track.drawn
         if (m.rowsShown == 0) return
         val first = maxOf(0, off / geo.pitch)
         val last = minOf(m.rowsShown - 1, (off + geo.view - 1) / geo.pitch)
@@ -110,7 +110,7 @@ class QueuePaint(
     override fun thumbFade(at: Long): Float = m.fade.at(at)
 
     override fun DrawScope.thumb(fade: Float, rec: DrawRecord?, name: String) {
-        val r = geo.thumb(m.rowsShown, scroll) ?: return
+        val r = geo.thumb(m.rowsShown, m.track.q) ?: return
         drawThumb(r, fade)
         rec?.thumbParts("$name.thumb", r, Tok.scrollbar_alpha * fade, bands, accent)
     }
