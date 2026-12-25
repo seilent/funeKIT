@@ -15,6 +15,7 @@ import net.seilent.funekit.kit.saver.Utf8Next
 import net.seilent.funekit.kit.saver.blankCp
 import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
+import net.seilent.funekit.kit.saver.markCp
 import net.seilent.funekit.kit.saver.ms
 import net.seilent.funekit.kit.saver.phraseCp
 import net.seilent.funekit.kit.saver.rnd
@@ -173,7 +174,7 @@ internal fun mvBytes(t: String): IntArray {
         val at = p
         utf8Next(b, p, o)
         p = o.at
-        if (!blankCp(o.cp)) out += at
+        if (!blankCp(o.cp) && !markCp(o.cp)) out += at
     }
     return out.toIntArray()
 }
@@ -278,19 +279,20 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
         if (spans.isNotEmpty() && s.a <= spans.last().b) spans.last().b = max(spans.last().b, s.b) else spans += MvSpan(s.a, s.b)
     }
     p.gaps = spans
-    val key = Array(m) { k -> if (p.lines[k].blank) "" else mvNorm(w.lines[p.lines[k].main]) }
+    val full = p.lines.filter { !it.blank }
+    val key = full.map { mvNorm(w.lines[it.main]) }
     val run = max(RUN_MIN, chorusRun)
-    for (a in 0 until m) {
+    for (a in full.indices) {
         var b = a + 1
-        while (b < m && key[a].isNotEmpty()) {
+        while (b < full.size) {
             var len = 0
-            while (b + len < m && a + len < b && key[a + len].isNotEmpty() && key[a + len] == key[b + len]) len++
+            while (b + len < full.size && a + len < b && key[a + len] == key[b + len]) len++
             var keys = 1
             for (k in 1 until len) if (key[a + k] != key[a]) keys++
             if (len >= run && keys >= TWO) {
                 for (k in 0 until len) {
-                    p.lines[a + k].chorus = true
-                    p.lines[b + k].chorus = true
+                    full[a + k].chorus = true
+                    full[b + k].chorus = true
                 }
             }
             b++
@@ -359,7 +361,7 @@ internal fun mvPlan(w: SaverWords, f: MvFrame, wide64: IntArray): MvPlan {
         var i = 0
         while (i < t.length) {
             val cp = t.codeAt(i)
-            if (!blankCp(cp)) c++
+            if (!blankCp(cp) && !markCp(cp)) c++
             i += charCount(cp)
         }
         return c

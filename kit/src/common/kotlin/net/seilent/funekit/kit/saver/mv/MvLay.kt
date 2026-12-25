@@ -14,6 +14,7 @@ import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.repeatCp
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.GlyphRun
+import net.seilent.funekit.kit.saver.IDEO_SPACE
 import net.seilent.funekit.kit.saver.ONE
 import net.seilent.funekit.kit.saver.PARA_MAX
 import net.seilent.funekit.kit.saver.PX64_BITS
@@ -31,7 +32,9 @@ import net.seilent.funekit.kit.saver.blankCp
 import net.seilent.funekit.kit.saver.bytesOf
 import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
+import net.seilent.funekit.kit.saver.clusterStop
 import net.seilent.funekit.kit.saver.cpAt
+import net.seilent.funekit.kit.saver.edgeBlank
 import net.seilent.funekit.kit.saver.fxTextPx
 import net.seilent.funekit.kit.saver.fxToPx
 import net.seilent.funekit.kit.saver.letterCp
@@ -231,13 +234,15 @@ internal fun style(px: Int, ja: Boolean): SaverStyle = SaverStyle(Weight.Light, 
 private fun trimmed(b: ByteArray, b0: Int, b1: Int): IntArray {
     var a = b0
     var z = b1
-    while (a < z && (b[a].toInt() and BYTE) <= SPACE) a++
-    while (z > a && (b[z - 1].toInt() and BYTE) <= SPACE) z--
+    fun wide(at: Int) = z - a >= WIDE_BYTES && cpAt(b, at) == IDEO_SPACE
+    while (a < z) a += if ((b[a].toInt() and BYTE) <= SPACE) 1 else if (wide(a)) WIDE_BYTES else break
+    while (z > a) z -= if ((b[z - 1].toInt() and BYTE) <= SPACE) 1 else if (wide(z - WIDE_BYTES)) WIDE_BYTES else break
     return intArrayOf(a, z)
 }
 
 private const val BYTE = 0xFF
 private const val SPACE = 0x20
+private const val WIDE_BYTES = 3
 
 internal fun bidiPieces(b: ByteArray): List<IntArray> {
     val out = ArrayList<IntArray>()
@@ -311,9 +316,10 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
             return if (i == at.size) all.width64 else at[i].second
         }
         fun holds(b0: Int, q: Int): Boolean {
-            if (!bidi) return xAt(q) - xAt(b0) <= wide
             val k = trimmed(b, b0, q)
-            return glyphs.run(st, bytesOf(b, k[0], k[1])).width64 <= wide
+            if (bidi) return glyphs.run(st, bytesOf(b, k[0], k[1])).width64 <= wide
+            if (k[1] + WIDE_BYTES > q || cpAt(b, q - WIDE_BYTES) != IDEO_SPACE) return xAt(q) - xAt(b0) <= wide
+            return xAt(k[1]) - xAt(b0) + glyphs.width64(st, " ") <= wide
         }
         var b0 = p0
         while (b0 < pe) {
@@ -429,7 +435,7 @@ internal fun mvTall(f: MvFrame, l: MvLine, w: SaverWords, wide64: Int, shaped: I
             if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
             if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
                 head = true
-                rest = stripped(t.substring(i))
+                rest = stripped(t.substring(clusterStop(t, i - charCount(c))))
             }
             break
         }
@@ -602,10 +608,11 @@ internal fun mvLay(
             i += charCount(c)
             if (!letterCp(c) || c in ARROWS..ARROWS_END || c in PICTS..PICTS_END) continue
             if (cjkCp(c) && c !in FULL_DIGIT..FULL_LATIN_END) {
+                i = clusterStop(main, b)
                 head = main.substring(b, i)
                 headAt = utf8(main.substring(0, b)).size
                 var r0 = i
-                while (r0 < main.length && main[r0] <= ' ') r0++
+                while (r0 < main.length && edgeBlank(main[r0])) r0++
                 rest = stripped(main.substring(i))
                 restAt = headAt + utf8(main.substring(b, r0)).size
                 ls = st.copy(px = f.textPx(lay.lead))
@@ -712,7 +719,7 @@ internal fun mvLay(
     }
     val kindY = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS))
     val below = if (sub.isEmpty()) 0 else sp
-    fun split(r: List<MvRow>): Boolean = r.size > 1 && r.any { breaks.value.split[it.b] }
+    fun split(r: List<MvRow>): Boolean = r.size > 1 && r.any { breaks.value.split.getOrElse(it.b) { false } }
     fun layRows(wide: Int) {
         var held = vert
         cut = false

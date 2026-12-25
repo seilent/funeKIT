@@ -84,6 +84,8 @@ private fun tailDir(d: Int): Boolean =
 
 private fun sepDir(d: Int): Boolean = d == ECharacterDirection.SEGMENT_SEPARATOR || d == ECharacterDirection.BLOCK_SEPARATOR
 
+private fun markDir(d: Int): Boolean = d == ECharacterDirection.DIR_NON_SPACING_MARK
+
 private fun rtlDir(d: Int): Boolean =
     d == ECharacterDirection.RIGHT_TO_LEFT || d == ECharacterDirection.RIGHT_TO_LEFT_ARABIC || d == ECharacterDirection.ARABIC_NUMBER ||
         d == ECharacterDirection.RIGHT_TO_LEFT_EMBEDDING || d == ECharacterDirection.RIGHT_TO_LEFT_OVERRIDE ||
@@ -457,8 +459,14 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         val step = em * STEP_NUM / STEP_DEN
         val g = ArrayList<VertGlyph>()
         val units = ArrayList<VertUnit>()
+        fun last(i0: Int, j0: Int): Int {
+            var k = j0 - 1
+            while (k > i0 && markDir(UCharacter.getDirection(cp[k]))) k--
+            return cp[k]
+        }
         fun unit(g0: Int, i0: Int, j0: Int, len: Int, space: Boolean) {
-            units += VertUnit(g0, g.size, at[i0], at[j0], cp[i0], cp[j0 - 1], len, Vert.script(cp[i0]), Vert.script(cp[j0 - 1]), space)
+            val c1 = last(i0, j0)
+            units += VertUnit(g0, g.size, at[i0], at[j0], cp[i0], c1, len, Vert.script(cp[i0]), Vert.script(c1), space)
         }
         fun upright(face: Int, gid: Int, byte: Int): Int {
             val f = faces[face]
@@ -558,7 +566,8 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
                         unit(gs, k, e, if (turn) mark(face, gid, at[k]) else upright(vf, gid, at[k]), false)
                     } else {
                         val u = units[units.size - 1]
-                        units[units.size - 1] = VertUnit(u.g0, u.g1, u.b, at[e], u.c0, cp[e - 1], u.len, u.s0, Vert.script(cp[e - 1]), u.blank)
+                        val c = last(at.binarySearch(u.b), e)
+                        units[units.size - 1] = VertUnit(u.g0, u.g1, u.b, at[e], u.c0, c, u.len, u.s0, Vert.script(c), u.blank)
                     }
                     c0 = c1
                 }

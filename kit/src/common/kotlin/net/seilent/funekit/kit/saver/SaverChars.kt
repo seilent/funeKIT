@@ -8,7 +8,7 @@ import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.kit.breakEnds
 import net.seilent.funekit.kit.repeatCp
 
-private const val IDEO_SPACE = 0x3000
+internal const val IDEO_SPACE = 0x3000
 private const val MARK = 0x300
 private const val MARK_END = 0x36F
 private const val MARK_EXT = 0x1AB0
@@ -217,6 +217,11 @@ internal fun clusterEnd(b: ByteArray, at: Int): Int {
     return p
 }
 
+internal fun clusterStop(s: String, at: Int): Int {
+    val b = utf8(s.substring(at))
+    return at + bytesOf(b, 0, clusterEnd(b, 0)).length
+}
+
 internal class SaverBreaks(val letter: BooleanArray, val word: BooleanArray, val split: BooleanArray)
 
 private fun thai(c: Char): Boolean = c in '\u0E00'..'\u0E7F'
@@ -276,7 +281,9 @@ internal fun clusters(b: ByteArray, from: Int, to: Int): Int {
     return n
 }
 
-internal fun stripped(v: String): String = v.trim { it <= ' ' }
+internal fun edgeBlank(c: Char): Boolean = c <= ' ' || c.code == IDEO_SPACE
+
+internal fun stripped(v: String): String = v.trim(::edgeBlank)
 
 internal fun plain(v: String): String {
     val cps = ArrayList<Int>()
