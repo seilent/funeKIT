@@ -275,6 +275,10 @@ net/seilent/funekit/kit/saver/SaverArrange.kt WORD 32 fos player/ui/saver.cpp:53
 net/seilent/funekit/kit/saver/SaverArrange.kt U32 0xFFFFFFFFL fos player/ui/saver.cpp:5323 the settle memo keys a delay as uint32_t (funeOS ui/saver.cpp settle)
 net/seilent/funekit/kit/saver/SaverArrange.kt ALL_COPIES 1e18 fos player/ui/saver.cpp:2777 an endless lane culls against every copy (funeOS ui/saver.cpp cull 1e18)
 net/seilent/funekit/kit/saver/SaverArrange.kt OPEN_HOLD_MS 1000L FB FB-saver-arrange an upright lane whose letters hold the first level lane longer than a second is cut
+net/seilent/funekit/kit/saver/SaverPart.kt CLEAR 0.4444f FB FB-saver-arrange level rows end at least 2 px of the phone clear of each other, at its 4.5 px a u, and never under 1 px
+net/seilent/funekit/kit/saver/SaverPart.kt STEP_MS 250L FB FB-saver-arrange two level rows are measured against each other every 250 ms, each letter over the whole way between two reads
+net/seilent/funekit/kit/saver/SaverPart.kt EASE 6 FB FB-saver-arrange a small row with no room stands with at most a sixth of its capital past the screen's foot
+net/seilent/funekit/kit/saver/SaverPart.kt TWO 2 FB FB-saver-arrange the middle of a row, half of what shows of the giant row, and the two parts and copy ends of a row
 net/seilent/funekit/kit/saver/SaverSpecs.kt A3_PIECES 5 fos player/ui/saver.cpp:1397 A3 lays 5 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt B3_PIECES 4 fos player/ui/saver.cpp:1406 B3 lays 4 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt E3_PIECES 2 fos player/ui/saver.cpp:1426 E3 lays 2 pieces (funeOS ui/saver.cpp specs)

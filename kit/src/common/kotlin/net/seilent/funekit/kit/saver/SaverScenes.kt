@@ -374,7 +374,10 @@ class SaverScenes(
                 l.skip = l.skip || (l.spec.src != Src.Art && l.t.g.isEmpty())
             }
         }
-        if (shown && lanes.isNotEmpty() && cutDue < 0 && startAt < 0) arrange(stepAt)
+        if (shown && lanes.isNotEmpty() && cutDue < 0 && startAt < 0) {
+            arrange(stepAt)
+            part(stepAt)
+        }
     }
 
     fun setPositionAt(f: SaverPositionAt) {
@@ -985,6 +988,7 @@ class SaverScenes(
             }
             arrange(-NEVER)
             fit()
+            if (live()) part(-NEVER)
         } while (live() && barCuts())
     }
 
