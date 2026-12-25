@@ -78,11 +78,12 @@ fun PlaylistsLayer(
         rowsKey = source,
         onRows = null,
         effects = {
-            LaunchedEffect(m, source, live) {
+            val loads = live || m.loaded == null
+            LaunchedEffect(m, source, loads) {
                 val src = source ?: return@LaunchedEffect
                 combine(src.playlists.revision, src.favorites.revision, src.player.state, src.library.generation) { l, f, st, g -> PlaylistsKey(l, f, st, g) }
                     .collectLatest { k ->
-                        if (m.stale(k) && (m.loaded == null || live)) {
+                        if (m.stale(k) && loads) {
                             if (m.loaded != null) m.pane.atRest { frozenNow.value }
                             quiet { src.viewed { v -> m.load(v, k, now()) } }
                             draw.keep((0 until m.size).mapNotNull { m.rowModel(it) }.toSet())

@@ -972,7 +972,10 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun starting(t: Turn<S>) {
-        if (t.from?.let(::isNp) == true && t.kind != MoveKind.T8) np.cancelTouch()
+        if (t.from?.let(::isNp) == true) {
+            if (t.kind != MoveKind.T8) np.cancelTouch()
+            np.lyrics.plainList?.cancel()
+        }
         for (s in listOfNotNull(t.from, t.to)) modelOf(s)?.lists?.forEach { it.land() }
         modelOf(t.from)?.lists?.forEach { it.cancel() }
         modelOf(t.from)?.aimsLeave()
@@ -2996,11 +2999,11 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     fun SettingsPages(pages: Map<S, Shown>) {
         val rest = stack.phase == Phase.Rest
+        val type = types.settings
         for ((sc, sh) in pages) {
-            val m = settingsOf(sc) ?: continue
-            val type = types.settings
-            key(m.entry) {
-                SettingsLayer(
+            key(pageEntry(sc) ?: sc) {
+                val m = settingsOf(sc)
+                if (m != null) SettingsLayer(
                     m, type.drawOf(m), type.chromes.listed(m.id), env.a, env.bands, env.now,
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, snap = stack.snap,
                     onBack = { stack.back(popKind) },
@@ -3016,11 +3019,11 @@ class MusicHost<S : Any> internal constructor(
     @Composable
     fun EqPages(pages: Map<S, Shown>) {
         val rest = stack.phase == Phase.Rest
+        val type = types.eq
         for ((sc, sh) in pages) {
-            val m = eqOf(sc) ?: continue
-            val type = types.eq
-            key(m.entry) {
-                EqLayer(
+            key(pageEntry(sc) ?: sc) {
+                val m = eqOf(sc)
+                if (m != null) EqLayer(
                     m, type.drawOf(m), type.chromes.getValue(m.id), env.a, env.bands, env.now,
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, snap = stack.snap,
                     onBack = { stack.back(popKind) },
@@ -3038,10 +3041,10 @@ class MusicHost<S : Any> internal constructor(
         val type = types.rescan
         val shown = idle?.shown != false
         for ((sc, sh) in pages) {
-            val m = rescanOf(sc) ?: continue
-            val chrome = type.chromeOf(m) ?: continue
-            key(m.entry) {
-                RescanLayer(
+            key(pageEntry(sc) ?: sc) {
+                val m = rescanOf(sc)
+                val chrome = type.chromeOf(m)
+                if (m != null && chrome != null) RescanLayer(
                     m, type.drawOf(m), chrome, env.a, env.bands, env.now,
                     found = { src?.library?.scan?.value?.found ?: 0 },
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen, shown = shown,
@@ -3092,19 +3095,21 @@ class MusicHost<S : Any> internal constructor(
         val rest = stack.phase == Phase.Rest
         val type = types.artBrowse
         for ((sc, sh) in pages) {
-            val b = app.artBrowse(sc) ?: continue
-            val m = browseOf(sc) ?: continue
-            key(m.entry) {
-                val view by b.view.collectAsState()
-                ArtBrowseLayer(
-                    m, type.drawOf(m), view, env.a, env.bands, env.now,
-                    live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
-                    onBack = { stack.back(popKind) },
-                    onTap = b.tap,
-                    onSearch = b.search,
-                    leavesLit = { stack.moving },
-                    snap = stack.snap,
-                )
+            key(pageEntry(sc) ?: sc) {
+                val b = app.artBrowse(sc)
+                val m = browseOf(sc)
+                if (b != null && m != null) {
+                    val view by b.view.collectAsState()
+                    ArtBrowseLayer(
+                        m, type.drawOf(m), view, env.a, env.bands, env.now,
+                        live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
+                        onBack = { stack.back(popKind) },
+                        onTap = b.tap,
+                        onSearch = b.search,
+                        leavesLit = { stack.moving },
+                        snap = stack.snap,
+                    )
+                }
             }
         }
     }
@@ -3114,10 +3119,10 @@ class MusicHost<S : Any> internal constructor(
         val rest = stack.phase == Phase.Rest
         val type = types.artPick
         for ((sc, sh) in pages) {
-            val p = app.artPick(sc) ?: continue
-            val m = pickOf(sc) ?: continue
-            key(m.entry) {
-                ArtPickLayer(
+            key(pageEntry(sc) ?: sc) {
+                val p = app.artPick(sc)
+                val m = pickOf(sc)
+                if (p != null && m != null) ArtPickLayer(
                     m, type.drawOf(m), env.a,
                     live = rest && stack.top == sc, visible = sh.visible, frozen = sh.frozen,
                     moving = { stack.moving },
@@ -3210,9 +3215,11 @@ class MusicHost<S : Any> internal constructor(
         SideEffect { if (rest) aimsRest() }
         val origin = remember(env.np, grow) { sceneOrigin(env.np, grow) }
         for ((sc, sh) in pages) {
-            val e = entryOf(sc) ?: continue
-            if (e.page == MusicPage.NowPlaying) {
-                key(e.entry) {
+            key(pageEntry(sc) ?: sc) {
+                val e = entryOf(sc)
+                val pm = e?.let { models[it.entry] }
+                val type = types.musicOf(pm)
+                if (e?.page == MusicPage.NowPlaying) {
                     Box(
                         Modifier.offset { IntOffset(npX, 0) }.pxSize(env.np.widthPx, env.np.heightPx).graphicsLayer {
                             val k = saverPageZoom()
@@ -3243,13 +3250,9 @@ class MusicHost<S : Any> internal constructor(
                             },
                         )
                     }
+                } else if (e != null && type != null) {
+                    type.LayerOf(e, pm, src, PageAt(rest && stack.top == sc, sh.visible, sh.frozen, stack.hideFocus, stack.snap, stack.covered) { stack.moving }, this)
                 }
-                continue
-            }
-            val pm = models[e.entry]
-            val type = types.musicOf(pm) ?: continue
-            key(e.entry) {
-                type.LayerOf(e, pm, src, PageAt(rest && stack.top == sc, sh.visible, sh.frozen, stack.hideFocus, stack.snap, stack.covered) { stack.moving }, this)
             }
         }
     }

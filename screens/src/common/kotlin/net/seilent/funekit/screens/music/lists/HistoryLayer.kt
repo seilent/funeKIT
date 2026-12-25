@@ -134,10 +134,11 @@ fun HistoryLayer(
             withFrameMillis {}
         }
     }
-    LaunchedEffect(m, source, live) {
+    val loads = live || m.loads == 0
+    LaunchedEffect(m, source, loads) {
         val src = source ?: return@LaunchedEffect
         combine(src.quickplay.revision, src.library.generation) { r, g -> ViewKey(r, g) }.collectLatest { k ->
-            if (m.seen == null || (m.stale(k) && live)) {
+            if (m.seen == null || (m.stale(k) && loads)) {
                 if (m.seen != null) rest()
                 quiet { src.viewed { v -> m.load(v, k, now()) } }
                 draw.keep(m.panes.indices.flatMap { i -> (0 until m.count(i)).mapNotNull { m.rowModel(i, it) } }.toSet())
