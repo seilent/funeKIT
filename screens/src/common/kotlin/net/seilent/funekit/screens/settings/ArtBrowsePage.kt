@@ -180,6 +180,7 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
     var focus by mutableIntStateOf(-1)
         private set
     internal var engaged = false
+    private var opened = ""
     internal var touch: ListTouch? = null
 
     override val lists: List<ListTouch> get() = listOfNotNull(touch)
@@ -188,10 +189,12 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
         wake.trySend(Unit)
     }
 
-    fun shownQuery(): String = if (query.open) query.text else committed
+    fun shownQuery(): String = query.text
 
     fun openField() {
-        if (query.open) query.show() else query.openField(committed)
+        if (query.open) return query.show()
+        opened = query.text
+        query.openField(opened)
     }
 
     fun typed(t: String) {
@@ -200,14 +203,15 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
     }
 
     fun blur() {
+        if (!query.open) return
         query.ended()
-        query.shut(committed)
+        query.shut(query.text)
     }
 
     fun done(): String? {
         query.ended()
         val t = query.text.trim()
-        val link = linkIn(t.removePrefix(committed.trim()).trim()) ?: linkIn(t)
+        val link = linkIn(t.removePrefix(opened.trim()).trim()) ?: linkIn(t)
         if (link != null) {
             query.shut(committed)
             return link
@@ -424,9 +428,13 @@ fun ArtBrowseLayer(
     SideEffect {
         m.view = view
         m.touch = t
-        t.onScroll = { m.engaged = true }
+        t.onScroll = {
+            m.engaged = true
+            if (t.dragging) m.blur()
+        }
     }
     DisposableEffect(m) { onDispose { m.touch = null } }
+    LaunchedEffect(m, live) { if (!live) m.blur() }
     LaunchedEffect(m, heads) { if (!m.engaged) m.list.requestScrollToItem(0) }
     LaunchedEffect(m) {
         while (true) {
@@ -455,6 +463,7 @@ fun ArtBrowseLayer(
             if (live) {
                 m.press.tap(now())
                 m.tapped(k)
+                m.blur()
                 onTap(k)
             }
             m.poke()
