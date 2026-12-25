@@ -109,6 +109,8 @@ private class PlainRows(val texts: List<String>) {
     var at = 0
 }
 
+private class MadeFor(var track: Long? = null)
+
 class LyricsInk(
     val t: LyricTable,
     private val g: NpLayout,
@@ -121,6 +123,7 @@ class LyricsInk(
     val next: String,
     private val plainTexts: List<String>,
     last: LyricsInk? = null,
+    internal val gen: Int = 0,
 ) : LyricInk {
     val dir: Int = lyricDir(if (lines.isNullOrEmpty()) plainTexts else lines)
     val rtl: Boolean get() = dir == BidiBase.RTL
@@ -130,6 +133,7 @@ class LyricsInk(
     private val held: PlainRows = last?.held?.takeIf { it.texts === plainTexts } ?: PlainRows(plainTexts)
     internal val plainWhole: Boolean get() = held.at == plainTexts.size
     private var readyAt = 0
+    private var item: Pair<Int, Boolean>? = null
 
     private fun ready(s: String, role: Role, end: Long): Boolean {
         readyAt = measurer.readyHan(s, readyAt, roleStyle(role, g.s, density, Ink.white, ppu = g.p), fonts, density, g.s.board.fontHanMinPx, end)
@@ -172,6 +176,34 @@ class LyricsInk(
             wrap(s, t.role(big), lyricLineDir(s, dir), maxRows)
         } else {
             wrap(if (big) title else next, t.role(big), BidiBase.DEFAULT_LTR, maxRows)
+        }
+    }
+
+    private fun missing(at: Int): Pair<Int, Boolean>? {
+        if (at >= lines.orEmpty().size) return null
+        var first: Pair<Int, Boolean>? = null
+        LyricRows.blocks(t, at, lines, next, object : LyricInk {
+            override fun rows(line: Int, big: Boolean): Int = cache[line to big]?.size ?: 1.also { if (first == null) first = line to big }
+
+            override fun top(line: Int, big: Boolean): Int = 0
+
+            override fun bottom(line: Int, big: Boolean, row: Int): Int = 0
+        })
+        return first
+    }
+
+    internal fun pageMade(line: Int): Boolean = missing(line) == null
+
+    internal fun makeSome(line: Int, next: Int): Boolean {
+        val end = Kit.host.elapsedNs() + WRAP_NS
+        while (true) {
+            val k = missing(line) ?: missing(next) ?: return false
+            if (Kit.host.elapsedNs() >= end) return true
+            if (k != item) {
+                item = k
+                readyAt = 0
+            }
+            if (ready(lines.orEmpty()[k.first], t.role(k.second), end)) words(k.first, k.second)
         }
     }
 
@@ -324,15 +356,28 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
     var up by remember { mutableStateOf<List<String>?>(null, referentialEqualityPolicy()) }
+    val made = remember(m) { MadeFor() }
     val inkNow by rememberUpdatedState(ink)
     val visibleNow by rememberUpdatedState(visible)
     DisposableEffect(m) { onDispose { m.unseen() } }
     LaunchedEffect(m, np, touch, plain) {
+        var waited = false
+        fun waits(line: Int): Boolean {
+            if (line == LYRIC_NONE || made.track == m.track) return false
+            val k = inkNow
+            if (k.gen != m.gen) return visibleNow()
+            if (!visibleNow()) k.makeSome(line, m.after(line))
+            waited = !k.pageMade(line)
+            if (waited) return true
+            made.track = m.track
+            return false
+        }
         fun seen() = listOf(m.revision, np.revision, inkNow, visibleNow())
         while (true) {
             val was = withFrameMillis { at ->
+                waited = false
                 m.stepTo(at)
-                var v = m.view(at, lyricAt(np, at))
+                var v = m.view(at, lyricAt(np, at), ::waits)
                 if (v == LyricView.Plain) {
                     val k = inkNow
                     val mine = k.plainOf(m.plain)
@@ -346,10 +391,11 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                     m.plainFade.track(mine && k.plainWhole && lyricPlainBar(g, plain, m) != null, touch.moving || touch.scroll.dragging, at)
                 }
                 view = v
+                m.blank = v == LyricView.Blank
                 frame = at
                 seen()
             }
-            if (m.moving(frame)) continue
+            if (waited || m.moving(frame)) continue
             val due = m.rest(lyricAt(np, frame), frame)
             val wait = suspend { snapshotFlow { seen() }.first { it != was } }
             if (due < 0) wait() else withTimeoutOrNull(max(1L, due - frame)) { wait() }

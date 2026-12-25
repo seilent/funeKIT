@@ -98,6 +98,7 @@ class LyricsModel {
         private set
     var want by mutableStateOf(false)
         private set
+    internal var blank by mutableStateOf(true)
     internal var quiet by mutableStateOf(false)
         private set
     internal var hand: Long? = null
@@ -278,6 +279,8 @@ class LyricsModel {
         return lineAt(at.pos)
     }
 
+    internal fun after(line: Int): Int = if (line + 1 < lines.size) lineAt(lines[line + 1].ms) else lines.size
+
     private fun lineAt(ms: Long): Int {
         var lo = 0
         var hi = lines.size
@@ -325,9 +328,9 @@ class LyricsModel {
         bump()
     }
 
-    fun view(now: Long, at: LyricAt): LyricView {
+    fun view(now: Long, at: LyricAt, waits: (Int) -> Boolean = { false }): LyricView {
         step(now, at)
-        val v = shownView(now, at)
+        val v = shownView(now, at).let { if (it is LyricView.Column && waits(it.to)) LyricView.Blank else it }
         slideTrack = if (v is LyricView.Column && lineShown != LYRIC_NONE) track else null
         if (slideTrack != null) slideGen = gen
         return v
@@ -465,6 +468,7 @@ class LyricsModel {
     }
 
     fun unseen() {
+        blank = true
         nextDue = -1
         plainFade.reset()
         cut()

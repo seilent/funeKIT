@@ -35,7 +35,7 @@ net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt WAKE_SLACK_MS 25L fo
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt SPEED_PCT 100 platform PlaybackState.getPlaybackSpeed a lyric wake runs at the playback speed in percent of the normal rate, the api Anchor speedPct form (a phone speed of 1f is 100)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt PEN 64f fos player/ui/nowplaying.cpp:26 lyric pens in 1/64 px as funeOS to64 (draw_column :895, draw_plain :1055)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt A256 256f fos player/core/fx.h:42 a row draws at its alpha256 over 256 (ui/nowplaying.cpp draw_row :530-541)
-net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt WRAP_NS 5000000L FB FB-lyrics-wrap a lyric with no stamps is wrapped 5 ms in each frame
+net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt WRAP_NS 5000000L FB FB-lyrics-wrap a lyric is wrapped 5 ms in each frame
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt HALF 2 fos player/ui/hud.cpp:1797 a control's hit box is half the overlay ring each side, one column sits at the screen centre, two columns step by two hits, labels and numbers centre on their column (AdjustHud::hit, col_x :1789, step :1878, :1892)
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt PEN 64 fos player/ui/hud.cpp:1892 overlay text pens in 1/64 px as funeOS x64 (AdjustHud::step, ascent_box :100-104)
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt COLS 2 fos player/ui/hud.cpp:1800 the overlay shows at most two columns (AdjustHud::hit, number_at :1832, step)

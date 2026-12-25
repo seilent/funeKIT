@@ -3119,7 +3119,7 @@ class MusicHost<S : Any> internal constructor(
                             under = ::npUnder,
                             still = when {
                                 !saver.up || stack.top != sc -> NpStill.Live
-                                saver.hiding -> if (hideReady) NpStill.Hide else NpStill.Live
+                                saver.hiding -> if (hideReady && !(np.lyricsShown() && np.lyrics.blank)) NpStill.Hide else NpStill.Live
                                 else -> NpStill.Show
                             },
                         )

@@ -193,7 +193,7 @@ fun NowPlayingLayer(
                 m.stepTo(at, !held.value)
                 beat[0] = npNanosAt(at)
                 frame = at
-                more = visibleNow && inksNow.any { it.wrapLyrics() }
+                more = visibleNow && inksNow.any { it.wrapLyrics(at) }
                 seen()
             }
             if (more || m.animating(frame)) continue

@@ -537,7 +537,7 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         val k = Triple(l.gen, n.title, n.next)
         val h = lyricsInk
         if (h != null && lyricsKey == k) return h
-        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain, h).also {
+        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain, h, l.gen).also {
             lyricsKey = k
             lyricsInk = it
         }
@@ -556,27 +556,31 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         }
     }
 
-    internal fun wrapLyrics(): Boolean {
+    internal fun wrapLyrics(now: Long): Boolean {
         val l = m.lyrics
-        if (!lyricHalf || !m.lyricsShown() || !l.has(m.shown.track) || l.lines.isNotEmpty()) return false
+        if (!lyricHalf || !m.lyricsShown() || !l.has(m.shown.track)) return false
         val k = lyrics()
+        if (l.lines.isNotEmpty()) {
+            val line = l.index(lyricAt(m, now))
+            return line != LYRIC_NONE && k.makeSome(line, l.after(line))
+        }
         if (k.plainWhole) return false
         k.wrapSome()
         l.wrapped()
         return !k.plainWhole
     }
 
-    fun prime(now: Long, plain: Boolean = true) {
+    fun prime(now: Long, lyrics: Boolean = true) {
         ink(now)
         time(now, npNanosAt(now))
-        if (lyricHalf && m.lyricsShown()) primeLyrics(now, plain)
+        if (lyrics && lyricHalf && m.lyricsShown()) primeLyrics(now)
     }
 
-    private fun primeLyrics(now: Long, plain: Boolean) {
+    private fun primeLyrics(now: Long) {
         val k = lyrics()
         when (val v = m.lyrics.shownView(now, lyricAt(m, now))) {
             LyricView.Blank -> Unit
-            LyricView.Plain -> if (plain) {
+            LyricView.Plain -> {
                 val p = lyricPlain(measure.g, k.t)
                 k.plain(p.spec, p.ahead(m.lyrics.plainTrack.q))
             }
