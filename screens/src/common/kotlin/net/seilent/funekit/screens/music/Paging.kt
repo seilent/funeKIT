@@ -30,23 +30,28 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
     var window: Window? by mutableStateOf(null)
         private set
 
-    private var asked = 0
-    private var from = 0
-    private var to = 0
+    private class Ask(val lo: Int, val hi: Int)
+
+    private var asked: Ask? = null
+    private var turning: Ask? = null
 
     private suspend fun whole(view: LibraryView, lo: Int, hi: Int): Window {
         val p = view.page(listing, lo, hi - lo)
         return Window(p.generation, p.revision, p.offset, p.total, p.rows)
     }
 
-    private fun ask(lo: Int, hi: Int): Int {
-        from = lo
-        to = hi
-        return ++asked
+    private fun ask(view: LibraryView, lo: Int, hi: Int): Ask {
+        val a = Ask(lo, hi)
+        asked = a
+        if (window?.generation != view.generation) turning = a
+        return a
     }
 
-    private fun take(mine: Int, w: Window) {
-        if (mine == asked) window = w
+    private fun take(mine: Ask, w: Window) {
+        if (mine !== asked && mine !== turning) return
+        asked = mine
+        if (mine === turning) turning = null
+        window = w
     }
 
     suspend fun show(view: LibraryView, first: Int, last: Int) {
@@ -54,14 +59,14 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
         val hi = last + 1 + ahead
         val w = window
         if (w != null && w.generation == view.generation && w.has(first, last)) return
-        val mine = ask(lo, hi)
+        val mine = ask(view, lo, hi)
         if (w == null || w.generation != view.generation || hi < w.offset || lo > w.end) {
             take(mine, whole(view, lo, hi))
             return
         }
         val before = if (lo < w.offset) view.page(listing, lo, w.offset - lo) else null
         val after = if (hi > w.end && w.end < w.total) view.page(listing, w.end, hi - w.end) else null
-        if (mine != asked) return
+        if (mine !== asked) return
         val pages = listOfNotNull(before, after)
         if (pages.any { it.generation != w.generation || it.revision != w.revision }) {
             take(mine, whole(view, lo, hi))
@@ -77,15 +82,15 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
     }
 
     suspend fun reload(view: LibraryView, union: Boolean = true) {
-        if (asked == 0) return
-        var lo = from
-        var hi = to
+        val last = asked ?: return
+        var lo = last.lo
+        var hi = last.hi
         val w = window
         if (union && w != null && hi >= w.offset && lo <= w.end) {
             lo = min(lo, w.offset)
             hi = max(hi, w.end)
         }
-        val mine = ask(lo, hi)
+        val mine = ask(view, lo, hi)
         take(mine, whole(view, lo, hi))
     }
 
@@ -103,10 +108,10 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
             null
         }
         val at = found ?: index.coerceIn(0, max(0, view.page(listing, 0, 0).total - 1))
-        if (mine != asked) return Migration(at, busy, found != null)
+        if (mine !== asked && window?.generation == view.generation) return Migration(at, busy, found != null)
         val lo = max(0, at - ahead)
         val hi = at + 1 + ahead
-        take(ask(lo, hi), whole(view, lo, hi))
+        take(ask(view, lo, hi), whole(view, lo, hi))
         return Migration(at, busy, found != null)
     }
 }
