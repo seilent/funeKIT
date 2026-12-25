@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import net.seilent.funekit.api.Heart
 import net.seilent.funekit.api.Kind
 import kotlin.concurrent.Volatile
 
@@ -49,6 +50,10 @@ internal class Store(set: FakeSet, val services: Boolean = false) : Synchronized
         private set
 
     @Volatile
+    var dislikes: Set<Long> = emptySet()
+        private set
+
+    @Volatile
     var playlists: List<PlaylistDoc> = if (seeded) Fixture.shelf(set).playlists else emptyList()
         private set
 
@@ -80,8 +85,20 @@ internal class Store(set: FakeSet, val services: Boolean = false) : Synchronized
         synchronized(this) {
             val on = track !in favorites
             favorites = if (on) listOf(track) + favorites else favorites - track
+            dislikes = dislikes - track
             _favorites.update { it + 1 }
             return on
+        }
+    }
+
+    fun setHeart(track: Long, to: Heart) {
+        synchronized(this) {
+            val on = if (to != Heart.Favorite) favorites - track else if (track in favorites) favorites else listOf(track) + favorites
+            val off = if (to == Heart.Disliked) dislikes + track else dislikes - track
+            if (on == favorites && off == dislikes) return
+            favorites = on
+            dislikes = off
+            _favorites.update { it + 1 }
         }
     }
 
@@ -91,6 +108,7 @@ internal class Store(set: FakeSet, val services: Boolean = false) : Synchronized
             if (next == favorites) return 0
             val added = next.size - favorites.size
             favorites = next
+            dislikes = dislikes - next.toSet()
             _favorites.update { it + 1 }
             return added.coerceAtLeast(0)
         }
