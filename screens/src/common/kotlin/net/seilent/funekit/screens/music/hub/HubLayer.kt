@@ -624,15 +624,20 @@ fun HubLayer(
                     m.poke()
                 },
                 onTap = {
-                    if (valid) {
+                    val at = if (valid) pn.seat() else -1
+                    if (at >= 0) {
                         pn.press.tap(now())
-                        m.aimTo(hubScrollInto(pn.track.topOf(r), t.rowHeight(r), pn.track.q, geo.view))
-                        tapAct(r, pn.downCol, pn.ring)
+                        m.aimTo(hubScrollInto(pn.track.topOf(at), t.rowHeight(at), pn.track.q, geo.view))
+                        tapAct(at, pn.downCol, pn.ring)
+                        m.poke()
+                    } else if (valid) {
+                        pn.press.cancel(now())
                         m.poke()
                     }
                 },
                 onLong = {
-                    val target = if (valid) m.target(p, r, pn.downCol) else null
+                    val at = if (valid) pn.seat() else -1
+                    val target = m.target(p, at, pn.downCol)
                     if (target != null && onSheet(target)) {
                         pn.press.reset()
                         pn.glow.off()
@@ -663,8 +668,7 @@ fun HubLayer(
                                 pn.press.down(pn.item(r, c), at)
                                 if (model?.kind == RowKind.Item && !pn.ring) pn.glow.arm(r, at)
                             }
-                            pn.down = r
-                            pn.downCol = c
+                            pn.grab(r, c)
                             m.poke()
                         }
                     }

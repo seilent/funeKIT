@@ -263,6 +263,9 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     var downCol = 0
     var downX = 0f
     var ring = false
+    private var downCell = NO_CELL
+    private var downRow: Row? = null
+    private var downMap: HubMap? = null
 
     var lists = -1L
     var favs = -1L
@@ -322,6 +325,45 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     }
 
     fun item(row: Int, col: Int): Int = row * (map?.cols ?: 1) + col
+
+    internal fun grab(r: Int, c: Int) {
+        down = r
+        downCol = c
+        downCell = cell(r, c)
+        downRow = row(downCell)
+        downMap = map
+    }
+
+    internal fun seat(): Int {
+        val m = map ?: return -1
+        if (m === downMap) return down
+        val l = letterOf(downCell)
+        val i = downRow?.let(::indexOf) ?: -1
+        val r = when {
+            l >= 0 -> m.rowOf(l)
+            downCell < 0 -> (0 until m.lead).firstOrNull { m.at(it) == downCell } ?: -1
+            else -> m.rowOfIndex(i)
+        }
+        if (r >= 0) {
+            down = r
+            downCol = if (l >= 0) m.colOf(l) else m.colOfIndex(i)
+        }
+        return r
+    }
+
+    private fun indexOf(r: Row): Int {
+        val rows = whole ?: paging.window?.rows ?: return -1
+        val i = rows.indexOfFirst { it.kind == r.kind && it.id == r.id }
+        return if (i < 0 || whole != null) i else i + (paging.window?.offset ?: 0)
+    }
+
+    internal fun reseat() {
+        val r = down
+        val c = downCol
+        if (!press.held || (seat() == r && downCol == c)) return
+        press.reset()
+        glow.off()
+    }
 
     fun setFocus(row: Int, col: Int, now: Long, animate: Boolean) {
         val m = map ?: return
@@ -898,6 +940,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         pn.map = hubMap(r.sections, if (grid(p)) cols else 1, set.lead(p, atRoot), r.divided)
         pn.firsts.clear()
         pn.gen = generation
+        pn.reseat()
     }
 
     suspend fun load(v: LibraryView, p: Int) = write(p, read(v, p), v.generation)

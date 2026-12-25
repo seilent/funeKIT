@@ -55,6 +55,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
             val kept = groups.getOrNull(pivot)?.let { panes[it.name] }?.key?.takeIf { k -> rows(pivot).any { keyOf(it) == k } }
             val left = last
             val before = tops(pivot)
+            val under = seat()
             if (listView) {
                 for ((p, g) in groups.withIndex()) {
                     if (g.rows.isEmpty() || v.any { it.name == g.name && it.rows == g.rows }) continue
@@ -79,6 +80,10 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
                 pn.was = -1
                 pn.offset = null
             }
+            if (seat() != under) {
+                lit.drop()
+                glow.clear()
+            }
             if (!listView && !tops(pivot).contentEquals(before)) resets++
             if (kept != null && groups.getOrNull(pivot)?.name == was && rows(pivot).none { keyOf(it) == kept }) rows(pivot).getOrNull(pane.focus.row)?.let { pane.key = keyOf(it) }
             groups.getOrNull(pivot)?.name?.let { shown ->
@@ -90,6 +95,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     private var restored: List<Any>? = null
     private var held: String? = null
     private var last: String? = null
+    private var pressed: String? = null
+    private var pressedIn: List<R>? = null
     private val panes = HashMap<String, RowsPane>()
     val lit = LitRow()
     val glow = Glow()
@@ -316,8 +323,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     internal fun focused(): R? = rows(pivot).getOrNull(focusRow(pivot))
 
+    private fun seat(): Int = pressed?.let { k -> rows(pivot).indexOfFirst { keyOf(it) == k } } ?: -1
+
     fun down(r: Int, now: Long) {
         val rows = rows(pivot)
+        pressed = rows.getOrNull(r)?.let(::keyOf)
+        pressedIn = rows
         if (r !in rows.indices) return
         lit.up()
         glow.clear()
@@ -345,13 +356,14 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     fun tap(r: Int, now: Long): R? {
         val rows = rows(pivot)
-        if (r !in rows.indices) return null
+        val at = if (rows === pressedIn) r else seat()
+        if (at !in rows.indices) return null
         lit.up()
         glow.idleUp(now)
         litUntil = max(litUntil, focusEnd)
         val t = tops(pivot)
-        aimTo(ensureVisible(t[r], heights(pivot)[r], target(), view, limit(pivot)), AimKind.Into)
-        return rows[r]
+        aimTo(ensureVisible(t[at], heights(pivot)[at], target(), view, limit(pivot)), AimKind.Into)
+        return rows[at]
     }
 
     fun afterScroll(off: Int, now: Long) {

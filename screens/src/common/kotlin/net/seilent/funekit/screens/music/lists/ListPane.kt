@@ -35,6 +35,7 @@ import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.px64
+import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.Paging
 import net.seilent.funekit.screens.music.hub.hubScrollInto
@@ -54,6 +55,8 @@ class ListGeo(val s: Scale, rowsTop: Float, val pitch: Int) {
 
 data class ListLook(val alpha: Float, val focused: Boolean, val glow: Float?, val back: Boolean = false)
 
+private data class Entry(val kind: Kind, val id: Long, val nth: Int)
+
 class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     val track = RowTrack(1, 0)
     var ppu = 0f
@@ -64,7 +67,11 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     val fade = ThumbFade()
     var paging: Paging? = null
     var whole: List<Row>? = null
-    private var held: Row? = null
+    internal var keyAt: (Int) -> Any? = ::entryAt
+    internal var find: (Any) -> Int = ::entryOf
+    private var held: Any? = null
+    private var heldAt = -1
+    private var heldIn: Any? = null
     var pitch = 1
     var view = 0
     val aim = Aim(track)
@@ -87,6 +94,26 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     }
 
     var present: (Int) -> Boolean = { row(it) != null }
+
+    private val rows: List<Row> get() = whole ?: paging?.window?.rows.orEmpty()
+
+    private val from: Int get() = if (whole != null) 0 else paging?.window?.offset ?: 0
+
+    private val stamp: Any? get() = whole ?: paging?.window?.let { it.generation to it.revision }
+
+    private fun entryAt(i: Int): Entry? {
+        val rows = rows
+        val k = i - from
+        val r = rows.getOrNull(k) ?: return null
+        return Entry(r.kind, r.id, (0 until k).count { rows[it].kind == r.kind && rows[it].id == r.id })
+    }
+
+    private fun entryOf(key: Any): Int {
+        val e = key as? Entry ?: return -1
+        var left = e.nth
+        rows.forEachIndexed { k, r -> if (r.kind == e.kind && r.id == e.id && left-- == 0) return from + k }
+        return -1
+    }
 
     fun geometry(spec: RowSpec) {
         pitch = max(1, spec.pitch)
@@ -165,17 +192,24 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
 
     fun down(r: Int, size: Int, at: Long) {
         val was = focus.row
-        held = row(r)
+        held = keyAt(r)
+        heldAt = r
+        heldIn = stamp
         focus.set(r, size, at, true)
         focus.setUnpress(was)
         press.down(r, at)
         glow.arm(r, at)
     }
 
-    internal fun seat(r: Int): Int {
-        val h = held ?: return r
-        val rows = whole ?: return r
-        return rows.indexOfFirst { it.kind == h.kind && it.id == h.id }
+    internal fun seat(): Int {
+        if (heldIn != null && heldIn == stamp) return heldAt
+        var k = held ?: return -1
+        var at = find(k)
+        while (at < 0 && k is Entry && k.nth > 0) {
+            k = k.copy(nth = k.nth - 1)
+            at = find(k)
+        }
+        return at
     }
 
     fun cut() {

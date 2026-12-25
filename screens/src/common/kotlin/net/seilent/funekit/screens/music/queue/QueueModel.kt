@@ -183,25 +183,8 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
 
     fun changed(st: PlayerState): Boolean = keyOf(st) != seen
 
-    private fun keyAt(i: Int): Pair<Long, Int>? {
-        val w = paging.window ?: return null
-        val r = w.row(i) ?: return null
-        return r.id to (w.offset until i).count { w.row(it)?.id == r.id }
-    }
-
-    private fun find(key: Pair<Long, Int>): Int {
-        val w = paging.window ?: return -1
-        var n = 0
-        for (i in w.offset until w.end) {
-            if (w.row(i)?.id != key.first) continue
-            if (n == key.second) return i
-            n++
-        }
-        return -1
-    }
-
     suspend fun sync(v: LibraryView, st: PlayerState, now: Long) {
-        val key = keyAt(focus.row)
+        val key = pane.keyAt(focus.row)
         val off = focus.row * pitch - track.q
         state(st)
         paging.reload(v)
@@ -214,7 +197,7 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
             seen = keyOf(st)
             return
         }
-        val at = key?.let { find(it) }?.takeIf { it >= 0 } ?: focus.row.coerceIn(0, size - 1)
+        val at = key?.let(pane.find)?.takeIf { it >= 0 } ?: focus.row.coerceIn(0, size - 1)
         focus.set(at, size, now, false)
         pane.go(size, px = at * pitch - off)
         poke()

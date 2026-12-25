@@ -175,6 +175,12 @@ class ArtistPane(val pivot: Int, val listing: Listing) {
     }
 
     fun row(i: Int): Row? = paging.window?.row(i)
+
+    internal fun rowOf(id: Long): Int {
+        val w = paging.window ?: return -1
+        val i = w.rows.indexOfFirst { it.id == id }
+        return if (i < 0) -1 else i + w.offset
+    }
 }
 
 data class ArtistLook(val alpha: Float, val focused: Boolean, val glow: Float?, val lit: Float, val ring: Float, val back: Boolean = false, val ringLit: Float = 0f)
@@ -372,12 +378,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         wasRing = ring
     }
 
-    fun albumRow(album: Long): Int {
-        val pn = panes[ARTIST_ALBUMS]
-        val w = pn.paging.window ?: return -1
-        val i = w.rows.indexOfFirst { it.id == album }
-        return if (i < 0) -1 else i + w.offset
-    }
+    fun albumRow(album: Long): Int = panes[ARTIST_ALBUMS].rowOf(album)
 
     fun rectOf(album: Long, at: ArtistGeo? = geo): Edges? {
         val g = at ?: return null

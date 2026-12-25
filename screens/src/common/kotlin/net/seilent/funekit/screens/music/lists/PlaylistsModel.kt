@@ -25,7 +25,11 @@ data class PlaylistsKey(val lists: Long, val favs: Long, val queue: Int, val ori
 }
 
 class PlaylistsModel(entry: Long) : PageModel(entry, MusicPage.Playlists) {
-    val pane = ListPane().also { p -> p.present = { it < rows.size } }
+    val pane = ListPane().also { p ->
+        p.present = { it < rows.size }
+        p.keyAt = { rows.key(it) }
+        p.find = { rows.find(it as Long) }
+    }
     var rows by mutableStateOf(PlaylistRows())
         private set
     var loaded by mutableStateOf<PlaylistsKey?>(null)

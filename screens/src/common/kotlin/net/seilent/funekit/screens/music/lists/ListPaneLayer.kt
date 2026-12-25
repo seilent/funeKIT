@@ -99,16 +99,19 @@ fun listRowTap(p: ListPane, live: Boolean, size: () -> Int, now: () -> Long, onT
                 p.poke()
             },
             onTap = {
-                val at = if (valid) p.seat(r) else -1
+                val at = if (valid) p.seat() else -1
                 if (at >= 0) {
                     p.press.tap(now())
                     p.into(at)
                     if (!onTap(at)) p.press.untap(now())
                     p.poke()
+                } else if (valid) {
+                    p.press.cancel(now())
+                    p.poke()
                 }
             },
             onLong = {
-                val at = if (valid) p.seat(r) else -1
+                val at = if (valid) p.seat() else -1
                 if (at >= 0 && onLong(at)) {
                     p.reset()
                     p.poke()

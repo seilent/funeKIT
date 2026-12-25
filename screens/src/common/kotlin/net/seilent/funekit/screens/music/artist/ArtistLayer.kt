@@ -288,11 +288,13 @@ fun ArtistLayer(
             null
         } else {
             var started = false
-            var valid = false
+            var id: Long? = null
+            var loads = -1
+            fun held(): Int = if (id != null && m.loads == loads) r else id?.let(pn::rowOf) ?: -1
             Tap(
                 onPress = {},
                 onCancel = {
-                    if (valid) {
+                    if (id != null) {
                         pn.press.cancel(now())
                         m.poke()
                     }
@@ -303,24 +305,28 @@ fun ArtistLayer(
                     m.poke()
                 },
                 onTap = {
-                    if (valid) {
+                    val at = held()
+                    if (at >= 0) {
                         pn.press.tap(now())
-                        pn.aimTo(scrollInto(pn.track.topOf(r), pn.track.topOf(r + 1) - pn.track.topOf(r), pn.track))
-                        val row = pn.row(r)
+                        pn.aimTo(scrollInto(pn.track.topOf(at), pn.track.topOf(at + 1) - pn.track.topOf(at), pn.track))
+                        val row = pn.row(at)
                         if (p == ARTIST_ALBUMS) {
                             if (row != null && r == pn.ringRow) {
                                 if (!onAlbumRing(row)) pn.press.untap(now())
                             } else if (row != null) {
                                 onAlbum(row)
                             }
-                        } else if (!onPlay(r)) {
+                        } else if (!onPlay(at)) {
                             pn.press.untap(now())
                         }
+                        m.poke()
+                    } else if (id != null) {
+                        pn.press.cancel(now())
                         m.poke()
                     }
                 },
                 onLong = {
-                    val target = if (valid) m.target(p, r) else null
+                    val target = m.target(p, held())
                     if (target != null && onSheet(target)) {
                         pn.press.reset()
                         pn.glow.off()
@@ -334,8 +340,10 @@ fun ArtistLayer(
                     if (!started) {
                         started = true
                         val at = now()
-                        if (r < pn.count && pn.row(r) != null) {
-                            valid = true
+                        val row = if (r < pn.count) pn.row(r) else null
+                        if (row != null) {
+                            id = row.id
+                            loads = m.loads
                             m.listDown()
                             val was = pn.focus.row
                             pn.focus.set(r, pn.count, at, true)
