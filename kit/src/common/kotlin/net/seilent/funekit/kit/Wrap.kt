@@ -6,10 +6,15 @@ import net.seilent.funekit.core.codeAt
 
 private fun leads(c: Char): Boolean = c in '\u0E40'..'\u0E44' || c in '\u0EC0'..'\u0EC4'
 
-private fun trails(c: Char): Boolean =
-    c == '\u0E30' || c == '\u0E32' || c == '\u0E45' || c == '\u0EB0' || c == '\u0EB2' || c == '\u102B' || c == '\u102C' || c == '\u1038'
+private fun sign(c: Char): Boolean = c.category == CharCategory.COMBINING_SPACING_MARK
+
+private fun trails(c: Char): Boolean = c == '\u0E30' || c == '\u0E32' || c == '\u0E45' || c == '\u0EB0' || c == '\u0EB2' || sign(c)
 
 private fun stacks(c: Char): Boolean = c == '\u17D2' || c == '\u1039'
+
+private fun under(s: String, at: Int): Boolean = stacks(s[at - 1]) && s[at].isLetter()
+
+internal fun hangs(s: String, at: Int): Boolean = under(s, at) || sign(s[at])
 
 private fun joined(a: Char, b: Char): Boolean = leads(a) || (a != b && trails(b))
 
@@ -25,7 +30,7 @@ private fun stops(s: String): IntArray {
     var stop = s.length
     for (k in b.lastIndex - 1 downTo 0) {
         out.fill(stop, b[k], b[k + 1])
-        if (k > 0 && !joined(s[b[k - 1]], s[b[k]]) && !stacks(s[b[k] - 1]) && !tied(s, b[k])) stop = b[k]
+        if (k > 0 && !joined(s[b[k - 1]], s[b[k]]) && !under(s, b[k]) && !tied(s, b[k])) stop = b[k]
     }
     return out
 }

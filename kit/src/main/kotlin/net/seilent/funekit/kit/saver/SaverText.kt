@@ -23,6 +23,7 @@ import net.seilent.funekit.gen.Vert
 import net.seilent.funekit.kit.art.AndroidImages
 import net.seilent.funekit.kit.bidiIgnorable
 import net.seilent.funekit.kit.cased
+import net.seilent.funekit.kit.hangs
 import java.text.Bidi
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -206,7 +207,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         val at = ArrayList<Int>()
         var b = bi.first()
         while (b != BreakIterator.DONE && b < up.length) {
-            at += b
+            if (b == 0 || !hangs(up, b)) at += b
             b = bi.next()
         }
         val n = at.size
