@@ -4,8 +4,11 @@ import java.io.File
 
 object Vert {
     val files = listOf("player/gfx/shape.cpp")
+    private const val HEADER = "player/gfx/shape.h"
+    private const val SCOPE = "Script::"
     private const val LIT = "0x[0-9A-Fa-f]+|[0-9]+|'(?:[^'\\\\]|\\\\.)'"
     private val enumOf = Regex("enum (\\w+) : uint8_t \\{([^}]*)};")
+    private val scopedOf = Regex("enum class (\\w+) : uint8_t \\{([^}]*)};")
     private val table = Regex("constexpr OrientRange kOrient\\[] = \\{(.*?)};", RegexOption.DOT_MATCHES_ALL)
     private val range = Regex("\\{\\s*($LIT)\\s*,\\s*($LIT)\\s*,\\s*(\\w+)\\s*}")
     private val cases = Regex("^switch \\(c\\) \\{((?:\\s*case (?:$LIT):)+)\\s*return true;\\s*default:\\s*return false;\\s*}$")
@@ -13,12 +16,12 @@ object Vert {
     private val kana = Regex("^static constexpr uint32_t k\\[] = \\{([^}]*)};\\s*return (.*);$", RegexOption.DOT_MATCHES_ALL)
     private val ret = Regex("^return (.*);$", RegexOption.DOT_MATCHES_ALL)
     private val orientBody = Regex("^const OrientRange\\* r = std::upper_bound\\(std::begin\\(kOrient\\), std::end\\(kOrient\\), c, \\[\\]\\(uint32_t v, const OrientRange& o\\) \\{ return v < o\\.lo; \\}\\); return r != std::begin\\(kOrient\\) && c <= r\\[-1\\]\\.hi \\? r\\[-1\\]\\.o : (\\w+);$")
-    private val step = Regex("^if \\((.*?)\\)\\s*return (\\w+);", RegexOption.DOT_MATCHES_ALL)
+    private val step = Regex("^if \\((.*?)\\)\\s*return ((?:$SCOPE)?\\w+);", RegexOption.DOT_MATCHES_ALL)
     private val space = Regex("\\s+")
     private val token = Regex("\\s*(std::binary_search\\(std::begin\\(k\\), std::end\\(k\\), c\\)|\\w+\\(c\\)|$LIT|>=|<=|==|!=|&&|\\|\\||[()]|c)")
     private val calls = mapOf("closes(c)" to "closes(c)", "small_kana(c)" to "smallKana(c)")
 
-    private fun fail(what: String): Nothing = throw GenException("gen: Vert player/gfx/shape.cpp: $what")
+    private fun fail(what: String, path: String = files[0]): Nothing = throw GenException("gen: Vert $path: $what")
 
     private fun quoted(t: String, i: Int): Int {
         var j = i + 1
@@ -56,12 +59,24 @@ object Vert {
 
     private fun upper(name: String): String {
         if (!name.startsWith("k") || name.length < 2 || !name[1].isUpperCase()) fail("cannot read the name $name")
-        return name.substring(1).replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
+        return bare(name.substring(1))
     }
 
-    private fun names(t: String, name: String): List<String> {
-        val m = enumOf.findAll(t).firstOrNull { it.groupValues[1] == name } ?: fail("no enum $name")
-        return m.groupValues[2].split(',').map { it.trim() }.onEach { if (!Regex("\\w+").matches(it)) fail("enum $name holds $it") }
+    private fun bare(name: String): String = name.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
+
+    private fun names(t: String, name: String, of: Regex = enumOf, path: String = files[0]): List<String> {
+        val m = of.findAll(t).firstOrNull { it.groupValues[1] == name } ?: fail("no enum $name", path)
+        return m.groupValues[2].split(',').map { it.trim() }
+            .onEach { if (!Regex("\\w+").matches(it)) fail("enum $name holds $it", path) }
+    }
+
+    private fun scoped(root: File): Map<String, String> {
+        val f = File(root, HEADER)
+        if (!f.isFile) fail("missing, and ${files[0]} returns $SCOPE names", HEADER)
+        return names(Moves.strip(f.readText()), "Script", scopedOf, HEADER).associate {
+            if (!it[0].isUpperCase()) fail("cannot read the name $it", HEADER)
+            SCOPE + it to bare(it)
+        }
     }
 
     private fun expr(src: String, where: String): String {
@@ -89,7 +104,8 @@ object Vert {
         if (!f.isFile) fail("missing")
         val t = Moves.strip(f.readText())
         val orients = names(t, "Orient")
-        val scripts = names(t, "Script")
+        var rest = body(t, "Script script_of(uint32_t c)")
+        val scripts = if (SCOPE in rest) scoped(root) else names(t, "Script").associateWith { upper(it) }
         val rows = table.find(t)?.groupValues?.get(1) ?: fail("no kOrient table")
         val found = range.findAll(rows).toList()
         if (rows.replace(range, "").replace(",", "").isNotBlank()) fail("kOrient holds a row it cannot read")
@@ -115,20 +131,20 @@ object Vert {
         fun returned(head: String): String = expr(ret.find(body(t, head))?.groupValues?.get(1) ?: fail("$head is not one return"), head)
         val blank = returned("bool blank(uint32_t c)")
         val sticks = returned("bool sticks(uint32_t c)")
-        var rest = body(t, "Script script_of(uint32_t c)")
         val steps = ArrayList<Pair<String, String>>()
         while (true) {
             val m = step.find(rest) ?: break
             if (m.range.first != 0) fail("script_of holds a step it cannot read")
-            if (m.groupValues[2] !in scripts) fail("script_of returns ${m.groupValues[2]}")
-            steps += expr(m.groupValues[1], "script_of") to upper(m.groupValues[2])
+            val sc = scripts[m.groupValues[2]] ?: fail("script_of returns ${m.groupValues[2]}")
+            steps += expr(m.groupValues[1], "script_of") to sc
             rest = rest.substring(m.range.last + 1).trim()
         }
         val last = ret.find(rest)?.groupValues?.get(1)?.trim() ?: fail("script_of has no last return")
-        if (last !in scripts || steps.isEmpty()) fail("script_of ends on $last")
+        val other = scripts[last]
+        if (other == null || steps.isEmpty()) fail("script_of ends on $last")
         val o = StringBuilder("package ${Gen.pkg}\n\nobject Vert {\n")
         orients.forEachIndexed { k, n -> o.append("    const val ${upper(n)} = $k\n") }
-        scripts.forEachIndexed { k, n -> o.append("    const val ${upper(n)} = $k\n") }
+        scripts.values.forEachIndexed { k, n -> o.append("    const val $n = $k\n") }
         o.append("    private val orientLo = intArrayOf(${lo.joinToString(", ")})\n")
         o.append("    private val orientHi = intArrayOf(${hi.joinToString(", ")})\n")
         o.append("    private val orientOf = intArrayOf(${of.joinToString(", ")})\n")
@@ -145,7 +161,7 @@ object Vert {
         o.append("    fun sticks(c: Int): Boolean = $sticks\n\n")
         o.append("    fun script(c: Int): Int {\n")
         for ((e, sc) in steps) o.append("        if ($e) return $sc\n")
-        o.append("        return ${upper(last)}\n    }\n\n")
+        o.append("        return $other\n    }\n\n")
         o.append("    private fun find(a: IntArray, v: Int): Int {\n")
         o.append("        var lo = 0\n        var hi = a.size - 1\n")
         o.append("        while (lo <= hi) {\n            val mid = (lo + hi) ushr 1\n")
