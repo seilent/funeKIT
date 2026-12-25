@@ -30,6 +30,7 @@ import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.motion.PivotMotion
 import net.seilent.funekit.kit.stack.NO_ALBUM
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -158,21 +159,17 @@ class ArtistPane(val pivot: Int, val listing: Listing) {
     val press = PressSlots()
     val glow = GlowPair()
     var ringRow = -1
-    internal var aim by mutableIntStateOf(-1)
-        private set
-    internal var aims by mutableIntStateOf(0)
-        private set
-    internal var aimed = 0
+    internal val aim = Aim(track)
 
     val count: Int get() = max(0, total)
 
-    internal fun aimTo(q: Int) {
-        aim = q
-        aims++
-    }
+    internal fun aimTo(q: Int) = aim.at(q)
 
     internal fun scaleTo(to: Float, spec: RowSpec) {
-        if (ppu > 0f && ppu != to) track.rescale(ppu, to, spec)
+        if (ppu > 0f && ppu != to) {
+            aim.land()
+            track.rescale(ppu, to, spec)
+        }
         ppu = to
         track.resize(spec)
     }
@@ -217,6 +214,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     val motion = PivotMotion()
     var geo: ArtistGeo? = null
     override var lists: List<ListTouch> = emptyList()
+    override val aims: List<Aim> get() = panes.map { it.aim }
     val wake = Channel<Unit>(Channel.CONFLATED)
 
     internal fun resetPresses(keep: PressSlots? = null) {

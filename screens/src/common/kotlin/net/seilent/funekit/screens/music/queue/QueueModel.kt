@@ -12,6 +12,7 @@ import net.seilent.funekit.kit.GlowPair
 import net.seilent.funekit.kit.PressSlots
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.ThumbFade
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -79,13 +80,12 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         private set
     val pitch: Int get() = pane.pitch
     val view: Int get() = pane.view
-    val aim: Int get() = pane.aim
-    val aims: Int get() = pane.aims
     override var lists: List<ListTouch>
         get() = pane.lists
         set(v) {
             pane.lists = v
         }
+    override val aims: List<Aim> get() = listOf(pane.aim)
     val wake: Channel<Unit> get() = pane.wake
     private var seen: Triple<Long, Int, Int>? = null
 

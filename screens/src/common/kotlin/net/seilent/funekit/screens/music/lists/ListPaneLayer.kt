@@ -77,7 +77,7 @@ fun listTouch(p: ListPane, s: Scale, spec: RowSpec): ListTouch {
 
 @Composable
 fun ListAim(p: ListPane, t: ListTouch) {
-    AimRunner(p, p.aims, p.aimed, p.aim, t) { if (it > p.aimed) p.aimed = it }
+    AimRunner(p.aim, t)
 }
 
 fun listRowTap(p: ListPane, live: Boolean, size: () -> Int, now: () -> Long, onTap: (Int) -> Boolean, onLong: (Int) -> Boolean): (Int) -> Tap? = { r ->

@@ -969,8 +969,14 @@ class MusicHost<S : Any> internal constructor(
         if (t.from?.let(::isNp) == true && t.kind != MoveKind.T8) np.cancelTouch()
         for (s in listOfNotNull(t.from, t.to)) modelOf(s)?.lists?.forEach { it.land() }
         modelOf(t.from)?.lists?.forEach { it.cancel() }
+        modelOf(t.from)?.aimsLeave()
+        modelOf(t.to)?.aimsLand()
         if (edit?.second?.let { it === modelOf(t.from) } == true && rangeLeft()) rangeHud.dismiss()
         if (t.kind == MoveKind.T7 && t.to?.let(::isNp) == true) npPressCut(t)
+    }
+
+    private fun aimsRest() {
+        for (s in stack.pages) modelOf(s)?.let { if (s == stack.top) it.aimsBack() else it.aimsLand() }
     }
 
     private fun npPressCut(t: Turn<S>) {
@@ -3089,6 +3095,7 @@ class MusicHost<S : Any> internal constructor(
         val npStatusInk = rememberStatusInk(shownStatus, npStatusScale, npStatus(npStatusScale))
         SideEffect { npStatusShown = npStatusInk }
         val rest = stack.phase == Phase.Rest
+        SideEffect { if (rest) aimsRest() }
         val origin = remember(env.np, grow) { sceneOrigin(env.np, grow) }
         for ((sc, sh) in pages) {
             val e = entryOf(sc) ?: continue

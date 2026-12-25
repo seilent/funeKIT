@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.RowModel
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.px
@@ -38,6 +39,7 @@ class PlaylistsModel(entry: Long) : PageModel(entry, MusicPage.Playlists) {
         set(v) {
             pane.lists = v
         }
+    override val aims: List<Aim> get() = listOf(pane.aim)
 
     override val ready: Boolean get() = loaded != null || status() != null
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.RowModel
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.api.Kind
@@ -49,6 +50,7 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
         set(v) {
             pane.lists = v
         }
+    override val aims: List<Aim> get() = listOf(pane.aim)
 
     val title: String get() = head?.title ?: if (listing == Listing.Favorites) FAVORITES else ""
 

@@ -1,8 +1,5 @@
 package net.seilent.funekit.screens.music.lists
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
@@ -31,6 +28,7 @@ import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -68,11 +66,7 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     var whole: List<Row>? = null
     var pitch = 1
     var view = 0
-    var aim by mutableIntStateOf(-1)
-        private set
-    var aims by mutableIntStateOf(0)
-        private set
-    internal var aimed = 0
+    val aim = Aim(track)
     var lists: List<ListTouch> = emptyList()
     internal var keyTap: ((Int) -> Unit)? = null
 
@@ -100,7 +94,10 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
     }
 
     fun scaleTo(to: Float, spec: RowSpec) {
-        if (ppu > 0f && ppu != to) track.rescale(ppu, to, spec)
+        if (ppu > 0f && ppu != to) {
+            aim.land()
+            track.rescale(ppu, to, spec)
+        }
         ppu = to
         geometry(spec)
     }
@@ -125,10 +122,7 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
         }
     }
 
-    fun aimTo(q: Int) {
-        aim = q
-        aims++
-    }
+    fun aimTo(q: Int) = aim.at(q)
 
     fun into(r: Int) {
         aimTo(hubScrollInto(r * pitch, pitch, track.q, view))

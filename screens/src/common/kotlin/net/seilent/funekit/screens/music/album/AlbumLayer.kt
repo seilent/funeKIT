@@ -38,8 +38,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Kit
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
-import net.seilent.funekit.core.roundHalfUp
-import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
@@ -47,18 +45,16 @@ import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.listThumbOf
-import net.seilent.funekit.kit.motion.Curves
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
+import net.seilent.funekit.kit.touch.AimRunner
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
-import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.Tap
@@ -88,7 +84,10 @@ private fun albumTouch(m: AlbumModel, geo: AlbumGeo, spec: RowSpec): ListTouch {
     val touch = remember(m, state, s.touchPpu, s.stdPpu, s.ppu, spec.pitch, coast) { ListTouch(Kind.List, state, s, scope, m.track, spec.pitch, coast) }
     DisposableEffect(touch) { onDispose { touch.stop() } }
     SideEffect {
-        if (m.ppu > 0f && m.ppu != s.ppu) m.track.rescale(m.ppu, s.ppu, spec)
+        if (m.ppu > 0f && m.ppu != s.ppu) {
+            m.aim.land()
+            m.track.rescale(m.ppu, s.ppu, spec)
+        }
         m.ppu = s.ppu
         m.geometry(geo)
         if (!touch.moving && state.firstVisibleItemIndex != m.track.drawFirst) state.requestScrollToItem(m.track.drawFirst)
@@ -218,31 +217,7 @@ fun AlbumLayer(
         val src = source ?: return@LaunchedEffect
         src.player.state.collectLatest { st -> m.follow(src.player, st) }
     }
-    LaunchedEffect(m, m.aims) {
-        if (m.aims == 0) return@LaunchedEffect
-        val n = m.aims
-        val cuts = t.cuts
-        val from = m.track.q.toFloat()
-        val aim = ListAim(m.aim)
-        val to = aim.to.toFloat()
-        val d = Tok.motion_scroll
-        var t0 = -1L
-        var e = 0f
-        t.aim = aim
-        try {
-            while (e < d) {
-                if (t.scroll.dragging || t.moving || t.cuts != cuts || t.aim !== aim) break
-                withFrameMillis { at ->
-                    if (t0 < 0) t0 = at
-                    e = (at - t0).toFloat()
-                    if (t.cuts == cuts && t.aim === aim) t.toPx(roundHalfUp(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
-                }
-            }
-        } finally {
-            if (t.aim === aim) t.aim = null
-            if (n > m.aimed) m.aimed = n
-        }
-    }
+    AimRunner(m.aim, t)
 
     fun play(r: Int): Boolean {
         val open = onPlay

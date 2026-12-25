@@ -69,8 +69,6 @@ import net.seilent.funekit.kit.ThumbLayer
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.ArtKey
-import net.seilent.funekit.kit.motion.Curves
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.pxSize
@@ -83,10 +81,10 @@ import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.thumbOf
 import net.seilent.funekit.kit.thumbProps
+import net.seilent.funekit.kit.touch.AimRunner
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
-import net.seilent.funekit.kit.touch.ListAim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.Part
 import net.seilent.funekit.kit.touch.RowSpec
@@ -577,35 +575,7 @@ fun HubLayer(
             m.poke()
         }
     }
-    LaunchedEffect(m, m.aimAt) {
-        if (m.aimAt == 0) return@LaunchedEffect
-        val tt = m.lists.getOrNull(m.pivot) ?: return@LaunchedEffect
-        val cut = m.aimCut
-        val cuts = tt.cuts
-        val jump = m.aimJump
-        val u = m.aimU
-        if (jump != null) tt.toPx(roundHalfUp(jump.from * u))
-        val from = m.pane.track.q.toFloat()
-        val aim = ListAim(m.aim)
-        val to = aim.to.toFloat()
-        val d = Tok.motion_scroll
-        var t0 = -1L
-        var e = 0f
-        tt.aim = aim
-        try {
-            while (if (jump != null) !jump.done(e.toLong()) else e < d) {
-                if (tt.scroll.dragging || tt.moving || m.aimCut != cut || tt.cuts != cuts || tt.aim !== aim) break
-                withFrameMillis { at ->
-                    if (t0 < 0) t0 = at
-                    e = (at - t0).toFloat()
-                    val q = if (jump != null) jump.at(e.toLong()) * u else lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))
-                    if (m.aimCut == cut && tt.cuts == cuts && tt.aim === aim) tt.toPx(roundHalfUp(q))
-                }
-            }
-        } finally {
-            if (tt.aim === aim) tt.aim = null
-        }
-    }
+    for (k in m.panes.indices) AimRunner(m.panes[k].aim, touches[k])
 
     fun play(act: HubAct.Play) {
         val open = onPlay
@@ -677,7 +647,6 @@ fun HubLayer(
                         started = true
                         val at = now()
                         if (q?.open == true && pn.cell(r, 0) != QUERY_CELL) m.blur()
-                        m.stopAim()
                         val map = pn.map
                         val y = o.y - s.headerDrop - geo.top + t.over + t.px - t.topOf(r)
                         val gridRow = m.gridRow(p, r)

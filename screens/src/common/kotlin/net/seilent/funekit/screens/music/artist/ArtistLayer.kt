@@ -124,7 +124,7 @@ fun ArtistLayer(
     val p = m.pivot
     val pn = m.pane
     val t = touches[p]
-    AimRunner(pn, pn.aims, pn.aimed, pn.aim, t) { if (it > pn.aimed) pn.aimed = it }
+    for (k in m.panes.indices) AimRunner(m.panes[k].aim, touches[k])
     val switching by remember(m) { derivedStateOf { m.switching(frame) } }
     val side by remember(m) { derivedStateOf { artistSide(m, frame) } }
     SideEffect {

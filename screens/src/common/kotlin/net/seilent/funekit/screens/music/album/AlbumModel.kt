@@ -41,6 +41,7 @@ import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.scrollInto
 import net.seilent.funekit.kit.thumbOf
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -233,14 +234,11 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
     internal val cover = CoverSize()
     var arts by mutableIntStateOf(0)
         private set
-    var aim by mutableIntStateOf(-1)
-        private set
-    var aims by mutableIntStateOf(0)
-        private set
-    var aimed = 0
+    val aim = Aim(track)
     internal var song: Long? = null
     var geo: AlbumGeo? = null
     override var lists: List<ListTouch> = emptyList()
+    override val aims: List<Aim> get() = listOf(aim)
     val wake = Channel<Unit>(Channel.CONFLATED)
     internal var keyRing: ((Int) -> Unit)? = null
 
@@ -342,7 +340,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
         if (onRings && g.ringAlpha(track.lift) <= 0 && scrollTarget >= g.fadeEnd) onRings = false
     }
 
-    val scrollTarget: Int get() = if (aimed != aims) aim else track.q
+    val scrollTarget: Int get() = if (aim.armed) aim.to else track.q
 
     fun image(px: Int): ImageBitmap? {
         arts
@@ -510,10 +508,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     fun intoView(i: Int): Int = scrollInto(track.topOf(i), track.topOf(i + 1) - track.topOf(i), track, firstDocks = geo?.rings ?: true)
 
-    fun aimTo(q: Int) {
-        aim = q
-        aims++
-    }
+    fun aimTo(q: Int) = aim.at(q)
 
     suspend fun tap(i: Int, src: MusicSource): Boolean {
         if (gone || row(i) == null) return false

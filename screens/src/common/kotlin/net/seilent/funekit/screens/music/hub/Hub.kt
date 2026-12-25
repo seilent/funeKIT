@@ -10,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.Kit
 import net.seilent.funekit.core.Section
-import net.seilent.funekit.core.roundHalfUp
 import net.seilent.funekit.kit.FocusTrack
 import net.seilent.funekit.kit.GlowPair
 import net.seilent.funekit.kit.JumpGrid
@@ -25,6 +24,7 @@ import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.motion.PivotMotion
 import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageKind
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -246,6 +246,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
         private set
     var gen = -1L
     val track = RowTrack(1, 0)
+    val aim = Aim(track)
     var ppu = 0f
     var counted: HubMap? = null
     val focus = FocusTrack().also { it.attach() }
@@ -272,7 +273,10 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     }
 
     internal fun scaleTo(to: Float, spec: RowSpec) {
-        if (ppu > 0f && ppu != to) track.rescale(ppu, to, spec)
+        if (ppu > 0f && ppu != to) {
+            aim.land()
+            track.rescale(ppu, to, spec)
+        }
         ppu = to
         track.resize(spec)
     }
@@ -302,6 +306,7 @@ class HubPane(val pivot: Int, first: Listing = hubListing(pivot, 0L)) {
     fun cell(row: Int, col: Int): Int = map?.at(row, col) ?: NO_CELL
 
     fun into(l: Listing, bump: Boolean = true) {
+        aim.end()
         listing = l
         paging = Paging(l)
         sections = null
@@ -376,6 +381,7 @@ class HubState(first: HubSet = HubSet.Music) {
         val a = panes[set.grid]
         a.setFocus(0, 0, 0L, false)
         a.col = 0
+        a.aim.end()
         a.track.at(0)
         if (set == HubSet.Music) panes[HUB_PLAYLISTS].gen = -1L
         if (!home) return
@@ -431,16 +437,6 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     var switchFade = 1f
         private set
     val motion = PivotMotion()
-    var aimAt by mutableIntStateOf(0)
-        private set
-    var aim = 0
-        private set
-    var aimCut = 0
-        private set
-    var aimJump: JumpScroll? = null
-        private set
-    var aimU = 0f
-        private set
     var jumpPick = -1
     var colPick = -1
     var hidden by mutableLongStateOf(NO_ALBUM)
@@ -449,6 +445,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
     internal val thumb = CoverSize()
     internal var cache: Art? = null
     override var lists: List<ListTouch> = emptyList()
+    override val aims: List<Aim> get() = panes.map { it.aim }
     val wake = Channel<Unit>(Channel.CONFLATED)
     internal var noted: HubFollow? = null
         private set
@@ -661,28 +658,21 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (m.count == 0) return false
         val lead = if (onLabel(pivot, 0)) 1 else 0
         val t = lists.getOrNull(pivot)
-        if (pn.focus.row == lead && pn.col == 0 && pn.track.q == 0 && t?.moving != true && t?.aim == null) return false
+        if (pn.focus.row == lead && pn.col == 0 && pn.track.q == 0 && t?.moving != true && !pn.aim.armed) return false
         haltList()
         pn.setFocus(lead, 0, now, false)
         aimTo(0)
         return true
     }
 
-    fun aimTo(q: Int) {
-        aimJump = null
-        aim = q
-        aimAt++
-    }
+    fun aimTo(q: Int) = pane.aim.at(q)
 
-    fun jumpAim(j: JumpScroll, u: Float) {
-        aimJump = j
-        aimU = u
-        aim = roundHalfUp(j.to * u)
-        aimAt++
-    }
+    fun jumpAim(j: JumpScroll, u: Float) = pane.aim.jump(j, u)
 
-    fun stopAim() {
-        aimCut++
+    override fun aimsLand() {
+        if (aims.none { it.armed }) return
+        super.aimsLand()
+        if (pane.ppu > 0f) anchorAt(pivot, pane.track, pane.ppu)?.let { anchor = it }
     }
 
     internal fun resetPresses() {
@@ -1030,6 +1020,7 @@ class HubModel(entry: Long, page: MusicPage = MusicPage.Hub, private val st: Hub
         if (c == cols) return
         cols = c
         val pn = panes[set.grid]
+        pn.aim.land()
         val s = pn.sections ?: return
         val old = pn.map
         val cell = old?.at(pn.focus.row, pn.col) ?: NO_CELL

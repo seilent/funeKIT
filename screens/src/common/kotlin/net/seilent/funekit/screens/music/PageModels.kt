@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import net.seilent.funekit.kit.stack.PageKind
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.api.Card
 import net.seilent.funekit.api.Down
@@ -33,6 +34,8 @@ open class PageModel(val entry: Long, val page: PageId) {
 
     open val lists: List<ListTouch> get() = emptyList()
 
+    internal open val aims: List<Aim> get() = emptyList()
+
     open val ready: Boolean get() = true
 
     open fun cell(album: Long): Boolean = false
@@ -44,6 +47,12 @@ open class PageModel(val entry: Long, val page: PageId) {
     open fun restoreState(v: List<*>) {}
 
     open fun drop() {}
+
+    internal open fun aimsLeave() = aims.forEach { it.leave() }
+
+    internal open fun aimsLand() = aims.forEach { it.land() }
+
+    internal open fun aimsBack() = aims.forEach { it.back() }
 }
 
 class PageModels(private val make: (Long, PageId) -> PageModel = ::PageModel) {

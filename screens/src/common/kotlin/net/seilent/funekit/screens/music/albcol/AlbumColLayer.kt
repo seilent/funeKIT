@@ -31,14 +31,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.Kit
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.Section
-import net.seilent.funekit.core.roundHalfUp
-import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.ThumbLayer
 import net.seilent.funekit.kit.thumbOf
-import net.seilent.funekit.kit.motion.Curves
-import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
 import net.seilent.funekit.kit.scrollInto
@@ -46,6 +42,7 @@ import net.seilent.funekit.kit.scrub.edgeScrub
 import net.seilent.funekit.kit.stack.NO_ALBUM
 import net.seilent.funekit.kit.stack.PageLayer
 import net.seilent.funekit.kit.thumbProps
+import net.seilent.funekit.kit.touch.AimRunner
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.FuneList
 import net.seilent.funekit.kit.touch.Kind
@@ -203,23 +200,7 @@ fun AlbumColLayer(
             m.playing = if (tr == null) NO_ALBUM else quiet { src.viewed { v -> v.trackIds(tr)?.album } } ?: NO_ALBUM
         }
     }
-    LaunchedEffect(m, m.aims) {
-        if (m.aims == 0) return@LaunchedEffect
-        val cuts = t.cuts
-        val from = m.track.q.toFloat()
-        val to = m.aim.toFloat()
-        val d = Tok.motion_scroll
-        var t0 = -1L
-        var e = 0f
-        while (e < d) {
-            if (t.scroll.dragging || t.moving || t.cuts != cuts) break
-            withFrameMillis { at ->
-                if (t0 < 0) t0 = at
-                e = (at - t0).toFloat()
-                if (t.cuts == cuts) t.toPx(roundHalfUp(lerp(from, to, Curves.easeIn.at((e / d).coerceIn(0f, 1f)))))
-            }
-        }
-    }
+    AimRunner(m.aim, t)
 
     val keyTap: (Int) -> Unit = { r ->
         val l = m.letterAt(r)

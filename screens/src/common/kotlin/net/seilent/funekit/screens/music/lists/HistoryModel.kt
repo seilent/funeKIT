@@ -8,6 +8,7 @@ import kotlinx.coroutines.channels.Channel
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.motion.PivotMotion
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.px
 import net.seilent.funekit.api.Kind
@@ -62,6 +63,7 @@ class HistoryModel(entry: Long) : PivotPage(entry, MusicPage.History) {
     var switchFade = 1f
     private var kept: List<*>? = null
     override val lists: List<ListTouch> get() = panes.flatMap { it.lists }
+    override val aims: List<Aim> get() = panes.map { it.aim }
 
     init {
         panes[HISTORY_RECENT].present = { it < count(HISTORY_RECENT) }

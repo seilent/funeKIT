@@ -138,10 +138,10 @@ fun <R : Any, L> RowsLayer(
             withFrameMillis { at ->
                 frame = at
                 val tt = m.lists.firstOrNull()
-                m.tick(at, draw.thumbAt(m.pivot, m.pane.px) != null, tt?.moving == true || tt?.scroll?.dragging == true || m.aimKind != AimKind.None)
+                m.tick(at, draw.thumbAt(m.pivot, m.pane.px) != null, tt?.moving == true || tt?.scroll?.dragging == true || m.aiming)
             }
             val tt = m.lists.firstOrNull()
-            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true || m.aimKind != AimKind.None) continue
+            if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true || m.aiming) continue
             m.carry = false
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
@@ -155,7 +155,7 @@ fun <R : Any, L> RowsLayer(
         }
     }
     LaunchedEffect(m, m.aimAt) {
-        if (m.aimAt == 0) return@LaunchedEffect
+        if (!m.aiming) return@LaunchedEffect
         val aimed = m.aimAt
         val cut = m.aimCut
         val cuts = t.cuts
@@ -165,26 +165,23 @@ fun <R : Any, L> RowsLayer(
         val curve = m.aimCurve
         var t0 = -1L
         var e = 0f
-        try {
-            if (d <= 0f && p in m.groups.indices && !t.scroll.dragging && !t.moving) {
-                val tp = m.tops(p)
-                val i = rowAtPx(m.aim, tp)
-                state.requestScrollToItem(i, if (tp.isEmpty()) 0 else m.aim - tp[i])
-            }
-            while (e < d) {
-                if (t.scroll.dragging || t.moving || m.aimCut != cut || t.cuts != cuts) break
-                withFrameMillis { at ->
-                    if (t0 < 0) t0 = at
-                    e = (at - t0).toFloat()
-                    if (m.aimCut == cut && t.cuts == cuts) {
-                        val want = roundHalfUp(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))))
-                        state.dispatchRawDelta((want - scrollOf(state, m.tops(p))).toFloat())
-                    }
+        if (d <= 0f && p in m.groups.indices && !t.scroll.dragging && !t.moving) {
+            val tp = m.tops(p)
+            val i = rowAtPx(m.aim, tp)
+            state.requestScrollToItem(i, if (tp.isEmpty()) 0 else m.aim - tp[i])
+        }
+        while (e < d) {
+            if (t.scroll.dragging || t.moving || m.aimCut != cut || t.cuts != cuts) break
+            withFrameMillis { at ->
+                if (t0 < 0) t0 = at
+                e = (at - t0).toFloat()
+                if (m.aimCut == cut && t.cuts == cuts) {
+                    val want = roundHalfUp(lerp(from, to, curve.at((e / d).coerceIn(0f, 1f))))
+                    state.dispatchRawDelta((want - scrollOf(state, m.tops(p))).toFloat())
                 }
             }
-        } finally {
-            m.aimEnded(aimed)
         }
+        if (!m.aimLeft) m.aimEnded(aimed)
     }
 
     fun rowAt(y: Float, i: Int): Int {

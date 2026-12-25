@@ -34,6 +34,7 @@ import net.seilent.funekit.kit.focusAfterScroll
 import net.seilent.funekit.kit.listThumbOf
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.stack.NO_ALBUM
+import net.seilent.funekit.kit.touch.Aim
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
@@ -144,11 +145,9 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     var opened = false
         private set
     var geo: AlbumColGeo? = null
-    var aim by mutableIntStateOf(-1)
-        private set
-    var aims by mutableIntStateOf(0)
-        private set
+    val aim = Aim(track)
     override var lists: List<ListTouch> = emptyList()
+    override val aims: List<Aim> get() = listOf(aim)
     val wake = Channel<Unit>(Channel.CONFLATED)
 
     internal fun resetPresses() {
@@ -191,7 +190,10 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
     }
 
     internal fun scaleTo(g: AlbumColGeo) {
-        if (ppu > 0f && ppu != g.s.ppu) track.rescale(ppu, g.s.ppu, g.spec())
+        if (ppu > 0f && ppu != g.s.ppu) {
+            aim.land()
+            track.rescale(ppu, g.s.ppu, g.spec())
+        }
         ppu = g.s.ppu
         geometry(g)
     }
@@ -362,10 +364,7 @@ class AlbumColModel(entry: Long, val letter: Int, val books: Boolean = false) : 
 
     fun avail(): BooleanArray = map?.avail() ?: BooleanArray(Section.count)
 
-    fun aimTo(q: Int) {
-        aim = q
-        aims++
-    }
+    fun aimTo(q: Int) = aim.at(q)
 
     private var kept: List<*>? = null
 

@@ -130,6 +130,9 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         private set
     var aimKind by mutableStateOf(AimKind.None)
         private set
+    internal var aimLeft = false
+        private set
+    internal val aiming: Boolean get() = aimKind != AimKind.None && !aimLeft
     override var lists: List<ListTouch> = emptyList()
     var editing: String? by mutableStateOf(null)
         private set
@@ -371,17 +374,20 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         aimMs = ms
         aimCurve = curve
         aimKind = kind
+        aimLeft = false
         aimAt++
     }
 
     fun aimEnded(at: Int) {
         if (at != aimAt) return
         aimKind = AimKind.None
+        aimLeft = false
         settle()
     }
 
     fun stopAim() {
         aimKind = AimKind.None
+        aimLeft = false
         aimCut++
     }
 
@@ -394,8 +400,22 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     fun landAim() {
         if (aimKind != AimKind.Drop && aimKind != AimKind.Into) return
         lists.firstOrNull()?.state?.let { it.dispatchRawDelta((aim - scrollOf(it, tops(pivot))).toFloat()) }
+        pane.px = aim.coerceIn(0, limit(pivot))
         stopAim()
         settle()
+    }
+
+    override fun aimsLeave() {
+        if (aimKind == AimKind.Lift) stopAim()
+        aimLeft = aimKind != AimKind.None
+    }
+
+    override fun aimsLand() = landAim()
+
+    override fun aimsBack() {
+        if (!aimLeft) return
+        aimLeft = false
+        aimAt++
     }
 
     fun switching(now: Long): Boolean = switchAt?.let { now - it < pivotSwitchEnd() } == true
@@ -416,6 +436,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, max(0, groups.size - 1))
         if (to == pivot) return false
+        landAim()
         val left = groups.getOrNull(pivot)?.name
         lit.drop()
         glow.clear()
