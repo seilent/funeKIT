@@ -145,9 +145,21 @@ fun browseLine(v: BrowseView, items: List<BrowseItem>): String? = when {
     else -> v.sections.firstNotNullOfOrNull { v.lines[it] } ?: NO_IMAGES
 }
 
-private fun linkAfter(old: String, t: String): String {
-    val rest = t.removePrefix(old.trim()).trimStart()
-    return if (rest.startsWith("https://", true) || rest.startsWith("http://", true)) rest else t
+private val LINK = Regex("https?://[^\\s\"<>、。，（）「」『』【】“”‘’]+", RegexOption.IGNORE_CASE)
+private const val LINK_ENDS = ".,;:!?'！？："
+private val LINK_PAIRS = mapOf(')' to '(', ']' to '[')
+
+private fun loose(s: String): Boolean {
+    val c = s.last()
+    val open = LINK_PAIRS[c] ?: return c in LINK_ENDS
+    return s.count { it == c } > s.count { it == open }
+}
+
+internal fun linkIn(t: String): String? {
+    var s = LINK.find(t)?.value ?: return null
+    if (s.length == t.length) return s
+    while (loose(s)) s = s.dropLast(1)
+    return s.takeIf { !it.endsWith("://") }
 }
 
 class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
@@ -190,7 +202,12 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
 
     fun done(): String? {
         query.ended()
-        val t = linkAfter(committed, query.text.trim())
+        val t = query.text.trim()
+        val link = linkIn(t.removePrefix(committed.trim()).trim()) ?: linkIn(t)
+        if (link != null) {
+            query.shut(committed)
+            return link
+        }
         if (t.isEmpty()) return null
         query.shut(t)
         committed = t
