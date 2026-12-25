@@ -240,7 +240,7 @@ class ListenBrainz(
 ) {
     fun validate(token: String, run: HttpRun?): String? {
         val t = token.trim()
-        if (t.isEmpty() || t.any { it !in '!'..'~' }) return null
+        if (t.isEmpty() || t.length > TOKEN_MAX || t.any { it !in '!'..'~' }) return null
         val wait = limiter.reserve()
         if (wait > 0) sleep(wait)
         val r = http.get("$base/1/validate-token", headers(token), run)
@@ -337,6 +337,7 @@ class ListenBrainz(
 
     companion object {
         const val BASE = "https://api.listenbrainz.org"
+        const val TOKEN_MAX = 64
         val COUNTS = listOf(100, 400, 1000)
 
         fun signIn(e: IOException) = SignIn.of(e)
