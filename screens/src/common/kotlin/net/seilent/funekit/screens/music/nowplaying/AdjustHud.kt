@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextMeasurer
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import kotlinx.coroutines.flow.first
+import net.seilent.funekit.Case
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -32,9 +34,11 @@ import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.cased
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.OverHud
+import net.seilent.funekit.kit.motion.lerp
 import net.seilent.funekit.kit.overlay.VolumeHud
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.pxSize
@@ -48,6 +52,7 @@ import kotlin.math.roundToInt
 private const val HALF = 2
 private const val PEN = 64
 private const val COLS = 2
+private val capitals = Roles.toastTitle.let { Role(it.size, it.weight, Case.Upper, it.alpha, it.tracking) }
 
 data class AdjustCol(val num: String, val label: String, val up: Boolean = true, val down: Boolean = true)
 
@@ -88,6 +93,7 @@ class AdjustHud : OverHud {
     override var hiding = false
         private set
     private val numbers = arrayOfNulls<IntRect>(COLS)
+    private val pops = arrayOfNulls<Long>(COLS)
 
     private fun bump() {
         revision++
@@ -98,16 +104,29 @@ class AdjustHud : OverHud {
         hiding = false
         inAt = now
         numbers.fill(null)
+        pops.fill(null)
         this.cols = cols
         this.line1 = line1
-        this.line2 = line2.uppercase()
+        this.line2 = cased(line2, capitals)
         bump()
     }
 
     fun set(cols: List<AdjustCol>, line2: String) {
+        for (i in 0 until minOf(cols.size, COLS)) if (cols[i].num != this.cols.getOrNull(i)?.num) pops[i] = Long.MAX_VALUE
         this.cols = cols
-        this.line2 = line2.uppercase()
+        this.line2 = cased(line2, capitals)
         bump()
+    }
+
+    internal fun frame(now: Long) {
+        for (i in 0 until COLS) if (pops[i] == Long.MAX_VALUE) pops[i] = now
+    }
+
+    private fun popping(i: Int, now: Long): Boolean = pops[i]?.let { now - it < Tok.motion_toggle.toLong() } ?: false
+
+    internal fun pop(i: Int, now: Long): Float {
+        val at = pops[i]
+        return if (at == null || !popping(i, now)) 1f else lerp(Tok.motion_toggleScale, 1f, Curves.bezierPop.at(progress(now - at, Tok.motion_toggle)))
     }
 
     override fun hide(now: Long) {
@@ -135,7 +154,7 @@ class AdjustHud : OverHud {
     fun moving(now: Long): Boolean {
         if (!shown) return false
         if (hiding) return now < hideAt + VolumeHud.closeMs()
-        return now < inAt + Tok.motion_volumeOpenEnd.toLong()
+        return now < inAt + Tok.motion_volumeOpenEnd.toLong() || (0 until COLS).any { popping(it, now) }
     }
 
     fun legs(now: Long): AdjustLegs {
@@ -172,16 +191,18 @@ class AdjustHud : OverHud {
         val hy = y.roundToInt()
         val e = px(Tok.adjustExit, p)
         val r = px(Tok.overlayRing, p) / HALF
-        if (hx < e && hy < e) return AdjustHit.Exit
         for (i in 0 until minOf(cols.size, COLS)) {
             val cx = colX(i, s)
             if (hx < cx - r || hx >= cx + r) continue
             val py = px(Tok.overlayPlusY, p)
             val my = px(s.board.overlayMinusY, p)
-            if (hy >= py - r && hy < py + r) return if (cols[i].up) AdjustHit.entries[AdjustHit.Up0.ordinal + HALF * i] else AdjustHit.None
+            if (hy >= py - r && hy < py + r) {
+                if (cols[i].up) return AdjustHit.entries[AdjustHit.Up0.ordinal + HALF * i]
+                break
+            }
             if (hy >= my - r && hy < my + r) return if (cols[i].down) AdjustHit.entries[AdjustHit.Down0.ordinal + HALF * i] else AdjustHit.None
         }
-        return AdjustHit.None
+        return if (hx < e && hy < e) AdjustHit.Exit else AdjustHit.None
     }
 
     fun rects(s: Scale): List<Pair<String, IntRect>> {
@@ -242,7 +263,7 @@ class AdjustInk(private val s: Scale, private val measurer: TextMeasurer, privat
     }
 }
 
-class AdjustText(val role: Role, val text: String, val x64: Int, val base: Int, val alpha: Float, val clip: IntRect?)
+class AdjustText(val role: Role, val text: String, val x64: Int, val base: Int, val alpha: Float, val clip: IntRect?, val pop: Float = 1f, val about: Offset = Offset.Zero)
 
 class AdjustGlyph(val plus: Boolean, val x: Int, val y: Int, val alpha: Float)
 
@@ -259,6 +280,7 @@ fun adjustPlace(h: AdjustHud, s: Scale, ink: AdjustInk, now: Long): AdjustPlace 
     val texts = ArrayList<AdjustText>()
     val glyphs = ArrayList<AdjustGlyph>()
     val numbers = ArrayList<IntRect>()
+    val screen = IntRect(0, 0, s.widthPx, s.heightPx)
     texts += AdjustText(ls, EXIT, pen64(Tok.edge, p), px(Tok.edge, p) + Metrics.ascent(ink.px(ls)), o.exit * Tok.overlayLit, null)
     val n = minOf(h.cols.size, COLS)
     val ltop = px(b.overlayMinusY + Tok.overlayGlyph / HALF, p)
@@ -273,8 +295,10 @@ fun adjustPlace(h: AdjustHud, s: Scale, ink: AdjustInk, now: Long): AdjustPlace 
         val w64 = pen64(ink.word(ns, col.num).width)
         val x64 = if (n < COLS) pen64(Tok.edge, p) else cx * PEN - w64 / HALF
         val x0 = x64 / PEN
-        numbers += IntRect(x0, base - Metrics.ascent(npx), x0 + ceil(w64.toFloat() / PEN).toInt() + 1, base + Metrics.descent(npx))
-        texts += AdjustText(ns, col.num, x64, base, o.number * Tok.overlayLit, null)
+        val box = IntRect(x0, base - Metrics.ascent(npx), x0 + ceil(w64.toFloat() / PEN).toInt() + 1, base + Metrics.descent(npx)).intersect(screen)
+        numbers += box
+        val about = Offset((box.left + box.right).toFloat() / HALF, (box.top + box.bottom).toFloat() / HALF)
+        texts += AdjustText(ns, col.num, x64, base, o.number * Tok.overlayLit, null, h.pop(i, now), about)
     }
     val tb = px(b.overlayTitleBottom, p) - Metrics.descent(ink.px(Roles.toastTitle))
     val clip = IntRect(px(Tok.edge, p), 0, px(s.canvasW - Tok.edge, p), s.heightPx)
@@ -296,10 +320,11 @@ fun DrawScope.adjustHud(h: AdjustHud, s: Scale, ink: AdjustInk, now: Long) {
         if (t.alpha <= 0f || t.text.isEmpty()) continue
         val w = ink.word(t.role, t.text)
         val c = t.clip
-        if (c == null) {
-            word(w, t.x64.toFloat() / PEN, t.base.toFloat(), Ink.white, t.alpha)
-        } else {
-            clipRect(c.left.toFloat(), c.top.toFloat(), c.right.toFloat(), c.bottom.toFloat()) { word(w, t.x64.toFloat() / PEN, t.base.toFloat(), Ink.white, t.alpha) }
+        fun draw() = word(w, t.x64.toFloat() / PEN, t.base.toFloat(), Ink.white, t.alpha)
+        when {
+            c != null -> clipRect(c.left.toFloat(), c.top.toFloat(), c.right.toFloat(), c.bottom.toFloat()) { draw() }
+            t.pop != 1f -> scale(t.pop, t.pop, t.about) { draw() }
+            else -> draw()
         }
     }
 }
@@ -316,7 +341,10 @@ fun AdjustLayer(h: AdjustHud, s: Scale, covers: Covers?, now: () -> Long) {
     var frame by remember { mutableLongStateOf(now()) }
     LaunchedEffect(h) {
         while (true) {
-            withFrameMillis { at -> frame = at }
+            withFrameMillis { at ->
+                h.frame(at)
+                frame = at
+            }
             if (h.moving(frame)) continue
             val seen = h.revision
             snapshotFlow { h.revision }.first { it != seen }
