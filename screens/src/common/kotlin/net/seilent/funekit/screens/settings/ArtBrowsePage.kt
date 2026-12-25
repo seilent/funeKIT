@@ -39,15 +39,18 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.PageChrome
 import net.seilent.funekit.kit.PressSlots
+import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.ThumbFade
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.chromeOf
+import net.seilent.funekit.kit.fieldLine
 import net.seilent.funekit.kit.pageGround
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.rememberLook
+import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.tileGlowOf
 import net.seilent.funekit.kit.stack.DrawRecord
@@ -77,6 +80,7 @@ import net.seilent.funekit.screens.music.hub.gridCell
 import net.seilent.funekit.screens.music.hub.gridInk
 import net.seilent.funekit.screens.music.hub.statusLine
 import net.seilent.funekit.screens.music.hub.tileLights
+import net.seilent.funekit.screens.music.search.SEARCH_HINT
 import net.seilent.funekit.screens.music.search.SearchField
 import net.seilent.funekit.screens.music.search.SearchQuery
 import net.seilent.funekit.screens.music.search.imeBand
@@ -241,6 +245,10 @@ class ArtBrowseDraw(
     val lineBase: Float = px(Tok.qpHintDrop, sp).toFloat()
     val fieldBase: Float = px(s.board.page_pivotBaseline, s.ppu).toFloat()
     val field: Edges = Edges(0, px(s.board.pivotTop, s.ppu), s.widthPx, px(s.board.pivotBottom, s.ppu))
+    internal val fieldX: Int = px(Tok.hubEdge, s.ppu)
+    internal val fieldEnd: Int = Rows.right(s)
+    internal val fieldPx: Int = rolePx(Roles.listPrimary, s)
+    internal val hint: Word by lazy { fieldOf(SEARCH_HINT) }
     private val headH: Int = px(HEAD_BASELINE + TILE_DROP, sp)
     private val gapH: Int = px(Tok.qpSectionGap - HEAD_BASELINE, sp) - (grid.pitch - grid.cellH)
     private val lineH: Int = px(Tok.rowHeight, sp)
@@ -348,10 +356,15 @@ fun DrawScope.browseContent(d: ArtBrowseDraw, m: ArtBrowseModel, now: Long, rec:
     d.glowsAt(m, now, d.top, name)?.let { tileLights(it, d.bottom, d.s, rec) }
 }
 
-fun DrawScope.browseField(d: ArtBrowseDraw, text: String, rec: DrawRecord? = null, name: String = "") {
-    val w = d.field(text)
-    word(w, d.x, d.fieldBase, Ink.white, Roles.listPrimary.alpha)
-    rec?.word("$name.field", w, d.x, d.fieldBase, Roles.listPrimary.alpha)
+fun DrawScope.browseField(d: ArtBrowseDraw, text: String, open: Boolean, rec: DrawRecord? = null, name: String = "") {
+    val t = d.field(text)
+    if (open) return fieldLine(t, d.hint, d.fieldX, d.fieldX, d.fieldEnd, 0, d.top, d.fieldBase, d.fieldPx, d.accent, d.s.ppu, rec, "$name.field")
+    val w = if (text.isEmpty()) d.hint else t
+    val alpha = if (text.isEmpty()) Tok.alpha_low else Roles.listPrimary.alpha
+    clipped(rec, 0f, 0f, d.fieldEnd.toFloat(), d.top.toFloat()) {
+        word(w, d.x, d.fieldBase, Ink.white, alpha)
+        rec?.word("$name.field", w, d.x, d.fieldBase, alpha)
+    }
 }
 
 class ArtBrowsePaint(
@@ -377,7 +390,7 @@ class ArtBrowsePaint(
         if (i != 0) return
         shifted(rec, 0f, (y - d.top).toFloat()) {
             browseContent(d, m, now, rec, "$name.row0")
-            browseField(d, m.shownQuery(), rec, "$name.row0")
+            browseField(d, m.shownQuery(), m.query.open, rec, "$name.row0")
         }
     }
 }
@@ -485,7 +498,7 @@ fun ArtBrowseLayer(
                 }
             }
         }
-        Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery()) }
+        Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery(), m.query.open) }
         Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
         PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
         SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) }, max = LINK_BYTES)
