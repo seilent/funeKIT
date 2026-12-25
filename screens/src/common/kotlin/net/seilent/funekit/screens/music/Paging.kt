@@ -71,6 +71,11 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
         take(mine, Window(w.generation, w.revision, before?.offset ?: w.offset, pages.lastOrNull()?.total ?: w.total, rows))
     }
 
+    internal suspend fun open(view: LibraryView): Int {
+        show(view, 0, 0)
+        return window?.takeIf { it.generation == view.generation }?.total ?: view.page(listing, 0, 0).total
+    }
+
     suspend fun reload(view: LibraryView, union: Boolean = true) {
         if (asked == 0) return
         var lo = from

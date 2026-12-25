@@ -234,7 +234,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     override val ready: Boolean
         get() {
             val p = pane
-            return gone || (p.total >= 0 && (p.total == 0 || p.row(p.track.drawFirst) != null))
+            return gone || (p.total >= 0 && (p.total == 0 || kept == null && p.row(p.track.drawFirst) != null))
         }
 
     fun geometry(g: ArtistGeo) {
@@ -256,7 +256,7 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
         } else {
             gone = false
             name = row.title
-            for (p in panes) p.total = v.page(p.listing, 0, 0).total
+            for (p in panes.sortedBy { it === pane }) p.total = if (loads == 0 && p === pane) p.paging.open(v) else v.page(p.listing, 0, 0).total
         }
         gen = v.generation
         if (pane.count == 0) onRings = true

@@ -269,7 +269,7 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
     val count: Int get() = if (gone) 0 else max(0, total)
 
     override val ready: Boolean
-        get() = gone || (total >= 0 && (total == 0 || row(track.drawFirst) != null))
+        get() = gone || (total >= 0 && (total == 0 || kept == null && row(track.drawFirst) != null))
 
     fun geometry(g: AlbumGeo) {
         geo = g
@@ -384,9 +384,10 @@ class AlbumModel(entry: Long, val id: Long, val book: Boolean = false) : PageMod
 
     suspend fun load(v: LibraryView) {
         val l = Listing.AlbumTracks(id)
-        total = v.page(l, 0, 0).total
+        val n = paging.open(v)
+        val at = song?.let { s -> v.page(l, 0, n).rows.indexOfFirst { it.id == s }.takeIf { it >= 0 } }
+        total = n
         if (total == 0) onRings = false
-        val at = song?.let { s -> v.page(l, 0, total).rows.indexOfFirst { it.id == s }.takeIf { it >= 0 } }
         if (at == null) {
             song = null
         } else {
