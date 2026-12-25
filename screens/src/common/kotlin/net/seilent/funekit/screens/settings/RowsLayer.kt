@@ -111,7 +111,7 @@ fun <R : Any, L> RowsLayer(
 ) {
     val s = draw.s
     val scope = rememberCoroutineScope()
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val p = m.pivot
     val rows = m.rows(p)
     val tops = m.tops(p)

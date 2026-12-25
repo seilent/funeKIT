@@ -76,7 +76,7 @@ fun HistoryLayer(
     val scope = rememberCoroutineScope()
     val titleShown = accentShown(hideFocus, pageCovered)
     val frozenNow = rememberUpdatedState(frozen)
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val p = m.pivot
     val pn = m.panes[p]
     val size = m.loads.let { m.count(p) }

@@ -119,7 +119,7 @@ fun AlbumLayer(
     val geo = draw.geo
     val s: Scale = geo.s
     val scope = rememberCoroutineScope()
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val focusShown = accentShown(hideFocus, pageCovered)
     val frozenNow = rememberUpdatedState(frozen)
     val t = albumTouch(m, geo, geo.spec())

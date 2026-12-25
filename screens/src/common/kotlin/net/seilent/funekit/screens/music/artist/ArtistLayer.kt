@@ -118,7 +118,7 @@ fun ArtistLayer(
 ) {
     val geo = draw.geo
     val s: Scale = geo.s
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val frozenNow = rememberUpdatedState(frozen)
     val touches = m.panes.map { artistTouch(it, s, geo.spec(it.pivot)) }
     val p = m.pivot

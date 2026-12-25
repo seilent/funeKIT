@@ -390,7 +390,7 @@ fun ArtBrowseLayer(
     val rows = remember(view, draw.grid.cols) { browseItems(view, draw.grid.cols) }
     val line = browseLine(view, rows)
     val heads = rows.count { it is BrowseItem.Head }
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     SideEffect {
         m.view = view
         m.touch = t

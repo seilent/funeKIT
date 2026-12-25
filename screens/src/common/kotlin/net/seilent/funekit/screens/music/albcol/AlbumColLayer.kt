@@ -103,7 +103,7 @@ fun AlbumColLayer(
 ) {
     val geo = draw.geo
     val s: Scale = geo.s
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val focusShown = !hideFocus
     val frozenNow = rememberUpdatedState(frozen)
     val t = colTouch(m, geo, geo.spec())

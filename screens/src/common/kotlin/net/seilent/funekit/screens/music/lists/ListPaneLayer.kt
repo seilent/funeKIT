@@ -160,7 +160,7 @@ fun ListPaneLayer(
     page: PageId? = null,
 ) {
     val s = geo.s
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val clock = remember { { frame } }
     val n = size()
     val sizeNow = rememberUpdatedState(size)

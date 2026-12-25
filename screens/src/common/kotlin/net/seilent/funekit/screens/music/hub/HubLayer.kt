@@ -366,7 +366,7 @@ fun HubLayer(
     val band = if (insets == null) null else rememberImeBand(insets)
     var view by remember(m, geo) { mutableIntStateOf(band?.view(geo.top, geo.bottom, s.heightPx) ?: geo.view) }
     val scope = rememberCoroutineScope()
-    var frame by remember { mutableLongStateOf(0L) }
+    var frame by remember { mutableLongStateOf(now()) }
     val focusShown = !hideFocus
     val titleShown = accentShown(hideFocus, pageCovered)
     val frozenNow = rememberUpdatedState(frozen)
