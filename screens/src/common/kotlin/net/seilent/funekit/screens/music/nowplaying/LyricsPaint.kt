@@ -44,6 +44,7 @@ import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
+import net.seilent.funekit.kit.readyHan
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.thumb
@@ -128,8 +129,15 @@ class LyricsInk(
     private val bigRows = ((t.bottom - t.top) / t.cp).toInt()
     private val held: PlainRows = last?.held?.takeIf { it.texts === plainTexts } ?: PlainRows(plainTexts)
     internal val plainWhole: Boolean get() = held.at == plainTexts.size
+    private var readyAt = 0
+
+    private fun ready(s: String, role: Role, end: Long): Boolean {
+        readyAt = measurer.readyHan(s, readyAt, roleStyle(role, g.s, density, Ink.white, ppu = g.p), fonts, density, g.s.board.fontHanMinPx, end)
+        return readyAt >= s.length
+    }
 
     private fun wrapNext() {
+        readyAt = 0
         val s = plainTexts[held.at++]
         if (s.isEmpty()) held.rows.add(null) else held.rows.addAll(wrap(s, t.plain, lyricLineDir(s, dir)))
     }
@@ -145,7 +153,7 @@ class LyricsInk(
 
     internal fun wrapSome() {
         val end = Kit.host.elapsedNs() + WRAP_NS
-        while (!plainWhole && Kit.host.elapsedNs() < end) wrapNext()
+        while (!plainWhole && Kit.host.elapsedNs() < end) if (ready(plainTexts[held.at], t.plain, end)) wrapNext()
     }
 
     private fun wrap(text: String, role: Role, base: Int, maxRows: Int = Int.MAX_VALUE): List<Word> {

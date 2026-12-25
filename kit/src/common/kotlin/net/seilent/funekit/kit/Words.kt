@@ -372,6 +372,22 @@ private fun TextMeasurer.drawn(m: WordMetrics, p: WordFace, fp: WordFace, part: 
 private fun TextMeasurer.han(h: Han, ps: Paints, c: String, track: Float, fonts: FontFamily.Resolver, density: Density): Drawn =
     h.drawn ?: drawn(ps.m, ps.han, ps.flatHan, c, ps.hanStyle, h.adv, track, false, false, BidiBase.LTR, fonts, density).also { h.drawn = it }
 
+fun TextMeasurer.readyHan(text: String, from: Int, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float, until: Long): Int {
+    val m = Kit.parts.words()
+    val paint = m.face(style, fonts, density)
+    if (!hanOn(m, paint, hanMinPx)) return text.length
+    val ps = Paints(m, paint, paint, style, fonts, density)
+    val track = m.letterSpacing(paint) * m.size(paint)
+    var i = from
+    while (i < text.length && Kit.host.elapsedNs() < until) {
+        val cp = text.codeAt(i)
+        val next = i + charCount(cp)
+        if (cjkOf(cp, true) == Cjk.Han) text.substring(i, next).let { han(ps.kept(it, track), ps, it, track, fonts, density) }
+        i = next
+    }
+    return i
+}
+
 fun TextMeasurer.word(
     text: String,
     role: Role,
