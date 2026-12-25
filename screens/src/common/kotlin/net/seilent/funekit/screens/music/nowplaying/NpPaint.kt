@@ -26,6 +26,7 @@ import net.seilent.funekit.fx
 import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.BAND
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
@@ -34,6 +35,9 @@ import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.pressGlow
 import net.seilent.funekit.kit.rolePx
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.InkLine
+import net.seilent.funekit.kit.InkRows
+import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.StatusInk
 import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.Word
@@ -43,6 +47,7 @@ import net.seilent.funekit.kit.motion.Part
 import net.seilent.funekit.kit.motion.VariantMotion
 import net.seilent.funekit.kit.np.NP_BACK
 import net.seilent.funekit.kit.np.NP_MARK
+import net.seilent.funekit.kit.np.NpDrop
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.np.NpRect
 import net.seilent.funekit.kit.np.NpWakeBand
@@ -50,7 +55,9 @@ import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.ringPress
+import net.seilent.funekit.kit.inkGap
 import net.seilent.funekit.kit.inkReach
+import net.seilent.funekit.kit.inkRows
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.NpRole
@@ -87,16 +94,68 @@ class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Wo
 class NpMeasure(val g: NpLayout, val measurer: TextMeasurer, val fonts: FontFamily.Resolver, val density: Density, val covers: Covers?) {
     fun word(t: String, r: Role): Word = measurer.word(t, r, roleStyle(r, g.s, density, Ink.white, ppu = g.p), fonts, density, covers, g.s.board.fontHanMinPx)
 
+    private fun line(w: Word, r: Role, y: Int): InkLine = InkLine(w, roleStyle(r, g.s, density, Ink.white, ppu = g.p), penPx(g.textX64), y)
+
+    private fun rows(l: InkLine, r: Role, x0: Int = g.textClip.x0, x1: Int = g.textClip.x1): InkRows =
+        inkRows(l, max(x0, g.textClip.x0), min(x1, g.textClip.x1), r, fonts, density, covers, g.s.board.fontHanMinPx)
+
+    private fun drop(artist: Word, album: Word, title: Word, from: Word?): NpDrop {
+        val clear = Tok.markClearPx.roundToInt()
+        val ar = Roles.npViewArtist
+        val lr = Roles.npViewAlbum
+        val a = line(artist, ar, g.artistY)
+        val l = line(album, lr, g.albumY)
+        fun gap(enough: Int) = inkGap(a, l, g.textClip.x0, g.textClip.x1, enough, ar, fonts, density, covers, g.s.board.fontHanMinPx)
+        val rise = clear - gap(clear)
+        var down = 0
+        var up = 0
+        var left = 0
+        if (from != null && from.inked) {
+            val fr = npFromRole(g)
+            val f = line(from, fr, g.fromY)
+            fun need(o: InkRows, u: InkRows) = clear - (a.base - rise + u.top - f.base - o.bottom)
+            if (need(inkRows(from), inkRows(artist)) > 0) {
+                val top = rows(a, ar)
+                if (rise > 0 || top.top < inkRows(word(BAND, ar)).top) left = max(0, need(rows(f, fr), top))
+            }
+            if (left > 0) {
+                if (rise == 0) down = gap(clear + left) - clear
+                left -= down
+                val room = if (g.landscape) rows(f, fr).top - g.statusClip else rows(f, fr, g.ringRect.x0, g.ringRect.x1).top - g.ringRect.y1
+                up = min(left, max(0, f.base + room - clear))
+                left -= up
+            }
+        }
+        var both = 0
+        var art = 0
+        if (!g.landscape) {
+            fun under(r: InkRows) = g.artY - clear - l.base - r.bottom
+            var room = under(inkRows(album))
+            if (room < left) room = under(rows(l, lr, g.artX, g.artX + g.artSide))
+            if (room < left) {
+                val tr = Roles.npViewTitle
+                val most = g.titleY + rows(line(title, tr, g.titleY), tr).top - clear - g.timeBase - inkRows(word(npTime(0L), npTimeRole(g))).bottom
+                art = min(left - room, max(0, most))
+            }
+            both = min(left, max(0, room + art))
+        }
+        return NpDrop(-up, down - rise + both, both, art, max(0, -inkRows(artist).top - Metrics.ascent(rolePx(ar, g.s, g.p))))
+    }
+
     fun ink(n: NpShown, variant: Boolean, faces: List<String> = emptyList()): NpInk {
         val nr = npNextRole(g, variant)
+        val artist = word(n.artist, Roles.npViewArtist)
+        val album = word(n.album, Roles.npViewAlbum)
+        val title = word(n.title, Roles.npViewTitle)
+        val from = word(n.from, npFromRole(g))
         return NpInk(
             n,
-            word(n.artist, Roles.npViewArtist),
-            word(n.album, Roles.npViewAlbum),
-            word(n.title, Roles.npViewTitle),
+            artist,
+            album,
+            title,
             (0 until g.nextLines).map { word(n.nextLine(it), nr) },
-            word(n.from, npFromRole(g)),
-            g,
+            from,
+            g.with(drop(artist, album, title, from.takeIf { variant })),
             faces.associateWith { word(it, Roles.npRingText(g.s.board)) },
         )
     }
