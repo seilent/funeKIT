@@ -110,7 +110,7 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
         state,
         Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusProperties { canFocus = q.open }.focusRequester(focus),
         inputTransformation = cap,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
         onKeyboardAction = KeyboardActionHandler { doneNow.value() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
