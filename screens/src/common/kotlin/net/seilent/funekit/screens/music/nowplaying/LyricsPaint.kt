@@ -104,8 +104,11 @@ fun lyricDir(texts: List<String>): Int = texts.firstNotNullOfOrNull(::strong) ?:
 
 fun lyricLineDir(line: String, dir: Int): Int = strong(line) ?: dir
 
-private class PlainRows(val texts: List<String>) {
+internal class PlainMark(val line: Int, val at: Int)
+
+internal class PlainRows(val texts: List<String>) {
     val rows = ArrayList<Word?>()
+    val marks = ArrayList<PlainMark>()
     var at = 0
 }
 
@@ -130,7 +133,7 @@ class LyricsInk(
     private val width64 = pen64(g.s.canvasW - Tok.edge - g.lyricX, g.p)
     private val cache = HashMap<Pair<Int, Boolean>, List<Word>>()
     private val bigRows = ((t.bottom - t.top) / t.cp).toInt()
-    private val held: PlainRows = last?.held?.takeIf { it.texts === plainTexts } ?: PlainRows(plainTexts)
+    internal val held: PlainRows = last?.held?.takeIf { it.texts === plainTexts } ?: PlainRows(plainTexts)
     internal val plainWhole: Boolean get() = held.at == plainTexts.size
     private var readyAt = 0
     private var item: Pair<Int, Boolean>? = null
@@ -142,8 +145,17 @@ class LyricsInk(
 
     private fun wrapNext() {
         readyAt = 0
-        val s = plainTexts[held.at++]
-        if (s.isEmpty()) held.rows.add(null) else held.rows.addAll(wrap(s, t.plain, lyricLineDir(s, dir)))
+        val line = held.at++
+        val s = plainTexts[line]
+        fun mark(at: Int) {
+            held.marks += PlainMark(line, at)
+        }
+        if (s.isEmpty()) {
+            mark(0)
+            held.rows.add(null)
+        } else {
+            held.rows.addAll(wrap(s, t.plain, lyricLineDir(s, dir), from = ::mark))
+        }
     }
 
     internal fun plainOf(texts: List<String>?): Boolean = plainTexts === texts
@@ -155,17 +167,23 @@ class LyricsInk(
         return held.rows
     }
 
+    internal fun plainRow(m: PlainMark): Int {
+        while (held.at <= m.line) wrapNext()
+        return held.marks.indexOfLast { it.line < m.line || it.line == m.line && it.at <= m.at }
+    }
+
     internal fun wrapSome() {
         val end = Kit.host.elapsedNs() + WRAP_NS
         while (!plainWhole && Kit.host.elapsedNs() < end) if (ready(plainTexts[held.at], t.plain, end)) wrapNext()
     }
 
-    private fun wrap(text: String, role: Role, base: Int, maxRows: Int = Int.MAX_VALUE): List<Word> {
+    private fun wrap(text: String, role: Role, base: Int, maxRows: Int = Int.MAX_VALUE, from: (Int) -> Unit = {}): List<Word> {
         if (text.isEmpty()) return emptyList()
         val style = roleStyle(role, g.s, density, Ink.white, ppu = g.p)
         val run = !bidiPlain(text, base)
         val tw = textWidth(role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run)
         val rows = wrapRanges(text, width64, maxRows) { b, e -> if (e > b) pen64(tw(text.substring(b, e))) else 0 }
+        rows.forEach { from(it.first) }
         return rows.map { (b, e) -> measurer.word(text.substring(b, e), role, style, fonts, density, covers, g.s.board.fontHanMinPx, base, run) }
     }
 
@@ -337,6 +355,7 @@ private fun plainTouch(m: LyricsModel, g: NpLayout, spec: RowSpec): ListTouch {
     DisposableEffect(touch) {
         onDispose {
             touch.stop()
+            touch.aim = null
             if (m.plainList === touch) m.plainList = null
         }
     }
@@ -352,6 +371,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
     val touch = plainTouch(m, g, plain.spec)
+    SideEffect { m.plainStand(plain, ink) }
     AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch) { if (it > m.plainAimed) m.plainAimed = it }
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }

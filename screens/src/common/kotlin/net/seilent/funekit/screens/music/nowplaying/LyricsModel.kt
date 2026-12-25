@@ -10,6 +10,7 @@ import net.seilent.funekit.api.Lyrics
 import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
+import net.seilent.funekit.fxOfPx
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.ThumbFade
@@ -18,6 +19,7 @@ import net.seilent.funekit.kit.motion.VariantMotion
 import net.seilent.funekit.kit.touch.ListTouch
 import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
+import net.seilent.funekit.px64
 import kotlin.coroutines.CoroutineContext
 
 private const val MIRROR = 2L
@@ -81,6 +83,8 @@ private class Dim {
     }
 }
 
+private class PlainPlace(val mark: PlainMark, val sub: Long, val q: Int)
+
 class LyricsModel {
     var track: Long? = null
         private set
@@ -143,6 +147,8 @@ class LyricsModel {
         private set
     internal var plainAimed = 0
     internal var plainList: ListTouch? = null
+    private var laid: PlainRows? = null
+    private var place: PlainPlace? = null
 
     internal var held: (Long) -> Int? = { null }
 
@@ -168,6 +174,8 @@ class LyricsModel {
     private fun changed() {
         gen++
         cut()
+        laid = null
+        place = null
         plainTrack.count(0, 0)
         plainFade.reset()
         bump()
@@ -432,6 +440,25 @@ class LyricsModel {
     fun plainRows(spec: RowSpec, rows: Int) {
         plainTrack.resize(spec)
         if (plainTrack.count != rows) plainTrack.count(rows, plainTrack.first)
+    }
+
+    internal fun plainStand(p: LyricPlain, k: LyricsInk) {
+        val was = laid
+        if (was === k.held || !k.plainOf(plain)) return
+        laid = k.held
+        val t = plainTrack
+        if (was == null || t.count == 0) return
+        plainList?.aim = null
+        if (plainAims > plainAimed) {
+            t.at(plainAim)
+            plainAimed = ++plainAims
+        }
+        val at = place?.takeIf { it.q == t.q } ?: PlainPlace(was.marks[t.first], fxOfPx(t.sub.toFloat(), t.ppu64), t.q)
+        val to = p.spec.topOf(k.plainRow(at.mark)) + px64(at.sub, p.spec.ppu64)
+        t.resize(p.spec)
+        t.count(k.plain(p.spec, p.shown(to)).size, 0)
+        t.at(to)
+        place = PlainPlace(at.mark, at.sub, t.q)
     }
 
     fun scrolled() {
