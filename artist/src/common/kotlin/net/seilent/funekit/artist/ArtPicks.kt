@@ -125,7 +125,7 @@ class ArtPicks(private val file: String? = null, private val crops: ArtCrops = A
                 )
                 if (!ok) {
                     skipped++
-                    log("artpick skipped line ${l.take(80)}")
+                    log("artpick skipped line of ${l.length}")
                 }
             }
         }

@@ -65,7 +65,7 @@ class ArtCrops(private val file: String? = null, private val log: (String) -> Un
                     lines += Line(p[1], p[2], at, x, y)
                 } else {
                     skipped++
-                    log("artcrop skipped line ${l.take(80)}")
+                    log("artcrop skipped line of ${l.length}")
                 }
             }
         }

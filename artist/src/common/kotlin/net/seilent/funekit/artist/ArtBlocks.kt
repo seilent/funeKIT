@@ -224,7 +224,7 @@ class ArtBlocks(
                     in PushLedger.KINDS -> ledger?.load(p) ?: kept.add(l)
                     else -> false
                 }
-                if (!ok) log("artblock skipped line ${l.take(80)}")
+                if (!ok) log("artblock skipped line of ${l.length}")
                 prev = if (ok && p[0] == "block") blocks.last() else if (ok && p[0] == "reject") rejects.last() else null
             }
         }
