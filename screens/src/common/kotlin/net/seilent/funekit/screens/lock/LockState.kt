@@ -29,6 +29,8 @@ class LockState {
     internal var press: ((Int) -> Unit)? = null
     internal var fresh = true
     internal var wake = 0L
+    internal var track: Long? = null
+        private set
     private var width = 0
     private var dirOf: List<Lrc.Line>? = null
     private var dir = BidiBase.LTR
@@ -53,6 +55,7 @@ class LockState {
 
     internal fun read(np: NowPlayingModel, clock: String, now: Long, cut: Boolean): Long {
         this.clock = clock
+        track = np.shown.track
         val ls = np.lyrics.lines
         if (ls !== dirOf) {
             dirOf = ls

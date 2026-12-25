@@ -137,10 +137,11 @@ fun LockScreen(
     val started = Screens.host.started()
     if (!started) {
         state.fresh = true
-    } else if (state.fresh) {
+    } else if (state.fresh || state.track != np.shown.track) {
+        val cut = state.fresh
         state.fresh = false
         val t = now()
-        state.wake = wakeAt(state.read(np, clock(), t, true), t, wall())
+        state.wake = wakeAt(state.read(np, clock(), t, cut), t, wall())
     }
     val l = remember(scale) { LockLayout(scale) }
     val sc by rememberUpdatedState(scale)
