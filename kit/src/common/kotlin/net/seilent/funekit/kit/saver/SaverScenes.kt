@@ -758,6 +758,12 @@ class SaverScenes(
         return if (!hid && cap != null && l.across + cap >= 0) lack else 0
     }
 
+    private fun lift(l: Lane): Long = when {
+        l.spec.cap -> capTop(l)
+        l.spec.top -> l.t.top * ONE
+        else -> -sink(l)
+    }
+
     internal fun place(l: Lane) {
         val t = l.t
         val sp = l.spec
@@ -770,7 +776,7 @@ class SaverScenes(
         val w = widthPx.toLong() shl BITS
         val h = heightPx.toLong() shl BITS
         val ox = if (angle == 0) 0L else if (angle == UP) w - c else w / TWO + (c * nx shr BITS)
-        val oy = if (angle == 0) (if (sp.top) c - t.top * ONE else c + sink(l)) else if (angle == UP) h else h / TWO + (c * ny shr BITS)
+        val oy = if (angle == 0) c - lift(l) else if (angle == UP) h else h / TWO + (c * ny shr BITS)
         l.ox = ox
         l.oy = oy
         val cx = longArrayOf(0, w, w, 0)
