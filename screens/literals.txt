@@ -137,6 +137,7 @@ net/seilent/funekit/screens/settings/ArtBrowsePage.kt HEAD_BASELINE 35f FB FB-br
 net/seilent/funekit/screens/settings/ArtBrowsePage.kt TILE_DROP 5f FB FB-browse-head a browse section's first tile row sits 5 u under its heading's baseline
 net/seilent/funekit/screens/settings/ArtBrowsePage.kt LINK_BYTES 4096 FB FB-browse-link the browse page's field takes at most 4096 UTF-8 bytes, an edit past it refused whole
 net/seilent/funekit/screens/settings/ArtPickPage.kt PICK_X 75f FB FB-pick-x the pick label's x in u
+net/seilent/funekit/screens/settings/ArtPickPage.kt PICK_GAP 16f FB FB-pick-next the gap between pick, next photo and reset in u
 net/seilent/funekit/screens/settings/ArtPickPage.kt HALF 2 fx the pick photo and its side bands are centred on the frame, the bands each half its width
 net/seilent/funekit/screens/saver/SaverSlotRead.kt OPAQUE 0x1000000 fos player/lib/art.cpp:1026-1031 the art slot keeps a cover's red, green and blue only, so every slot pixel is opaque (funeOS lib/art.cpp SaverSink::put)
 net/seilent/funekit/screens/saver/SaverMvGround.kt R_SHIFT 16 fos player/lib/art.cpp:1089 the ground's map luma takes red from bits 16 to 23 (funeOS lib/art.cpp MvSink::out, the pixel packed red << 16, L = (2 R + 5 G + B) >> 3)

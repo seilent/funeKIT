@@ -13,9 +13,9 @@ FB-browse-head pending a browse page section heading sits on a 35 u baseline in 
 FB-browse-field pending the browse page's search text sits on the pivot baseline at hubEdge in listPrimary, typed into the kit's hidden search field with no cursor or placeholder
 FB-browse-link pending the browse page's field takes a text of 4096 bytes where the search takes 64, and a link pasted after the text it opened with is taken alone
 FB-browse-glow pending a pressed browse page tile glows as a hub grid tile, the tiles' art held clear, the glow cut at the list's top and bottom and carried with its pull
-FB-pick-x pending pick sits at x 75 u, measured on the reference artist picture
-FB-pick-next pending with two previews the pick page shows next photo pivotGap after pick and the preview's source line one settingsPitch above pick at the item role's dim alpha, one line cut at the width less edge as the sheets' line rows
-FB-pick-reset pending reset shows pivotGap after the last label while the photo's window is off its default, and puts it back
+FB-pick-x pending pick sits at x 75 u, measured on the reference artist picture, and at edge with two previews on a page where its words from 75 u would pass its right edge
+FB-pick-next pending with two previews the pick page shows next photo 16 u after pick and the preview's source line one settingsPitch above pick at the item role's dim alpha, one line cut at the width less edge as the sheets' line rows
+FB-pick-reset pending reset shows 16 u after the last label while the photo's window is off its default, and puts it back
 FB-pick-drag pending the pick photo pans 1:1 on its free axis past the touch slop, clamped at the source edges, with two side bands, each half the frame wide and at most 200 dp tall, centred on the frame, that exclude the system back
 FB-pick-press pending the pick page's labels act on their up with no press look
 FB-saver-screen pending the saver screen, shown with no page under it, holds the page ground (Ink.bg: color.black under BACKGROUND black, color.bg under gray) through the saver's half second ground lead, then fades in over it by the saver's plain fade (motion.saverFade), the staged form needing a now playing under it, and draws its interlude flat over the now playing layout, a half opened fold included; funeOS draws its saver only over its own pages

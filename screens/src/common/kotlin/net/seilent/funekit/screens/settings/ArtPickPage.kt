@@ -60,6 +60,7 @@ const val PICK = "pick"
 const val NEXT_IMAGE = "next photo"
 const val RESET = "reset"
 private const val PICK_X = 75f
+private const val PICK_GAP = 16f
 private const val HALF = 2
 private const val HIDDEN = -1
 
@@ -136,21 +137,24 @@ class ArtPickDraw(val s: Scale, private val measure: (String) -> Word) {
     val pick: Word = measure(PICK)
     val next: Word = measure(NEXT_IMAGE)
     val reset: Word = measure(RESET)
-    val x: Float = penPx(pen64(PICK_X, s.ppu))
     val base: Int = px(s.stdContentBottom - Tok.edge, s.stdPpu)
     val clipX: Int = s.widthPx - px(Tok.edge, s.ppu)
-    private val gap: Float = Tok.pivotGap * s.ppu
+    private val gap: Float = PICK_GAP * s.ppu
     private val pitch: Int = px(Tok.settingsPitch, s.ppu)
     private val edge: Int = px(Tok.edge, s.ppu)
     private val labels = HashMap<String, Word>()
+    private val x: Float = penPx(pen64(PICK_X, s.ppu))
+    private val twoX: Float = if (x + pick.width + gap + next.width + gap + reset.width > s.widthPx) penPx(pen64(Tok.edge, s.ppu)) else x
 
     fun top(two: Boolean): Int = if (two) base - pitch else base
 
     fun photoH(two: Boolean): Int = max(0, top(two) + floor(pick.inkTop).toInt() - edge)
 
-    fun nextX(): Float = x + pick.width + gap
+    fun pickX(two: Boolean): Float = if (two) twoX else x
 
-    fun resetX(two: Boolean): Float = if (two) nextX() + next.width + gap else nextX()
+    fun nextX(): Float = twoX + pick.width + gap
+
+    fun resetX(two: Boolean): Float = if (two) nextX() + next.width + gap else x + pick.width + gap
 
     fun label(t: String): Word = labels.getOrPut(t) { measure(t) }
 
@@ -192,15 +196,15 @@ fun DrawScope.pickContent(d: ArtPickDraw, m: ArtPickModel, rec: DrawRecord? = nu
     }
     val base = d.base.toFloat()
     val a = Roles.dialogItem.alpha
-    word(d.pick, d.x, base, Ink.white, a)
-    rec?.word("$name.pick", d.pick, d.x, base, a)
+    word(d.pick, d.pickX(two), base, Ink.white, a)
+    rec?.word("$name.pick", d.pick, d.pickX(two), base, a)
     if (two) {
         val label = d.label(v.label)
         val top = d.top(true).toFloat()
         val dim = Tok.type_dialogItem_alphaDim
         clipped(rec, 0f, 0f, d.clipX.toFloat(), size.height) {
-            word(label, d.x, top, Ink.white, dim)
-            rec?.word("$name.source", label, d.x, top, dim)
+            word(label, d.pickX(true), top, Ink.white, dim)
+            rec?.word("$name.source", label, d.pickX(true), top, dim)
         }
         word(d.next, d.nextX(), base, Ink.white, a)
         rec?.word("$name.next", d.next, d.nextX(), base, a)
@@ -284,7 +288,7 @@ fun ArtPickLayer(
             Box(Kit.host.excludeGestures(Modifier.pxAt(Edges(mid, y0, s.widthPx, y0 + band))))
         }
         val pickTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.pick(still())?.let { onPick(it.n, it.window) } })
-        Box(Modifier.pxAt(draw.hit(draw.pick, draw.x)).tapTarget(a, pickTap, layer, name = { "art.pick/pick" }))
+        Box(Modifier.pxAt(draw.hit(draw.pick, draw.pickX(two))).tapTarget(a, pickTap, layer, name = { "art.pick/pick" }))
         if (two) {
             val nextTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live && !still()) m.next() })
             Box(Modifier.pxAt(draw.hit(draw.next, draw.nextX())).tapTarget(a, nextTap, layer, name = { "art.pick/next" }))
