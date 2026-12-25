@@ -154,7 +154,7 @@ fun DrawScope.gridCell(
         ring.forEachIndexed { i, e -> grid.edges("$name.focus$i", KIND_BAR, e, Ink.white, 1f, listOf(t) + ring.filterIndexed { j, _ -> j != i }) }
     }
     if (rec != null && box != null) {
-        box.lines.forEachIndexed { i, w -> rec.word("$name.box$i", w, box.x(w), Tiles.base(t, i, box.lines.size, box.pitch, box.ppu).toFloat(), g.box.alpha) }
+        box.lines.forEachIndexed { i, w -> rec.word("$name.box$i", w, box.x(w), box.base(t, i).toFloat(), g.box.alpha) }
     }
     val cap = Edges(t.x0, t.y1, t.x1, t.y1 + g.band)
     val ta = if (c.accent) 1f else if (focused) Tok.alpha_full else s.board.type_gridCaption_alphaName

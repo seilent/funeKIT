@@ -43,6 +43,8 @@ private fun stops(s: String): IntArray {
 
 internal fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
 
+internal fun tallLetter(c: Char): Boolean = (c in '\u0900'..'\u109F' || c in '\u1780'..'\u17FF') && c.isLetter()
+
 private fun repeats(c: Char): Boolean = repeatCp(c.code) || c == '\u0EAF'
 
 private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {

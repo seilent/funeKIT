@@ -28,6 +28,7 @@ import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.hanCp
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -68,6 +69,10 @@ private const val VS16 = 0xFE0F
 private const val VS17 = 0xE0100
 private const val VS256 = 0xE01EF
 private const val HAN_KEPT = 512
+private const val CLEAR = 2
+
+fun clearOf(above: Word, below: Word): Int =
+    if (above.text.none(::tallLetter) && below.text.none(::tallLetter)) 0 else ceil(above.inkBottom).toInt() + ceil(-below.inkTop).toInt() + CLEAR
 
 private val shifts = HashMap<List<Any?>, Float>()
 

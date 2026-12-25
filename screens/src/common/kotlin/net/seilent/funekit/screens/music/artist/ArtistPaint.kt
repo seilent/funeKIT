@@ -207,7 +207,7 @@ class ArtistDraw(
                 box != null -> Tiles.line(t, s.stdPpu).let { ls -> ls.forEachIndexed { i, e -> grid?.edges("$n.line$i", KIND_BAR, e, Ink.white, Tok.boxLineAlpha, ls.filterIndexed { j, _ -> j != i }) } }
                 !boxed -> grid?.edges("$n.art", KIND_TILE, t, Ink.tile, 1f)
             }
-            box?.lines?.forEachIndexed { i, w -> rec?.word("$n.box$i", w, box.x(w), Tiles.base(t, i, box.lines.size, box.pitch, box.ppu).toFloat(), boxRole.alpha) }
+            box?.lines?.forEachIndexed { i, w -> rec?.word("$n.box$i", w, box.x(w), box.base(t, i).toFloat(), boxRole.alpha) }
         }
         if (!hidden || m.hiddenRing) {
             val d = geo.rowRing
