@@ -43,6 +43,7 @@ internal fun calm(b: Bound, after: Int?, rising: Boolean = false): Boolean {
     if (h.gate?.drained == false) return false
     if (h.arbiter?.finger == true || h.arbiter?.listsIdle == false) return false
     if (h.music?.pivotMoving == true) return false
+    if (h.home?.panning(SystemClock.uptimeMillis()) == true) return false
     return after == null || Watch.ended(after)
 }
 
