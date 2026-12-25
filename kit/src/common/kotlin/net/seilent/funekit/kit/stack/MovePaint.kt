@@ -97,7 +97,7 @@ class NpBands(val form: NpLeave, val bands: List<Pair<Edges, Part>>)
 
 class KeyTile(val reach: Int, val tile: Edges?)
 
-class HomeMove(val items: Float, val sel: Int, val selAlpha: Float, val sub: Float, val off: Float, val watermark: Boolean = true, val rings: Boolean = true)
+class HomeMove(val items: Float, val sel: Int, val selAlpha: Float, val sub: Float, val off: Float, val watermark: Boolean = true)
 
 interface HomePaint {
     val quickplay: Boolean
@@ -121,8 +121,6 @@ interface HomePaint {
     fun keyTile(): KeyTile? = null
 
     fun peekRect(): Edges? = null
-
-    fun entryRings(off: Float): List<Edges> = emptyList()
 }
 
 interface PagePaint {
@@ -581,7 +579,6 @@ internal const val NP_PANE_REACH = "np.pane.reach"
 internal const val NP_PEEK_CUT = "np.peek.cut"
 internal const val NP_LEAVE_REACH = "np.leave.reach"
 internal const val NP_HOME = "np.home"
-internal const val NP_ENTRY_RING = "np.entry.ring"
 internal const val NP_SUB = "np.sub"
 internal const val NP_UNDER = "np.under."
 internal const val NP_LEAVE = "np.leave"
@@ -1294,11 +1291,9 @@ class MovePaint(private val move: PageMove) {
                 h != null -> {
                     peek()
                     val t = underXf(m, now)
-                    val rings = if (pk == null) emptyList() else h.paint.entryRings(h.off)
                     homeBands(h.scale, pk).forEachIndexed { i, b ->
-                        quadAt(rec, NP_HOME + i, ua, t, b) { with(h.paint) { home(HomeMove(1f, -1, 0f, 0f, h.off, rings = rings.isEmpty()), now, null) } }
+                        quadAt(rec, NP_HOME + i, ua, t, b) { with(h.paint) { home(HomeMove(1f, -1, 0f, 0f, h.off), now, null) } }
                     }
-                    for (i in rings.indices) quadAt(rec, NP_ENTRY_RING + i, ua, t, rings[i]) { with(h.paint) { home(HomeMove(1f, -1, 0f, 0f, h.off), now, null) } }
                     quadAt(rec, NP_SUB, v.at(Part.Sub, Prop.A, now), t, pageOf(h.scale)) { with(h.paint) { home(HomeMove(0f, -1, 0f, Roles.homeSubtitle.alpha, h.off, watermark = false), now, null) } }
                 }
                 else -> Unit

@@ -29,5 +29,4 @@ FB-qpFlingStop pending a quickplay fling stops under 33 u per second
 FB-qpPeekAbove pending the collapsed quickplay peek shows 152 u of the panel above its offset, cut by a line that moves with the pan
 FB-qpReach pending the collapsed quickplay peek draws the panel to the window bottom at every pan step, where funeOS draws one window of it
 FB-peekHit pending a tap opens quickplay from the peek's top to the window bottom, the margin above its top taking none
-FB-entryRing pending a home entry can hold a second ring left of its word, at the play ring's size and offset from the baseline, drawn over the quickplay peek at rest and in its own quad as now playing closes to home, where funeOS's home has the play ring alone
 FB-hankept pending the kanji last used, a size and weight each its own, are kept as laid out and used again, the last 512 always and 1024 at most, all let go when the system asks for memory

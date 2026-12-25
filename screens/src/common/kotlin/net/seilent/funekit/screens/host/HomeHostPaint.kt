@@ -10,7 +10,6 @@ import net.seilent.funekit.kit.home.HomeInk
 import net.seilent.funekit.kit.home.HomeLook
 import net.seilent.funekit.kit.home.HomeMenu
 import net.seilent.funekit.kit.home.homeMenu
-import net.seilent.funekit.kit.home.homeRingRect
 import net.seilent.funekit.kit.proj.qpProjection
 import net.seilent.funekit.kit.quickplay.QpBoxes
 import net.seilent.funekit.kit.quickplay.QpInk
@@ -61,9 +60,6 @@ class LauncherHomePaint(
         return if (pk.x1 <= pk.x0 || pk.y1 <= pk.y0) null else pk
     }
 
-    override fun entryRings(off: Float): List<Edges> =
-        if (ink.rings.isEmpty()) emptyList() else ink.rings.mapNotNull { r -> homeRingRect(geo.s, off, false, geo.entryRingY(r.item)).and(Edges(0, 0, geo.s.widthPx, geo.s.heightPx)).takeIf { it.w > 0 && it.h > 0 } }
-
     override fun keyTile(): KeyTile? {
         if (!qp.keyFocus) return null
         val tile = if (qp.focus in 0 until qpLayout.count) qpLayout.rect(qp.focus, qpOff(qpTouch, qp, qpLayout)) else null
@@ -85,5 +81,5 @@ class LauncherHomePaint(
     }
 
     override fun DrawScope.home(look: HomeMove, now: Long, rec: DrawRecord?) =
-        homeMenu(ink, menu, geo, menu.restAt(now, ringLit, ink.rings), HomeLook(look.items, look.sel, look.selAlpha, look.sub, mark = if (look.watermark) look.items else 0f, rings = if (look.rings) look.items else 0f), look.off, rec)
+        homeMenu(ink, menu, geo, menu.restAt(now, ringLit), HomeLook(look.items, look.sel, look.selAlpha, look.sub, mark = if (look.watermark) look.items else 0f), look.off, rec)
 }
