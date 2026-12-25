@@ -26,6 +26,7 @@ import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.core.codeBefore
 import net.seilent.funekit.gen.FontCover
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.hanCp
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -70,6 +71,7 @@ private const val VS1 = 0xFE00
 private const val VS16 = 0xFE0F
 private const val VS17 = 0xE0100
 private const val VS256 = 0xE01EF
+private const val CASELESS = 0x0590
 private const val HAN_KEPT = 512
 private const val CLEAR = 2
 const val BAND = "HO"
@@ -269,6 +271,18 @@ private fun cjkIn(t: String): Boolean {
         val cp = t.codeAt(i)
         val f = FontCover.face(cp)
         if (f == FontCover.NOTO || f == FontCover.NANUM || blankCp(cp)) return true
+        i += charCount(cp)
+    }
+    return false
+}
+
+private fun caselessLetter(cp: Int): Boolean = cp >= CASELESS && if (charCount(cp) > 1) cjkCp(cp) else cp.toChar().isLetter()
+
+internal fun caselessIn(t: String): Boolean {
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codeAt(i)
+        if (caselessLetter(cp)) return true
         i += charCount(cp)
     }
     return false

@@ -53,7 +53,7 @@ class PivotInk(val rest: Word, val active: Word, val stdRest: Word, val stdActiv
 
 class ChromePart(val dx: Float = 0f, val dy: Int = 0, val alpha: Float = 1f, val hidden: Boolean = false, val s: Float = 1f, val ox: Float = 0f, val oy: Float = 0f)
 
-class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true, val headerImage: WordImage = WordImage()) {
+class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val headerLights: Boolean = true, val headerImage: WordImage = WordImage(), val headerShare: Float = 1f) {
     var active by mutableIntStateOf(0)
         private set
     var fromActive by mutableIntStateOf(0)
@@ -187,7 +187,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val
         return lerp(Roles.pivotInactive.alpha, Roles.pivotActive.alpha, pivotOn(i, now))
     }
 
-    private fun headerAt(stdRow: Float): Float = headerPen * scale.stdPpu + (stdRow - Tok.hubEdge * scale.stdPpu) * Tok.motion_pivotHeaderParallax
+    private fun headerAt(stdRow: Float): Float = headerPen * headerShare * scale.stdPpu + (stdRow - Tok.hubEdge * scale.stdPpu) * Tok.motion_pivotHeaderParallax
 
     fun headerRestX(): Float = headerAt(rest(true))
 
@@ -251,6 +251,28 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, left: Float, reach: Float) {
     }
 }
 
+fun headerShare(text: String, role: Role, s: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?): Float {
+    if (cased(text, Case.Upper) != text || cased(text, Case.Lower) != text || !caselessIn(text)) return 1f
+    val full = rolePx(role, s, s.stdPpu)
+    val room = px(Tok.page_headerBaseline, s.stdPpu)
+    fun high(q: Int): Float {
+        val share = q.toFloat() / full
+        val r = role.scaled(share)
+        val x = Tok.page_headerX * share * s.stdPpu
+        return glyphInks(text, r, roleStyle(r, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx)
+            .filter { x + it.right > 0f && x + it.left < s.widthPx }.maxOfOrNull { -it.top } ?: 0f
+    }
+    var q = full
+    var h = high(q)
+    while (h > room) {
+        q = min(q - 1, (q * room / h).toInt())
+        h = high(q)
+    }
+    if (q == full) return 1f
+    while (high(q + 1) <= room) q++
+    return q.toFloat() / full
+}
+
 fun chromeOf(
     m: TextMeasurer,
     fonts: FontFamily.Resolver,
@@ -267,10 +289,13 @@ fun chromeOf(
         return m.word(n, role, roleStyle(role, s, density, Ink.white, ppu = if (std) s.stdPpu else s.ppu), fonts, density, covers, s.board.fontHanMinPx)
     }
     val h = Role(Roles.pageHeader.size, headerWeight, headerCase, Roles.pageHeader.alpha, Roles.pageHeader.tracking)
+    val share = headerShare(header, h, s, fonts, density, covers)
+    val r = h.scaled(share)
     return Chrome(
         s,
-        m.word(header, h, roleStyle(h, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx),
+        m.word(header, r, roleStyle(r, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx),
         pivots.map { PivotInk(ink(it, false, false), ink(it, false, true), ink(it, true, false), ink(it, true, true)) },
+        headerShare = share,
     )
 }
 

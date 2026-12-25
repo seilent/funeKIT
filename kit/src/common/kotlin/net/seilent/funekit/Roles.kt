@@ -7,7 +7,9 @@ enum class Weight { Light, SemiLight, Regular, Bold }
 
 enum class Case { Lower, Upper, Mixed }
 
-class Role(val size: Float, val weight: Weight, val case: Case, val alpha: Float, val tracking: Float)
+class Role(val size: Float, val weight: Weight, val case: Case, val alpha: Float, val tracking: Float) {
+    fun scaled(share: Float): Role = if (share == 1f) this else Role(size * share, weight, case, alpha, tracking * share)
+}
 
 private fun weightOf(style: String) = when (style) {
     "Light" -> Weight.Light

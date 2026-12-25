@@ -12,13 +12,12 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Band
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
-import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.RowInk
 import net.seilent.funekit.kit.RowModel
 import net.seilent.funekit.kit.Rows
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.pageGround
-import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.rowInk
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.PageKind
@@ -27,7 +26,6 @@ import net.seilent.funekit.kit.stack.WordSide
 import net.seilent.funekit.kit.stack.clipped
 import net.seilent.funekit.kit.stack.shifted
 import net.seilent.funekit.kit.thumb as drawThumb
-import net.seilent.funekit.kit.word
 import net.seilent.funekit.px
 import net.seilent.funekit.screens.music.morphSide
 import net.seilent.funekit.screens.music.queue.QUEUE_EMPTY
@@ -53,14 +51,12 @@ class ListViewDraw(
 
 fun viewHeader(): Role = Role(Roles.pageHeader.size, Roles.listCollection.weight, Roles.listCollection.case, Roles.pageHeader.alpha, Roles.pageHeader.tracking)
 
-fun viewChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, title: String): Chrome {
-    val role = viewHeader()
-    return Chrome(s, m.word(title, role, roleStyle(role, s, density, Ink.header, ppu = s.stdPpu), fonts, density, covers, s.board.fontHanMinPx), emptyList())
-}
+fun viewChrome(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Density, covers: Covers?, title: String): Chrome =
+    chromeOf(m, fonts, s, density, title, emptyList(), covers, Roles.listCollection.case, Roles.listCollection.weight)
 
 fun listViewDraw(m: ListViewModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, accent: Color, accentOff: Boolean): ListViewDraw {
     val chrome = viewChrome(measurer, fonts, s, density, covers, m.title)
-    val header = morphSide(measurer, fonts, s, density, covers, chrome.header.text, viewHeader(), true, chrome.headerAlpha, chrome.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1)
+    val header = morphSide(measurer, fonts, s, density, covers, chrome.header.text, viewHeader().scaled(chrome.headerShare), true, chrome.headerAlpha, chrome.headerRestX(), px(Tok.page_headerBaseline, s.stdPpu).toFloat(), -1)
     return ListViewDraw(m, ListViewGeo(s), { r -> rowInk(measurer, fonts, r, s, density, accentOff, covers) }, listWords(s, measurer, fonts, density, covers), accent, accentOff, chrome, header)
 }
 

@@ -173,7 +173,7 @@ abstract class PageType<M : PageModel, D : Any>(protected val types: MusicTypes)
 
     internal open fun fit(m: M) {}
 
-    protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage).also { it.select((m as? PivotPage)?.place(m.pivot) ?: m.pivot) } }
+    protected fun strip(m: M, of: Chrome): Chrome = strips.getOrPut(m) { Chrome(of.scale, of.header, of.pivots, of.headerLights, of.headerImage, of.headerShare).also { it.select((m as? PivotPage)?.place(m.pivot) ?: m.pivot) } }
 
     fun drawOf(m: M): D = draws.getOrPut(m) { draw(m) }
 
@@ -677,7 +677,7 @@ class MusicChromes(
 fun rememberMusicTypes(env: MusicEnv, homeItem: (String) -> Int): MusicTypes {
     val s = env.page
     val hub = rememberChrome(s, MusicPage.Hub.headerWord ?: "", MusicPage.Hub.pivots)
-    val hubUnlisted = remember(hub) { Chrome(hub.scale, hub.header, hub.pivots.filterIndexed { i, _ -> i != HUB_PLAYLISTS }, hub.headerLights, hub.headerImage) }
+    val hubUnlisted = remember(hub) { Chrome(hub.scale, hub.header, hub.pivots.filterIndexed { i, _ -> i != HUB_PLAYLISTS }, hub.headerLights, hub.headerImage, hub.headerShare) }
     val chromes = MusicChromes(
         hub,
         rememberChrome(s, MusicPage.Search("").headerWord ?: "", SEARCH_PIVOTS),
