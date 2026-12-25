@@ -10,9 +10,15 @@ private fun sign(c: Char): Boolean = c.category == CharCategory.COMBINING_SPACIN
 
 private fun trails(c: Char): Boolean = c == '\u0E30' || c == '\u0E32' || c == '\u0E45' || c == '\u0EB0' || c == '\u0EB2' || sign(c)
 
-private fun stacks(c: Char): Boolean = c == '\u17D2' || c == '\u1039'
+private fun stacks(c: Char): Boolean = c in "\u17D2\u1039\u094D\u09CD\u0A4D\u0ACD\u0B4D\u0C4D\u0CCD\u0D4D"
 
-private fun under(s: String, at: Int): Boolean = stacks(s[at - 1]) && s[at].isLetter()
+private val pairs = listOf("\u0B95\u0BCD\u0BB7", "\u0BB8\u0BCD\u0BB0", "\u0BB6\u0BCD\u0BB0")
+
+private fun under(s: String, at: Int): Boolean {
+    val p = if (s[at - 1] == '\u200D') at - 1 else at
+    return p > 0 && s[at].isLetter() &&
+        (stacks(s[p - 1]) || (p < at && s[p - 1] == '\u0DCA') || pairs.any { at >= it.lastIndex && s.startsWith(it, at - it.lastIndex) })
+}
 
 internal fun hangs(s: String, at: Int): Boolean = under(s, at) || sign(s[at])
 
