@@ -72,6 +72,8 @@ interface RowsDraw<R : Any, L> {
 
     fun thumbAt(p: Int, off: Int): ThumbRect?
 
+    fun DrawScope.move(p: Int, off: Int, now: Long) {}
+
     fun keep()
 }
 
@@ -115,6 +117,7 @@ fun <R : Any, L> RowsLayer(
     val p = m.pivot
     val rows = m.rows(p)
     val tops = m.tops(p)
+    val mv = m.move
     val state = remember(m, m.names.getOrNull(p), draw, m.resets) { stateAt(m.pane(p).px, tops) }
     val coast = rememberCoast(Kind.List, s)
     val t = remember(state, s.touchPpu, s.stdPpu, s.ppu, coast) { ListTouch(Kind.List, state, s, scope, coast = coast) }
@@ -189,6 +192,7 @@ fun <R : Any, L> RowsLayer(
     }
 
     fun rowAt(y: Float, i: Int): Int {
+        m.fellAt((y - s.headerDrop - draw.top + t.over).toInt())?.let { return it }
         val tops = m.tops(p)
         val c = (y - s.headerDrop - draw.top + t.over).toInt() + scrollOf(state, tops)
         val r = tops.indexOfLast { it <= c }
@@ -233,7 +237,7 @@ fun <R : Any, L> RowsLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { pageGround(bands, draw.accent) }
         Column(
             Modifier.graphicsLayer {
-                alpha = if (switching) 0f else 1f
+                alpha = if (switching || mv != null) 0f else 1f
             },
         ) {
             Box(Modifier.pxSize(s.widthPx, draw.top))
@@ -244,7 +248,7 @@ fun <R : Any, L> RowsLayer(
                             val row = rows[i]
                             val id = m.keyOf(row)
                             val kept = remember(p, id, m) { Kept<L>() }
-                            val look = rememberLook(p, id, m, covered = covered && !m.carry) {
+                            val look = rememberLook(p, id, m, mv == null, covered = covered && mv == null && !m.carry) {
                                 val at = m.placeOf(p, i, id)
                                 kept.look?.takeIf { at < 0 } ?: draw.look(p, at, frame).also { kept.look = it }
                             }
@@ -271,9 +275,10 @@ fun <R : Any, L> RowsLayer(
                 }
             }
         }
+        if (mv != null && !switching) Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { with(draw) { move(p, m.pane(p).px + roundHalfUp(t.over), frame) } }
         val bar = draw.thumbAt(side, 0)
-        if (bar != null) {
-            key(side, m.content(side)) { ThumbLayer(bar, covered && m.aimKind != AimKind.Lift, snap, follow = m.aimKind == AimKind.Drop || m.aimKind == AimKind.Into) { thumbProps(draw.thumbAt(side, m.pane(side).px), switchThumb(m, frame)) } }
+        if (bar != null && mv == null) {
+            key(side, m.content(side)) { ThumbLayer(bar, covered && m.aimKind != AimKind.Lift, snap, follow = m.aimKind == AimKind.Drop || m.aimKind == AimKind.Into) { thumbProps(draw.thumbAt(side, m.pane(side).px).let { b -> m.move.let { if (it == null) b else it.thumb(b) } }, switchThumb(m, frame)) } }
         }
         PageChrome(chrome, a, { chromeAt }, onPivot = { if (live) settingsSwitch(m, chrome, it, now()) }, onHeader = if (live) onBack else null, headerWins = headerWins, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
     }

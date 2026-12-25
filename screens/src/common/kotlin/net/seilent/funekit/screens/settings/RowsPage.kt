@@ -10,6 +10,7 @@ import net.seilent.funekit.kit.FocusTrack
 import net.seilent.funekit.kit.Glow
 import net.seilent.funekit.kit.LitRow
 import net.seilent.funekit.kit.ThumbFade
+import net.seilent.funekit.kit.ThumbRect
 import net.seilent.funekit.kit.motion.Curve
 import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.motion.PivotMotion
@@ -50,6 +51,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         set(v) {
             if (v == groups) return
             accept(v)
+            val old = groups.getOrNull(pivot)
+            val new = v.firstOrNull { it.name == old?.name }
+            val same = old != null && new != null && old.rows.map(::keyOf) == new.rows.map(::keyOf)
+            val asked = new?.takeIf { it.rows != old?.rows }?.let { turn(it) ?: move?.let { RowTurn(null) } }
+            val poses = if (asked == null || same) null else posed(clock())
+            heir = asked?.focus
             val was = groups.getOrNull(pivot)?.name
             val from = groups.getOrNull(switchFrom)?.name
             val kept = groups.getOrNull(pivot)?.let { panes[it.name] }?.key?.takeIf { k -> rows(pivot).any { keyOf(it) == k } }
@@ -90,6 +97,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
                 last = shown
                 if (left != null && shown != left) moved(left, true)
             }
+            heir = null
+            if (!same) move = if (asked == null || poses == null) null else moveOf(poses)
             landed()
         }
     private var restored: List<Any>? = null
@@ -104,6 +113,13 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     internal var resets by mutableIntStateOf(0)
         private set
     internal var carry by mutableStateOf(false)
+    internal var move: RowMove<R>? by mutableStateOf(null)
+        private set
+    internal var thumbOf: (Int, Int) -> ThumbRect? = { _, _ -> null }
+    internal var clock: () -> Long = { 0L }
+    internal var covered: () -> Boolean = { false }
+    private var heir: String? = null
+    private var fell: ((Int) -> Int)? = null
     var view = 0
         set(v) {
             if (v == field) return
@@ -166,6 +182,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     protected open fun landed() {}
 
+    internal open fun turn(v: RowPivot<R>): RowTurn? = null
+
     protected open fun writable(r: R): Boolean = true
 
     fun holds(key: String): Boolean = rows(pivot).any { keyOf(it) == key && writable(it) }
@@ -209,6 +227,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     }
 
     fun scale(to: Float) {
+        if (to != ppu || refit) endMove()
         if (to != ppu) {
             for (pn in panes.values) {
                 val u = pn.restoreU
@@ -281,7 +300,8 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     }
 
     private fun reset(p: Int, pn: RowsPane, rows: List<R>) {
-        val k = pn.key
+        val k = heir?.takeIf { h -> rows.any { keyOf(it) == h } } ?: pn.key
+        pn.key = k
         val i = if (k == null) -1 else rows.indexOfFirst { keyOf(it) == k }
         val shown = p == pivot
         val moving = shown && (lists.firstOrNull()?.moving == true || aimKind != AimKind.None)
@@ -291,11 +311,52 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         if (shown && lists.firstOrNull()?.scroll?.dragging == true) return
         val off = pn.offset
         pn.px = (if (i >= 0 && off != null) tops(p)[i] - off else pn.px).coerceIn(0, limit(p))
+        if (heir != null && i >= 0) pn.px = ensureVisible(tops(p)[i], heights(p)[i], pn.px, view, limit(p))
         if (!shown) return
         if (aimKind != AimKind.None) stopAim()
         haltList()
         resets++
     }
+
+    internal fun endMove() {
+        move = null
+    }
+
+    internal fun downMove() {
+        val px = pane.px
+        fell = move?.let { mv -> { y: Int -> mv.rowAt(y + px) } }
+        move = null
+    }
+
+    internal fun fellAt(y: Int): Int? = fell?.invoke(y)
+
+    private fun focusId(p: Int): String? = rows(p).getOrNull(focusRow(p))?.let(::keyOf)
+
+    private fun mixOf(p: Int, r: Int, now: Long): Float {
+        val to = pane(p).focus.rowAlpha(r, now, 1f, 0f)
+        return if (p == pivot) move?.mix(r, to, focusId(p)) ?: to else to
+    }
+
+    private fun posed(now: Long): RowPoses<R> {
+        val mv = move
+        val off = pane.px
+        val t = tops(pivot)
+        val out = LinkedHashMap<String, RowPose<R>>()
+        for ((i, r) in rows(pivot).withIndex()) {
+            val a = mv?.alpha(i) ?: 1f
+            if (a > 0f) out[keyOf(r)] = RowPose(r, look(pivot, i, now), mixOf(pivot, i, now), (mv?.y(i) ?: t[i]) - off, a, mv?.x(i) ?: 0f, if (a < 1f) mv?.step(i) else null)
+        }
+        if (mv != null) for (q in mv.leaves) {
+            val a = mv.leaveAlpha(q)
+            val x = mv.leaveX(q)
+            if (a > 0f) out[keyOf(q.row)] = q.copy(y = q.y - off, alpha = a, x = x, step = RowStep(0f, a, x))
+        }
+        val bar = thumbOf(pivot, off)
+        return RowPoses(out, focusId(pivot), if (mv == null) bar else mv.thumb(bar))
+    }
+
+    private fun moveOf(was: RowPoses<R>): RowMove<R>? =
+        RowMove(was, rows(pivot).map(::keyOf), tops(pivot) + content(pivot), focusId(pivot), pane.px, thumbOf(pivot, pane.px), covered()).takeUnless { it.still }
 
     internal fun openAt(name: String) {
         held = name
@@ -421,6 +482,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     override fun aimsLeave() {
         if (aimKind == AimKind.Lift) stopAim()
         aimLeft = aimKind != AimKind.None
+        endMove()
     }
 
     override fun aimsLand() = landAim()
@@ -449,6 +511,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     override fun switchTo(p: Int, now: Long): Boolean {
         val to = p.coerceIn(0, max(0, groups.size - 1))
         if (to == pivot) return false
+        endMove()
         landAim()
         val left = groups.getOrNull(pivot)?.name
         lit.drop()
@@ -561,7 +624,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         val pn = pane(p)
         pn.focus.revision
         lit.revision
-        val mix = pn.focus.rowAlpha(r, now, 1f, 0f)
+        val mix = mixOf(p, r, now)
         val live = p == pivot
         val title = if (live && lit.on(r, now)) Tok.alpha_full else lerp(Tok.type_settingsItem_alphaDim, Tok.type_settingsItem_alpha, mix)
         val edit = editing != null && rows(p).getOrNull(r)?.let { keyOf(it) } == editing
@@ -578,11 +641,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
 
     fun tick(now: Long, thumb: Boolean, moving: Boolean) {
         fade.track(thumb, moving, now)
+        if (move?.tick(now, covered()) == true) move = null
         val k = glow.key
         if (k != null && !lit.on(k, now) && !glow.live(now)) glow.clear()
     }
 
-    open fun animating(now: Long): Boolean = switching(now) || motion.active(now) || pane.focus.animating(now) || glow.moving(now) || fade.fading(now)
+    open fun animating(now: Long): Boolean = switching(now) || motion.active(now) || pane.focus.animating(now) || glow.moving(now) || fade.fading(now) || move?.let { !it.stops(covered()) } == true
 
     fun wakeAt(now: Long): Long? = listOfNotNull(litUntil.takeIf { it > now }, glow.due(now), fade.wakeAt(now).takeIf { it >= 0 }).minOrNull()
 
