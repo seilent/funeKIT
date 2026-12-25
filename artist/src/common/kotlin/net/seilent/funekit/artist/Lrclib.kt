@@ -90,7 +90,7 @@ class Lrclib(
             if (a.isNotBlank()) append("&artist_name=").append(Api.enc(a))
         }
         val j = try {
-            hand.json(url, run) ?: throw IOException("no answer: $url")
+            hand.json(url, run) ?: throw IOException("no answer: ${serverOf(url)}")
         } catch (_: Off) {
             return null
         }

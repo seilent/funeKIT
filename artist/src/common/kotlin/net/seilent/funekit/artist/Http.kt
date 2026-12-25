@@ -7,17 +7,13 @@ import net.seilent.funekit.core.ByteBuilder
 import net.seilent.funekit.core.Host
 import kotlin.concurrent.Volatile
 
-private const val KEY = "api_key="
+internal fun serverOf(url: String): String = url.substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@')
 
-private val KEYED = Regex("$KEY[^&]*")
+class HttpDenied(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}")
 
-internal fun keyless(url: String): String = url.replace(KEYED, KEY)
+class HttpUnread(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}")
 
-class HttpDenied(val code: Int, url: String) : IOException("http $code: ${keyless(url)}")
-
-class HttpUnread(val code: Int, url: String) : IOException("http $code: ${keyless(url)}")
-
-class HttpTooBig(val maxBytes: Int, url: String) : IOException("body over $maxBytes bytes: ${keyless(url)}")
+class HttpTooBig(val maxBytes: Int, url: String) : IOException("body over $maxBytes bytes: ${serverOf(url)}")
 
 class HttpTimeout : IOException("read timed out")
 
@@ -31,9 +27,9 @@ fun interface Http {
     fun get(url: String, headers: Map<String, String>, run: HttpRun?): Response
 
     fun get(url: String, headers: Map<String, String>, fetch: Fetch, run: HttpRun?): Response =
-        if (fetch == Fetch()) get(url, headers, run) else throw IOException("no fetch options: ${keyless(url)}")
+        if (fetch == Fetch()) get(url, headers, run) else throw IOException("no fetch options: ${serverOf(url)}")
 
-    fun post(url: String, headers: Map<String, String>, body: ByteArray, run: HttpRun?): Response = throw IOException("no post: ${keyless(url)}")
+    fun post(url: String, headers: Map<String, String>, body: ByteArray, run: HttpRun?): Response = throw IOException("no post: ${serverOf(url)}")
 
     fun download(url: String, headers: Map<String, String>, run: HttpRun?, sink: (Int, ByteArray, Int) -> Boolean): Response {
         val r = get(url, headers, run)
@@ -43,7 +39,7 @@ fun interface Http {
     }
 
     fun download(url: String, headers: Map<String, String>, fetch: Fetch, run: HttpRun?, sink: (Int, ByteArray, Int) -> Boolean): Response =
-        if (fetch == Fetch()) download(url, headers, run, sink) else throw IOException("no fetch options: ${keyless(url)}")
+        if (fetch == Fetch()) download(url, headers, run, sink) else throw IOException("no fetch options: ${serverOf(url)}")
 }
 
 class HttpRun(private val onCall: (String) -> Unit = {}) : SynchronizedObject() {
@@ -145,23 +141,23 @@ class Api(
                 r.code in 200..299 -> return r
                 r.code == 503 || r.code == 429 -> {
                     val after = r.headers["retry-after"]?.trim()?.toLongOrNull()?.times(1000)
-                    if (after != null && after > maxRetryAfterMs) throw IOException("retry after ${after / 1000} s: ${keyless(u)}")
+                    if (after != null && after > maxRetryAfterMs) throw IOException("retry after ${after / 1000} s: ${serverOf(u)}")
                     limiter.backoff(((after ?: (backoffMs shl attempt)) * (1.0 + jitter())).toLong())
                 }
                 r.code == 401 || r.code == 403 -> throw HttpDenied(r.code, u)
                 unread && r.code in 400..499 -> throw HttpUnread(r.code, u)
                 r.code in 100..499 -> return null
-                else -> throw IOException("http ${r.code}: ${keyless(u)}")
+                else -> throw IOException("http ${r.code}: ${serverOf(u)}")
             }
         }
-        throw IOException("busy after $tries tries: ${keyless(u)}")
+        throw IOException("busy after $tries tries: ${serverOf(u)}")
     }
 
     fun json(url: String, run: HttpRun?): J? = get(url, run)?.let {
         try {
             J.parse(it.text)
         } catch (e: IllegalArgumentException) {
-            throw IOException("${e.message}: ${keyless(url)}")
+            throw IOException("${e.message}: ${serverOf(url)}")
         }
     }
 
