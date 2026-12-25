@@ -106,6 +106,8 @@ private val KEYS = TEXT_KEYS + PAD_KEYS + mapOf(
     "HOME" to KeyEvent.KEYCODE_HOME,
 )
 
+private val TARGETED = HostKey.long + HostKey.entries.filter { it.saver }
+
 private val PACKAGE = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
 private class Open(val downAt: Long, var x: Float, var y: Float, val display: Int)
@@ -703,14 +705,14 @@ object Inject {
         }
         val hostUid = (keys?.get("hostUid") as? Number)?.toInt()?.takeIf { injectTarget != null }
         val names = (keys?.get("listed") as? List<*>).orEmpty()
-        val long = HostKey.long.map { it.code }
-        val listed = HostKey.entries.filter { it.name in names && (it !in HostKey.long || hostUid != null) }.map { it.code }
+        val toUid = TARGETED.map { it.code }
+        val listed = HostKey.entries.filter { it.name in names && (it !in TARGETED || hostUid != null) }.map { it.code }
         val (ours, kept) = down.partition { it in PAD_KEYS.values || it in listed }
         val ups = ArrayList<String>()
         for (code in ours) {
             val t = SystemClock.uptimeMillis()
             try {
-                sendKey(t, t, KeyEvent.ACTION_UP, code, 0, KeyEvent.FLAG_CANCELED, uid = if (code in long) hostUid else null)
+                sendKey(t, t, KeyEvent.ACTION_UP, code, 0, KeyEvent.FLAG_CANCELED, uid = if (code in toUid) hostUid else null)
             } catch (e: Exception) {
                 return freed("inject ${text(e)}", ups, before, kept)
             }
@@ -784,15 +786,17 @@ object Inject {
 
     private fun holdWord(rest: String): String? = rest.substringAfter(' ', "").trim().takeIf { it.startsWith(MS) }
 
-    private fun press(code: Int, meta: Int, ms: Long): Press {
+    private fun press(code: Int, meta: Int, ms: Long, uid: Int? = null): Press {
         val t = SystemClock.uptimeMillis()
         synchronized(lock) {
             try {
-                sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta)
+                sendKey(t, t, KeyEvent.ACTION_DOWN, code, meta, uid = uid)
+            } catch (e: Mismatch) {
+                throw e
             } catch (e: Exception) {
                 throw Unsent(text(e))
             }
-            pressed = Pressed(t, code)
+            pressed = Pressed(t, code, uid)
         }
         val u = t + ms
         var up = -1L
@@ -803,7 +807,7 @@ object Inject {
                 if (pressed != null) {
                     pressed = null
                     val s = maxOf(u, SystemClock.uptimeMillis())
-                    sendKey(t, s, KeyEvent.ACTION_UP, code, meta)
+                    sendKey(t, s, KeyEvent.ACTION_UP, code, meta, uid = uid)
                     up = s
                 }
             }
@@ -971,9 +975,21 @@ object Inject {
             if (r["err"] != null) return read
             if (r["entry"] != true || r["field"] != true || r["window"] != true) return json { name("err").value("refused $NOT_FOCUSED") }
         }
-        if (host != null) admit(host)?.let { return it }
+        val toUid = host != null && host in TARGETED
+        if (toUid && injectTarget == null) return json { name("err").value("refused $NO_TARGET_INJECT") }
+        val uid = host?.let { h ->
+            val read = drive("keys", null)
+            admitted(read, h)?.let { return it }
+            if (toUid) {
+                (parse(read)["hostUid"] as? Number)?.toInt() ?: return json { name("err").value("$UNKNOWN hostUid") }
+            } else {
+                null
+            }
+        }
         val p = try {
-            press(code, meta, KEY_MS)
+            press(code, meta, KEY_MS, uid)
+        } catch (e: Mismatch) {
+            return noEvents("refused $TARGET_MISMATCH", k, null)
         } catch (e: Unsent) {
             return unsent(k, null, e)
         }
