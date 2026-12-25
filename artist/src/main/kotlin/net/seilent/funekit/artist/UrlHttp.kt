@@ -6,6 +6,7 @@ import java.io.PushbackInputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.URISyntaxException
 import java.util.zip.GZIPInputStream
 
 class UrlHttp(private val maxBytes: Int = 16 shl 20, private val timeoutMs: Int = 15_000) : Http {
@@ -24,7 +25,7 @@ class UrlHttp(private val maxBytes: Int = 16 shl 20, private val timeoutMs: Int 
         val accept = headers.entries.firstOrNull { it.key.equals("Accept-Encoding", ignoreCase = true) }?.value
         require(cap == null || accept == null || accept == "identity") { "Accept-Encoding $accept on a capped call: ${keyless(url)}" }
         val limit = cap ?: maxBytes
-        val c = open(URI(url))
+        val c = open(uriOf(url))
         val hold = if (run == null) null else run.hold { c.disconnect() } ?: throw IOException("cancelled")
         var connected = false
         try {
@@ -84,6 +85,12 @@ class UrlHttp(private val maxBytes: Int = 16 shl 20, private val timeoutMs: Int 
             hold?.release()
             c.disconnect()
         }
+    }
+
+    private fun uriOf(url: String): URI = try {
+        URI(url)
+    } catch (e: URISyntaxException) {
+        throw IOException("bad url: ${e.reason} at ${e.index}")
     }
 
     companion object {
