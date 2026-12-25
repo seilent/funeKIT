@@ -274,7 +274,7 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val shown = toast.visible(t)
     val over = if (stackSet) stack.overlay else null
     val vol = over?.kind == OverKind.Volume
-    val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown() && stackSet && stack.phase == Phase.Rest) npHalves.holding(NpPart.Top) else null
+    val half = if (page == MusicPage.NowPlaying && !npCovered && !np.lyricsShown() && stackSet && stack.phase == Phase.Rest) npPlaced(t).holding(NpPart.Top) else null
     val live = saverLive()
     val drawn = live?.takeIf { it.current != null && it.startAt < 0 }
     val row = focusRow(pm)
@@ -464,7 +464,7 @@ private fun <R : Any> rowsRead(m: RowsPage<R>, now: Long): List<RowRead> = m.row
 
 private fun <S : Any> MusicHost<S>.npSpots(now: Long): List<Part> {
     val m = np
-    val halves = npHalves
+    val halves = npPlaced(now)
     val dx = npX
     val out = ArrayList<Part>()
     for (h in halves) {

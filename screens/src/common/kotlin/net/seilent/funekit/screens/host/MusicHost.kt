@@ -661,6 +661,11 @@ class MusicHost<S : Any> internal constructor(
     private val npSeekHalf: NpHalf get() = npHalves.holding(NpPart.Times)
     internal val npX: Int get() = env.npX
 
+    internal fun npPlaced(now: Long): List<NpHalf> {
+        if (!stack.moving) npHalfInks.forEach { it.ink(now) }
+        return npHalves.zip(npHalfInks) { h, k -> k.placed(h, now) }
+    }
+
     internal fun update(
         app: MusicApp<S>,
         env: MusicEnv,

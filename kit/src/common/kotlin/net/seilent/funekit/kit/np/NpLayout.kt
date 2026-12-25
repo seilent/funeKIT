@@ -35,15 +35,22 @@ class NpRect(val x0: Int, val y0: Int, val x1: Int, val y1: Int) {
     val h: Int get() = y1 - y0
 }
 
+data class NpDrop(val from: Int, val artist: Int, val album: Int, val art: Int, val over: Int) {
+    companion object {
+        val none = NpDrop(0, 0, 0, 0, 0)
+    }
+}
+
 internal fun npDy(ls: Landscape): Float = ls.npArtTopLand + Tok.capHeight * Roles.npViewArtist.size - ls.npArtistYLand
 
-class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: Boolean = true) {
+class NpLayout(val s: Scale, private val place: NpRingPlace = NpRingPlace.AboveBar, private val album: Boolean = true, private val drop: NpDrop = NpDrop.none) {
     val p: Float = s.stdPpu
     private val b = s.board
     private val ls = s.landscape
     val landscape: Boolean = ls != null
     private val dy: Float = if (ls != null) npDy(ls) else 0f
     private val lift: Float = if (album && b.canvasH > TokBoard.a105.canvasH) max(0f, (TokBoard.a105.npAlbumY - TokBoard.a105.npArtistY) - (b.npAlbumY - b.npArtistY)) else 0f
+    private val artDyU: Float = drop.art / p
     private val textXU: Float = ls?.npTextXLand ?: Tok.npTextX
     private val artU: Float = ls?.npArtLand ?: b.npArt
     private val artXU: Float = ls?.npArtXLand ?: Tok.npArtX
@@ -66,15 +73,15 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
 
     val textX64: Int = pen64(textXU, p)
     val textClip: NpRect = NpRect(px(textXU, p), 0, px(if (ls != null) s.canvasW - Tok.edge else Tok.npTextRight, p), s.heightPx)
-    val artistY: Int = px(if (ls != null) ls.npArtistYLand + dy else b.npArtistY - lift, p)
-    val albumY: Int = px(if (ls != null) ls.npAlbumYLand + dy else b.npAlbumY, p)
-    val fromY: Int = px(if (ls != null) ls.npFromBaselineLand + dy else b.npFromBaseline - lift, p)
-    private val artistTop: Int = artistY - Metrics.ascent(rolePx(Roles.npViewArtist, s, p))
+    val artistY: Int = px(if (ls != null) ls.npArtistYLand + dy else b.npArtistY - lift, p) + drop.artist
+    val albumY: Int = px(if (ls != null) ls.npAlbumYLand + dy else b.npAlbumY, p) + drop.album
+    val fromY: Int = px(if (ls != null) ls.npFromBaselineLand + dy else b.npFromBaseline - lift, p) + drop.from
+    private val artistTop: Int = artistY - Metrics.ascent(rolePx(Roles.npViewArtist, s, p)) - drop.over
     private val fromTop: Int = fromY - Metrics.ascent(rolePx(Roles.sectionLabel, s, p))
 
     val artSide: Int = px(artU, p)
     val artX: Int = px(artXU, p)
-    val artY: Int = px(artTopU, p)
+    val artY: Int = px(artTopU, p) + drop.art
     val btGlyph: Int = px(Tok.npBtGlyph, p)
 
     val bar: NpRect = run {
@@ -82,9 +89,9 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
         NpRect(artX, y0, artX + artSide, y0 + px(Tok.npBarHeight, p))
     }
 
-    val seekBand: NpRect = NpRect(px(seekX0U, p), px(progressU, p), px(seekX1U, p), px(seekBottomU, p))
+    val seekBand: NpRect = NpRect(px(seekX0U, p), px(progressU, p) + drop.art, px(seekX1U, p), px(seekBottomU, p))
 
-    val timeBase: Int = px(progressU + (ls?.npTimeBaselineLand ?: Tok.npTimeBaseline), p)
+    val timeBase: Int = px(progressU + (ls?.npTimeBaselineLand ?: Tok.npTimeBaseline), p) + drop.art
     val timeX64: Int = pen64(artXU, p)
     val timeRight64: Int = pen64(artXU + artU, p)
     val timeWideRight64: Int = pen64(if (ls != null) (artXU + artU + textXU) / HALF else s.w - Tok.edge, p)
@@ -126,7 +133,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
     val markX: Int = if (ls != null) px(s.canvasW - Tok.edge - Tok.npRing, p) + ringD / HALF.toInt() else artX + artSide + px(Tok.tileLGutter, p) + ringD / HALF.toInt()
     val markY: Int = if (ls != null) px(ls.npNextBaselineLand + dy, p) - (ringD + 1) / HALF.toInt() else artY + artSide - (ringD + 1) / HALF.toInt()
     private val markXU: Float = if (ls != null) s.canvasW - Tok.edge - Tok.npRing + Tok.npRing / HALF else Tok.npArtX + b.npArt + Tok.tileLGutter + Tok.npRing / HALF
-    private val markYU: Float = if (ls != null) ls.npNextBaselineLand + dy - Tok.npRing / HALF else b.npArtTop + b.npArt - Tok.npRing / HALF
+    private val markYU: Float = if (ls != null) ls.npNextBaselineLand + dy - Tok.npRing / HALF else b.npArtTop + artDyU + b.npArt - Tok.npRing / HALF
 
     val markClip: Int = if (ls != null) px(s.canvasW - Tok.edge - Tok.npRing - Tok.statusGap, p) else textClip.x1
     val statusClip: Int = px(Tok.npStatusTop + Tok.npStatusHeight, p)
@@ -174,11 +181,11 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
 
     fun titleHit(x: Float, y: Float): Boolean = titleRect.contains(Offset(x, y))
 
-    val artRect: Rect get() = Rect(artXU, artTopU, artXU + artU, artTopU + artU)
+    val artRect: Rect get() = Rect(artXU, artTopU + artDyU, artXU + artU, artTopU + artDyU + artU)
 
     fun artHit(x: Float, y: Float): Boolean = artRect.contains(Offset(x, y))
 
-    val seekRect: Rect get() = Rect(seekX0U, progressU, seekX1U, seekBottomU)
+    val seekRect: Rect get() = Rect(seekX0U, progressU + artDyU, seekX1U, seekBottomU)
 
     fun seekHit(x: Float, y: Float): Boolean = seekRect.contains(Offset(x, y))
 
@@ -198,6 +205,8 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
 
     private val columnU: Float = (artXU + artU + textXU) / HALF
     private val columnX: Int = px(columnU, p)
+
+    fun with(d: NpDrop): NpLayout = if (d == drop) this else NpLayout(s, place, album, d)
 
     fun lineTop(variant: Boolean): Int = if (variant) min(artistTop, fromTop) else artistTop
 
@@ -235,7 +244,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
             next(min(backClip.y1, lineTop)),
             next(artY),
             next(bar.y1),
-            next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p)),
+            next(px((b.npProgressY + artDyU + Tok.npTimeBaseline + titleTopU) / HALF, p)),
             next(px(b.npTitleY + Tok.npNextDrop / THIRD, p)),
             next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p)),
             next(h),
@@ -249,8 +258,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
         val half = HALF.toInt()
         val ap = rolePx(Roles.npViewArtist, s, p)
         val lp = rolePx(Roles.npViewAlbum, s, p)
-        var top = artistY - Metrics.ascent(ap)
-        if (variant) top = min(top, fromY - Metrics.ascent(rolePx(Roles.sectionLabel, s, p)))
+        val top = lineTop(variant)
         val mid = (artistY + Metrics.descent(ap) + albumY - Metrics.ascent(lp) + 1) / half
         var last = 0
         fun next(v: Int): Int {
@@ -270,7 +278,7 @@ class NpLayout(val s: Scale, place: NpRingPlace = NpRingPlace.AboveBar, album: B
         val eArt = next(artY)
         val eBar0 = next(bar.y0)
         val eBar1 = next(bar.y1)
-        val eTime = next(px((b.npProgressY + Tok.npTimeBaseline + titleTopU) / HALF, p))
+        val eTime = next(px((b.npProgressY + artDyU + Tok.npTimeBaseline + titleTopU) / HALF, p))
         val eTitle = next(px(b.npTitleY + Tok.npNextDrop / THIRD, p))
         val eRing = next(px(ringYU - Tok.npRing / HALF - Tok.npRingStroke, p))
         val eEnd = next(h)

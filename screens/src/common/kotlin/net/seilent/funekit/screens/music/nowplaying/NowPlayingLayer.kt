@@ -81,7 +81,7 @@ fun npPartAt(m: NowPlayingModel, halves: List<NpHalf>, x: Float, y: Float, now: 
     return m.partAt(h.g, h.ux(x), h.uy(y), now)?.id
 }
 
-class NpTouch(private val m: NowPlayingModel, private val halves: List<NpHalf>, private val act: (NpAct) -> Unit, private val seek: (Long) -> Unit, private val artHold: () -> Boolean = { false }) {
+class NpTouch(private val m: NowPlayingModel, private val halves: () -> List<NpHalf>, private val act: (NpAct) -> Unit, private val seek: (Long) -> Unit, private val artHold: () -> Boolean = { false }) {
     private var fresh = false
     private var cur: NpHalf? = null
 
@@ -92,7 +92,7 @@ class NpTouch(private val m: NowPlayingModel, private val halves: List<NpHalf>, 
     fun at(x: Float, y: Float, now: Long) {
         if (fresh) {
             fresh = false
-            val h = halves.at(x, y)
+            val h = halves().at(x, y)
             cur = h
             if (h != null) m.down(h.g, h.ux(x), h.uy(y), now) else m.wake(now)
             return
@@ -208,6 +208,8 @@ fun NowPlayingLayer(
     val variant = m.variant
     val faces = m.faces()
     val inks = remember(shown, variant, measures, faces) { measures.map { it.ink(shown, variant, faces) } }
+    val placed = remember(halves, inks) { halves.zip(inks) { h, k -> h.placed(k.g) } }
+    val placedNow by rememberUpdatedState(placed)
     val times by remember(m, halves, clock) {
         derivedStateOf {
             val t = clock()
@@ -219,11 +221,11 @@ fun NowPlayingLayer(
     val act by rememberUpdatedState(onAct)
     val seek by rememberUpdatedState(onSeek)
     val artHold by rememberUpdatedState(onArtHold)
-    val touch = remember(m, halves) { NpTouch(m, halves, { act(it) }, { seek(it) }, { artHold() }) }
+    val touch = remember(m, halves) { NpTouch(m, { placedNow }, { act(it) }, { seek(it) }, { artHold() }) }
     val liveNow by rememberUpdatedState(live)
     val owner = remember { Any() }
     LaunchedEffect(m, owner, bandX) {
-        snapshotFlow { if (liveNow && !m.lyricsShown() && m.seekShown()) seekEdges(halvesNow.holding(NpPart.Times), bandX) else null }.collect { m.band(owner, it) }
+        snapshotFlow { if (liveNow && !m.lyricsShown() && m.seekShown()) seekEdges(placedNow.holding(NpPart.Times), bandX) else null }.collect { m.band(owner, it) }
     }
     DisposableEffect(m, owner) { onDispose { m.band(owner, null) } }
     val page = rememberGraphicsLayer()
@@ -313,7 +315,7 @@ fun NowPlayingLayer(
                     NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh, { visibleNow }) { k }
                 } else {
                     Canvas(full) {
-                        halves.forEachIndexed { i, h ->
+                        placed.forEachIndexed { i, h ->
                             val t = text.value[i]
                             npHalf(h) {
                                 fun drawArt() { if (NpPart.Art in h.parts) npArt(h.g, art, variant, k, artFade.value, t.covers) }
@@ -324,7 +326,7 @@ fun NowPlayingLayer(
                             }
                         }
                     }
-                    Canvas(full) { halves.forEach { h -> if (NpPart.Mark in h.parts) npHalf(h) { npMark(h.g, mark.value, k, null) } } }
+                    Canvas(full) { placed.forEach { h -> if (NpPart.Mark in h.parts) npHalf(h) { npMark(h.g, mark.value, k, null) } } }
                     if (drawn != null) DisposableEffect(drawn, visible) { onDispose { drawn.clear() } }
                     val drew: ((NpTimes) -> Unit)? = if (drawn == null) {
                         null
@@ -338,7 +340,7 @@ fun NowPlayingLayer(
                         }
                     }
                     Canvas(full) {
-                        halves.forEachIndexed { i, h ->
+                        placed.forEachIndexed { i, h ->
                             val t = text.value[i]
                             if (NpPart.Times in h.parts) {
                                 npHalf(h) { npTimeBand(h.g, time[i], t.shown.durationMs, accent, k, null) }
@@ -361,7 +363,7 @@ fun NowPlayingLayer(
                         ),
                         if (live) 0 else HIDDEN,
                         name = { NP_ID },
-                        part = { o -> npPartAt(m, halves, o.x - bandX, o.y, now()) },
+                        part = { o -> npPartAt(m, placedNow, o.x - bandX, o.y, now()) },
                     ),
                 )
             }

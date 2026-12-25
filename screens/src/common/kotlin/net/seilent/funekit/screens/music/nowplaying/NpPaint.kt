@@ -82,7 +82,7 @@ fun npNextRole(s: NpLayout, variant: Boolean): Role = if (variant) Roles.npCount
 
 fun npTimeRole(s: NpLayout): Role = Roles.npViewTime
 
-class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Word, val next: List<Word>, val from: Word, val faces: Map<String, Word> = emptyMap())
+class NpInk(val shown: NpShown, val artist: Word, val album: Word, val title: Word, val next: List<Word>, val from: Word, val g: NpLayout, val faces: Map<String, Word> = emptyMap())
 
 class NpMeasure(val g: NpLayout, val measurer: TextMeasurer, val fonts: FontFamily.Resolver, val density: Density, val covers: Covers?) {
     fun word(t: String, r: Role): Word = measurer.word(t, r, roleStyle(r, g.s, density, Ink.white, ppu = g.p), fonts, density, covers, g.s.board.fontHanMinPx)
@@ -96,6 +96,7 @@ class NpMeasure(val g: NpLayout, val measurer: TextMeasurer, val fonts: FontFami
             word(n.title, Roles.npViewTitle),
             (0 until g.nextLines).map { word(n.nextLine(it), nr) },
             word(n.from, npFromRole(g)),
+            g,
             faces.associateWith { word(it, Roles.npRingText(g.s.board)) },
         )
     }
@@ -537,13 +538,14 @@ class NpZoom(val k: Float, val x: Float, val y: Float)
 private fun DrawScope.zoomCut(z: NpZoom, c: NpRect, block: DrawScope.() -> Unit) =
     clipRect(ceil(c.x0 * z.k + (z.x - z.x * z.k)), ceil(c.y0 * z.k + (z.y - z.y * z.k)), floor(c.x1 * z.k + (z.x - z.x * z.k)), floor(c.y1 * z.k + (z.y - z.y * z.k)), block = block)
 
-private data class NpViewKey(val shown: NpShown, val playing: Boolean, val variant: Boolean)
+private data class NpViewKey(val shown: NpShown, val playing: Boolean, val variant: Boolean, val halves: List<NpHalf>)
 
 class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, private val lyricHalf: Boolean = true) {
     private var key: NpShown? = null
     private var keyVariant = false
     private var keyFaces: List<String> = emptyList()
     private var held: NpInk? = null
+    private var half: NpHalf? = null
     private var times: NpTimes? = null
     private var timeInk: NpTimeInk? = null
     private val table by lazy { LyricTable.of(measure.g.s) }
@@ -623,6 +625,11 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
 
     fun shownInk(now: Long): NpInk = held ?: ink(now)
 
+    internal fun placed(h: NpHalf, now: Long): NpHalf {
+        val g = shownInk(now).g
+        return half?.takeIf { it.g === g } ?: h.placed(g).also { half = it }
+    }
+
     fun shownTime(now: Long): NpTimeInk = timeInk ?: time(now, npNanosAt(now))
 
     fun time(now: Long, nanos: Long): NpTimeInk {
@@ -682,7 +689,7 @@ class NpPaint(
     private var bandsOwner: Any? = null
     private var bandsAt = -1L
     private var bandsFrom = -1L
-    private var bandsKey: Any? = null
+    private var bandsKey: NpViewKey? = null
     private var bandsSize = IntSize.Zero
     private var bandsCorner = IntOffset.Zero
 
@@ -707,7 +714,8 @@ class NpPaint(
         val out = HashMap<Part, MutableSet<NpRole>>()
         val a = art()
         val lyr = m.lyricsShown()
-        for ((h, k) in halves) {
+        for ((half, k) in halves) {
+            val h = k.placed(half, now)
             val shown = h.parts - NpPart.Back
             val drawn = if (lyr) shown - NP_LYRIC_HIDES else shown
             val boxes = roleBoxes(h.g, npFrame(m, h.g, now, hideFocus()), k.shownInk(now), timesOf(k, now), a, m.variant, drawn)
@@ -795,7 +803,7 @@ class NpPaint(
         if (s.width <= 0 || s.height <= 0) return
         val held = bandsLayer != null && bandsOwner === owner && bandsAt == at && bandsFrom == from && bandsSize == s && bandsCorner == k
         if (held && !fresh) return
-        val key = NpViewKey(m.shown, m.phone?.playing ?: m.state.playing, m.variant)
+        val key = NpViewKey(m.shown, m.phone?.playing ?: m.state.playing, m.variant, halves.map { (h, ink) -> ink.placed(h, now) })
         if (held && bandsKey == key) return
         layer.compositingStrategy = CompositingStrategy.Offscreen
         layer.record(s) { translate(k.x.toFloat(), k.y.toFloat()) { page(now, null) { it - NpPart.Status } } }
@@ -815,11 +823,12 @@ class NpPaint(
     }
 
     fun DrawScope.npBandZoom(band: NpWakeBand, a: Float, zoom: (NpLayout) -> NpZoom) {
-        val lay = bandsLayer
-        if (a <= 0f || lay == null) return
+        val lay = bandsLayer ?: return
+        val key = bandsKey ?: return
+        if (a <= 0f) return
         val k = bandsCorner
         val open = k.x > 0 || k.y > 0
-        for ((h, _) in halves) {
+        for (h in key.halves) {
             val shown = h.parts - NpPart.Status
             if (shown.isEmpty()) continue
             val r = h.g.wakeBands(m.variant)[band] ?: continue
@@ -885,7 +894,8 @@ class NpPaint(
     ) {
         val o = corner
         val open = o.x > 0 || o.y > 0
-        for ((h, k) in halves) {
+        for ((half, k) in halves) {
+            val h = k.placed(half, now)
             val shown = parts(h.parts)
             if (shown.isEmpty()) continue
             val r = if (clip == null) null else clip(h) ?: continue
