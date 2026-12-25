@@ -36,7 +36,7 @@ object Entry {
         if (main == null || Drive.bound == null) return reply(err(Call(uid, null), NO_HOST))
         if (!busy.compareAndSet(false, true)) return reply(err(Call(uid, null), BUSY))
         try {
-            val words = arg.orEmpty().trim()
+            val words = arg.orEmpty().let { if (method == PASTE) it else it.trim() }
             val job = main.async { answer(uid, pid, method, words) }
             var gone = false
             val r = try {
@@ -115,6 +115,7 @@ object Entry {
         "state" -> state(c, b)
         "describe" -> describeReply(c, b)
         "typing" -> typing(c, b)
+        PASTE -> paste(c, b, words)
         "keys" -> keysReply(c, b)
         "tree" -> tree(c, b, words)
         "wait" -> waitReply(c, b, words)

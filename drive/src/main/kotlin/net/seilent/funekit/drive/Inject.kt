@@ -58,8 +58,8 @@ private const val NOT_AIMED = "not-aimed"
 private const val STILL_DOWN = "still-down"
 private const val FREE_MS = 2000L
 private const val SHIFT = "SHIFT+"
+private const val COLON = "COLON"
 private const val SHIFT_META = KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
-private const val NOT_FOCUSED = "not-focused"
 private const val NOT_ADMITTED = "not-admitted"
 private const val MS = "ms="
 private const val KEY_UP = "keyup"
@@ -67,7 +67,9 @@ private const val KEY_DOWN = "key-down"
 
 private val TEXT_KEYS = ('A'..'Z').associate { "$it" to KeyEvent.KEYCODE_A + (it - 'A') } +
     ('0'..'9').associate { "$it" to KeyEvent.KEYCODE_0 + (it - '0') } +
-    ("SPACE" to KeyEvent.KEYCODE_SPACE) + ("DEL" to KeyEvent.KEYCODE_DEL)
+    ("SPACE" to KeyEvent.KEYCODE_SPACE) + ("DEL" to KeyEvent.KEYCODE_DEL) +
+    ("PERIOD" to KeyEvent.KEYCODE_PERIOD) + ("SLASH" to KeyEvent.KEYCODE_SLASH) +
+    (COLON to KeyEvent.KEYCODE_SEMICOLON) + ("MINUS" to KeyEvent.KEYCODE_MINUS)
 
 private val PAD_KEYS = mapOf(
     "DPAD_UP" to KeyEvent.KEYCODE_DPAD_UP,
@@ -173,7 +175,7 @@ object Inject {
             val r = BufferedReader(InputStreamReader(System.`in`, Charsets.UTF_8))
             while (true) {
                 val line = try {
-                    r.readLine()?.trim()
+                    r.readLine()?.let { if (it.startsWith("$PASTE ")) it else it.trim() }
                 } catch (e: IOException) {
                     null
                 }
@@ -231,6 +233,7 @@ object Inject {
             }
             "do" -> gesture(rest)
             "key" -> key(rest)
+            PASTE -> drive(PASTE, line.substringAfter(' ', ""))
             "show" -> show(rest)
             "lift" -> lift()
             "free" -> free()
@@ -665,7 +668,7 @@ object Inject {
         val plain = KEYS[n]?.takeIf { !shift || n.length == 1 && n[0] in 'A'..'Z' }
         val host = if (plain == null && own) HostKey.entries.firstOrNull { it.name == k } else null
         val code = plain ?: host?.code ?: return json { name("err").value("refused $k") }
-        val meta = if (shift) SHIFT_META else 0
+        val meta = if (shift || n == COLON) SHIFT_META else 0
         if (n in TEXT_KEYS) {
             val read = drive("typing", null)
             val r = parse(read)

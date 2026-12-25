@@ -3,8 +3,13 @@ package net.seilent.funekit.drive
 import android.util.JsonWriter
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import net.seilent.funekit.kit.Menu
@@ -23,6 +28,8 @@ internal const val PAGE_CHARS = 96 * 1024
 private const val NODE_CHARS = 160
 private const val SHEET_ITEM = "sheet/item/"
 private const val NO_ROW = -1
+private const val ART_BROWSE = "art.browse"
+private const val PASTE_MAX = 512
 internal const val SCROLL = "scroll"
 internal const val SCROLL_END = "end"
 internal const val SCROLL_START = "start"
@@ -427,10 +434,36 @@ internal fun describeReply(c: Call, b: Bound): String {
     }
 }
 
+private fun browsing(b: Bound): Boolean {
+    if (!calm(b, null) || b.host.stack?.taken != false || b.host.hostOverlay()) return false
+    val m = b.host.music?.let(::read) ?: return false
+    return m.page == ART_BROWSE && m.searchOpen && !m.saverTakes
+}
+
+private fun hiddenFocus(n: SemanticsNode): Boolean =
+    n.config.getOrNull(SemanticsProperties.Focused) == true && n.config.contains(SemanticsProperties.HideFromAccessibility) || n.children.any(::hiddenFocus)
+
+private fun editor(b: Bound): View? =
+    b.window.root?.findFocus()?.takeIf { it is RootForTest && it.onCheckIsTextEditor() && hiddenFocus(it.semanticsOwner.unmergedRootSemanticsNode) }
+
+internal fun paste(c: Call, b: Bound, text: String): String {
+    if (text.length !in 1..PASTE_MAX) throw Refusal(BAD_BOUND)
+    if (text.any { it !in ' '..'~' }) throw Refusal("refused $PASTE")
+    val view = if (browsing(b) && b.window.root?.hasWindowFocus() == true) editor(b) else null
+    val link = view?.onCreateInputConnection(EditorInfo()) ?: throw Refusal("refused $NOT_FOCUSED")
+    val took = link.commitText(text, 1)
+    return json {
+        epoch(c)
+        name("length").value(text.length)
+        name("took").value(took)
+    }
+}
+
 internal fun typing(c: Call, b: Bound): String = json {
+    val browse = browsing(b)
     epoch(c)
-    name("entry").value(b.host.stack?.overlay?.let { it.kind == OverKind.Keyboard && !it.closing } == true)
-    name("field").value(AndroidScreens.typing)
+    name("entry").value(browse || b.host.stack?.overlay?.let { it.kind == OverKind.Keyboard && !it.closing } == true)
+    name("field").value(if (browse) editor(b) != null else AndroidScreens.typing)
     name("window").value(b.window.root?.hasWindowFocus() == true)
 }
 

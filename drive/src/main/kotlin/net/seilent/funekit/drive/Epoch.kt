@@ -13,6 +13,8 @@ internal const val BUSY = "busy"
 internal const val AWAY = "away"
 internal const val UNKNOWN = "unknown"
 internal const val BAD_BOUND = "bad-bound"
+internal const val NOT_FOCUSED = "not-focused"
+internal const val PASTE = "paste"
 private const val NEVER = Long.MIN_VALUE
 
 internal class Refusal(val code: String) : Exception(code)
