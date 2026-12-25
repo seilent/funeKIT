@@ -221,8 +221,8 @@ internal class SaverBreaks(val letter: BooleanArray, val word: BooleanArray, val
 
 private fun thai(c: Char): Boolean = c in '\u0E00'..'\u0E7F'
 
-internal fun saverBreaks(s: String): SaverBreaks? {
-    val (stop, ends) = breakEnds(s) ?: return null
+internal fun saverBreaks(s: String): SaverBreaks {
+    val (stop, ends) = breakEnds(s)
     val b = utf8(s)
     val out = SaverBreaks(BooleanArray(b.size), BooleanArray(b.size), BooleanArray(b.size))
     val o = Utf8Next(0, 0)
@@ -240,9 +240,9 @@ internal fun saverBreaks(s: String): SaverBreaks? {
 
 internal fun bytesOf(b: ByteArray, b0: Int, b1: Int): String = b.decodeToString(b0, b1)
 
-internal fun letterEnd(b: ByteArray, at: Int, br: SaverBreaks?): Int {
+internal fun letterEnd(b: ByteArray, at: Int, br: SaverBreaks): Int {
     var p = clusterEnd(b, at)
-    while (br != null && p < b.size && !br.letter[p] && !blankCp(cpAt(b, p)) && !repeatCp(cpAt(b, p))) p = clusterEnd(b, p)
+    while (p < b.size && !br.letter[p] && !blankCp(cpAt(b, p)) && !repeatCp(cpAt(b, p))) p = clusterEnd(b, p)
     return p
 }
 

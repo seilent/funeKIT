@@ -57,10 +57,9 @@ private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {
     return out
 }
 
-internal fun breakEnds(s: String): Pair<IntArray, IntArray>? {
-    if (s.none(::spaceless)) return null
+internal fun breakEnds(s: String): Pair<IntArray, IntArray> {
     val stop = stops(s)
-    return stop to wordEnds(s, 0, s.length, stop)
+    return stop to if (s.any(::spaceless)) wordEnds(s, 0, s.length, stop) else IntArray(s.length)
 }
 
 private fun pointEnd(s: String, p: Int): Int = p + charCount(s.codeAt(p))

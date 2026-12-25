@@ -104,7 +104,7 @@ internal fun SaverScenes.breakAt(w: Verse, lay: SaverLayout, st: SaverStyle, b0:
     val at = ArrayList<Int>()
     var b = clusterEnd(s, b0)
     while (b < b1) {
-        if (br == null || br.letter[b]) at += b
+        if (br.letter[b]) at += b
         b = clusterEnd(s, b)
     }
     var lo = -1
@@ -134,7 +134,7 @@ internal fun SaverScenes.breakAt(w: Verse, lay: SaverLayout, st: SaverStyle, b0:
         i += way
     }
     i = k
-    while (br != null && i >= 0 && i < at.size && pick < 0) {
+    while (i >= 0 && i < at.size && pick < 0) {
         if (br.word[at[i]]) {
             if (len(i) * TWO < full) break
             pick = i

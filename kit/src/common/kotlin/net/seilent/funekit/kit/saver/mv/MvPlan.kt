@@ -124,7 +124,7 @@ internal fun mvNorm(v: String): String {
     return o.toString()
 }
 
-internal fun mvCut(s: String, br: SaverBreaks?): Int {
+internal fun mvCut(s: String, br: SaverBreaks): Int {
     val b = utf8(s)
     var best = 0
     var word = 0
@@ -143,12 +143,12 @@ internal fun mvCut(s: String, br: SaverBreaks?): Int {
         val c = o.cp
         val cjk = cjkCp(c)
         val d = abs(at.toLong() * TWO - b.size)
-        if (at > 0 && !blankCp(c) && (br == null || br.letter[at])) {
+        if (at > 0 && !blankCp(c) && br.letter[at]) {
             if (d < near) {
                 near = d
                 mid = at
             }
-            if (br != null && br.word[at] && d < close) {
+            if (br.word[at] && d < close) {
                 close = d
                 word = at
             }

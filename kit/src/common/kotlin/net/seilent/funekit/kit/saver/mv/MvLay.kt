@@ -273,7 +273,7 @@ private inline fun partition(n: Int, holds: (Int) -> Boolean): Int {
     return lo
 }
 
-internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy<SaverBreaks?>, width: Int, out: ArrayList<MvRow>): Boolean {
+internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy<SaverBreaks>, width: Int, out: ArrayList<MvRow>): Boolean {
     out.clear()
     val b = utf8(s)
     val wide = width.toLong() * SUB
@@ -335,9 +335,9 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
                 p = o.at
                 val c = o.cp
                 val cjk = cjkCp(c)
-                if (q > b0 && !blankCp(c) && !markCp(c) && (br == null || br.letter[q])) {
+                if (q > b0 && !blankCp(c) && !markCp(c) && br.letter[q]) {
                     any += q
-                    if (br != null && br.word[q]) word += q
+                    if (br.word[q]) word += q
                     if (blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk) edge += q
                 }
                 if (q == b0) next = p
@@ -371,7 +371,7 @@ internal fun mvDots(glyphs: SaverGlyphs, st: SaverStyle, t: String, width: Int):
         val q = p
         utf8Next(b, p, o)
         p = o.at
-        if (q > 0 && !blankCp(o.cp) && !markCp(o.cp) && (br == null || br.letter[q])) at += q
+        if (q > 0 && !blankCp(o.cp) && !markCp(o.cp) && br.letter[q]) at += q
     }
     fun dots(q: Int): String {
         val k = trimmed(b, 0, q)
@@ -712,7 +712,7 @@ internal fun mvLay(
     }
     val kindY = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS))
     val below = if (sub.isEmpty()) 0 else sp
-    fun split(r: List<MvRow>): Boolean = r.size > 1 && breaks.value?.let { br -> r.any { br.split[it.b] } } == true
+    fun split(r: List<MvRow>): Boolean = r.size > 1 && r.any { breaks.value.split[it.b] }
     fun layRows(wide: Int) {
         var held = vert
         cut = false
