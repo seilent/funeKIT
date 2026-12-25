@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import net.seilent.funekit.Case
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.roundHalfUp
@@ -19,6 +20,7 @@ import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.cased
 import net.seilent.funekit.kit.chrome
 import net.seilent.funekit.kit.motion.ContentForm
 import net.seilent.funekit.kit.motion.MorphKind
@@ -347,7 +349,7 @@ fun PagePaint.bandsAt(): Bands? {
 
 private fun PagePaint.restBand(): IntArray = intArrayOf(clipTopPx(), max(bottom, clipTopPx() + 1))
 
-internal fun foldWord(s: String): String = CharArray(s.length) { val c = s[it]; if (c in 'A'..'Z') c + ('a' - 'A') else c }.concatToString()
+internal fun foldWord(s: String): String = cased(cased(s, Case.Lower), Case.Upper)
 
 fun PagePaint.bandsOrRest(): Bands = bandsAt() ?: Bands(-1, restBand(), IntArray(1), 0f)
 

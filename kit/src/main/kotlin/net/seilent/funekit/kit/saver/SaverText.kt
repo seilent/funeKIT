@@ -213,7 +213,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
         val n = at.size
         val starts = at.toIntArray()
         val bytes = IntArray(n + 1)
-        for (k in 0 until n) bytes[k + 1] = bytes[k] + utf8(up.substring(starts[k], if (k + 1 < n) starts[k + 1] else up.length)).size
+        for (k in 0 until n) bytes[k + 1] = bytes[k] + utf8(s.substring(starts[k], if (k + 1 < n) starts[k + 1] else s.length)).size
         val face = IntArray(n) { k -> faceOf(st, t.codePointAt(starts[k])) }
         val level = ByteArray(n) { k -> lv[starts[k]] }
         val dir = IntArray(n) { k -> UCharacter.getDirection(up.codePointAt(starts[k])) }
@@ -445,8 +445,9 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
             at += b
             ch += i
             cp += c
-            b += utf8(String(Character.toChars(c))).size
-            i += Character.charCount(c)
+            val next = i + Character.charCount(c)
+            b += utf8(s.substring(i, next)).size
+            i = next
         }
         at += b
         ch += text.length
@@ -515,7 +516,7 @@ class SaverText(fonts: FontFamily.Resolver, private val hanMinPx: Float) : Saver
                     i = j
                     continue
                 }
-                val r = run(st, text.substring(ch[i], ch[j]))
+                val r = run(st, s.substring(ch[i], ch[j]))
                 var asc = 0
                 var desc = 0
                 if (r.g.isNotEmpty()) {

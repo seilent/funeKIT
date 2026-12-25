@@ -12,6 +12,7 @@ import net.seilent.funekit.Fonts
 import net.seilent.funekit.Role
 import net.seilent.funekit.Scale
 import net.seilent.funekit.core.roundHalfUp
+import net.seilent.funekit.gen.Cases
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.textPx
 import kotlin.math.ceil
@@ -23,6 +24,7 @@ private const val DEEP = 594
 private const val EM = 2048
 private const val HALF = 2
 private const val WHITE = 0xFFFFFFFFL
+private const val PLAIN_END = 0x80
 
 object Metrics {
     fun ascent(px: Int): Int = ceil(ASCENT.toDouble() * px / EM).toInt()
@@ -61,8 +63,8 @@ object Ink {
 fun cased(text: String, role: Role): String = cased(text, role.case)
 
 internal fun cased(text: String, case: Case): String = when (case) {
-    Case.Lower -> buildString(text.length) { for (c in text) append(if (c in 'A'..'Z') c.lowercaseChar() else c) }
-    Case.Upper -> buildString(text.length) { for (c in text) append(if (c in 'a'..'z') c.uppercaseChar() else c) }
+    Case.Lower -> buildString(text.length) { for (c in text) append(if (c.code >= PLAIN_END) Cases.lower(c) else if (c in 'A'..'Z') c.lowercaseChar() else c) }
+    Case.Upper -> buildString(text.length) { for (c in text) append(if (c.code >= PLAIN_END) Cases.upper(c) else if (c in 'a'..'z') c.uppercaseChar() else c) }
     Case.Mixed -> text
 }
 
