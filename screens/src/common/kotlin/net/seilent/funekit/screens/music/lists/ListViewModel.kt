@@ -1,7 +1,6 @@
 package net.seilent.funekit.screens.music.lists
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
@@ -38,8 +37,7 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
     val pane = ListPane().also { it.paging = paging }
     var head: Row? = null
     val track: RowTrack get() = pane.track
-    var total by mutableIntStateOf(0)
-        private set
+    val total: Int get() = paging.window?.total ?: 0
     var loaded by mutableStateOf(false)
         private set
     var current by mutableStateOf<Long?>(null)
@@ -85,10 +83,9 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
 
     suspend fun show(v: LibraryView, first: Int, last: Int) {
         paging.show(v, max(0, first), last)
-        val n = paging.window?.total ?: 0
+        val n = total
         if (!loaded) {
             loaded = true
-            total = n
             pane.go(n, row = 0)
             if (n > 0) pane.focus.set(0, n, 0L, false)
             poke()
@@ -111,9 +108,8 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
             if (seen == k) seen = was
             throw e
         }
-        val n = paging.window?.total ?: 0
+        val n = total
         loaded = true
-        total = n
         pane.reset()
         if (n == 0) {
             pane.go(0)
