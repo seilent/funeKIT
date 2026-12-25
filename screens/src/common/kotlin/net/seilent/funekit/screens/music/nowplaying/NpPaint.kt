@@ -309,6 +309,7 @@ internal fun npArtFade(m: NowPlayingModel, now: Long): Float {
 private fun glyphOf(name: String): Glyph = when (name) {
     NowPlayingModel.SHUFFLE -> Glyphs.shuffle
     NowPlayingModel.HEART -> Glyphs.heart
+    NowPlayingModel.HEART_BROKEN -> Glyphs.heartBroken
     NowPlayingModel.PLAY -> Glyphs.play
     NowPlayingModel.PAUSE -> Glyphs.pause
     else -> Glyphs.repeat

@@ -36,6 +36,7 @@ import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.PadKey
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Favorites
+import net.seilent.funekit.api.Heart
 import net.seilent.funekit.api.Library
 import net.seilent.funekit.api.Player
 import net.seilent.funekit.api.PlayerState
@@ -75,6 +76,14 @@ private class RingAsk<T : Any>(val to: T, val track: Long? = null)
 private class RingAsks<T : Any> {
     var now by mutableStateOf<RingAsk<T>?>(null)
     val turn = Mutex()
+}
+
+internal class HeartTurn(val from: Heart?, val to: Heart)
+
+private fun nextHeart(h: Heart, three: Boolean): Heart = when (h) {
+    Heart.None -> Heart.Favorite
+    Heart.Favorite -> if (three) Heart.Disliked else Heart.None
+    Heart.Disliked -> if (three) Heart.None else Heart.Favorite
 }
 
 enum class NpAct { None, Back, Queue, Favorite, Lyrics, LyricsSheet, Controls, Shuffle, Repeat, Toggle, Info, LyricsOther, SkipBack, Speed, SkipAhead }
@@ -166,8 +175,9 @@ class NowPlayingModel {
     private var facesHeld: List<String> = emptyList()
     var phone: PhoneTrack? by mutableStateOf(null)
         private set
-    var favorite by mutableStateOf(false)
-    private var heartTrack: Long? = null
+    var heart by mutableStateOf(Heart.None)
+        private set
+    private var heartTrack: Long? by mutableStateOf(null)
     private var heartEdits = 0
     var mark by mutableStateOf(false)
     var art: ImageBitmap? by mutableStateOf(null)
@@ -224,7 +234,7 @@ class NowPlayingModel {
     private var asked by mutableStateOf<SeekAsk?>(null)
     private val shuffles = RingAsks<Boolean>()
     private val repeats = RingAsks<Repeat>()
-    private val hearts = RingAsks<Boolean>()
+    private val hearts = RingAsks<Heart>()
     private val phoneShuffles = RingAsks<Boolean>()
     private val phoneRepeats = RingAsks<PhoneRepeat>()
     private var inputAt = 0L
@@ -627,7 +637,7 @@ class NowPlayingModel {
         return when (i) {
             0 -> shuffleOn
             1 -> repeatOn != Repeat.Off
-            else -> heartOn
+            else -> heartNow != Heart.None
         }
     }
 
@@ -641,7 +651,7 @@ class NowPlayingModel {
         return when (i) {
             0 -> SHUFFLE
             1 -> if (repeatOn == Repeat.One) REPEAT_ONE else REPEAT
-            else -> HEART
+            else -> if (heartNow == Heart.Disliked) HEART_BROKEN else HEART
         }
     }
 
@@ -680,7 +690,10 @@ class NowPlayingModel {
 
     internal val shuffleOn: Boolean get() = shuffles.now?.to ?: state.shuffle
     internal val repeatOn: Repeat get() = repeats.now?.to ?: state.repeat
-    internal val heartOn: Boolean get() = hearts.now?.takeIf { it.track == shown.track }?.to ?: favorite
+    internal val heartKnown: Boolean get() = heartTrack == shown.track || hearts.now?.track == shown.track
+    internal val heartNow: Heart
+        get() = hearts.now?.takeIf { it.track == shown.track }?.to
+            ?: if (heart == Heart.Disliked && heartTrack != shown.track) Heart.None else heart
 
     private suspend fun <T : Any, R> asking(r: RingAsks<T>, ask: RingAsk<T>, send: suspend () -> R): R {
         r.now = ask
@@ -732,34 +745,36 @@ class NowPlayingModel {
 
     internal suspend fun repeatPhone(to: PhoneRepeat, call: (PhoneRepeat) -> Unit) = phoneMode(phoneRepeats, to, call) { it.repeat }
 
-    internal fun heartIs(track: Long?, on: Boolean?) {
+    internal fun heartIs(track: Long?, h: Heart?) {
         if (track != shown.track) return
-        favorite = on == true
-        heartTrack = track.takeIf { on != null }
+        heart = h ?: Heart.None
+        heartTrack = track.takeIf { h != null }
     }
 
     internal suspend fun heartRead(f: Favorites, track: Long) {
         val edits = heartEdits
-        val on = quietly { f.has(track) }
-        if (heartEdits == edits) heartIs(track, on)
+        val h = quietly { f.heart(track) }
+        if (heartEdits == edits) heartIs(track, h)
     }
 
-    private suspend fun heartTurn(f: Favorites, track: Long): Boolean {
-        val on = f.toggle(track)
+    private suspend fun heartTurn(f: Favorites, track: Long, from: Heart?, to: Heart?): HeartTurn {
+        val now = if (to != null) to.also { f.setHeart(track, it) } else if (f.toggle(track)) Heart.Favorite else Heart.None
         if (track == shown.track) heartEdits++ else if (heartTrack == track) heartTrack = null
-        heartIs(track, on)
-        return on
+        heartIs(track, now)
+        return HeartTurn(from, now)
     }
 
-    internal suspend fun heart(f: Favorites, track: Long): Boolean? {
+    internal suspend fun heart(f: Favorites, track: Long): HeartTurn? {
+        val three = f.dislikes.value
         if (heartTrack != track) heartRead(f, track)
-        if (heartTrack != track) return heartTurn(f, track)
-        val ask = RingAsk(!heartOn, track)
+        val was = hearts.now?.takeIf { it.track == track }?.to ?: if (heartTrack == track) heart else if (three) f.heart(track) else null
+        if (was == null) return heartTurn(f, track, null, null)
+        val ask = RingAsk(nextHeart(was, three), track)
         return asking(hearts, ask) {
             val newer = hearts.now?.takeIf { it !== ask && it.track == track } != null
             if (newer) return@asking null
-            val at = if (heartTrack == track) favorite else quietly { f.has(track) }
-            if (at == ask.to) null else heartTurn(f, track)
+            val at = if (heartTrack == track) heart else quietly { f.heart(track) }
+            if (at == ask.to) null else heartTurn(f, track, at ?: was, ask.to.takeIf { three })
         }
     }
 
@@ -1095,6 +1110,7 @@ class NowPlayingModel {
         const val REPEAT = "repeat"
         const val REPEAT_ONE = "repeatOne"
         const val HEART = "heart"
+        const val HEART_BROKEN = "heartBroken"
         const val BACK_FACE = "-30"
         const val AHEAD_FACE = "+30"
         const val PLAY = "play"

@@ -3735,23 +3735,26 @@ class MusicHost<S : Any> internal constructor(
 
     internal fun npArtHold(): Boolean = npSeekLive() && !stack.taken && !npSongArt && app.npArtHold()
 
+    private fun dislikes(): Boolean = src?.favorites?.dislikes?.value == true
+
     fun openNpKeys(): Boolean {
         if (stack.phase != Phase.Rest || stack.overlay != null || stack.top?.let(::isNp) != true || (src == null && phone == null)) return false
         val local = !np.variant && npInfoTrack(np) != null
         val word = !local && (np.variant || np.shown.title.isEmpty())
         val art = if (np.variant) emptyList() else app.npKeyArt()
-        val words = npKeyWords(np, local, offsetShown(), art.map { it.word })
+        val words = npKeyWords(np, local, offsetShown(), art.map { it.word }, dislikes())
+        val of = np.shown.track
         np.cancelTouch()
         val title = if (word) NOW_PLAYING else np.shown.title
-        return openMenu(MenuForm.Sheet, title, words, false, -1, 0, false, { i -> npKeyPick(words.getOrNull(i), art) }, mixedTitle = !word, kind = if (word) "" else SheetKind.Song.word) != null
+        return openMenu(MenuForm.Sheet, title, words, false, -1, 0, false, { i -> npKeyPick(words.getOrNull(i), art, of) }, mixedTitle = !word, kind = if (word) "" else SheetKind.Song.word) != null
     }
 
-    private fun npKeyPick(w: String?, art: List<NpKeyVerb>): Boolean {
+    private fun npKeyPick(w: String?, art: List<NpKeyVerb>, of: Long?): Boolean {
         if (w == null) return true
         val a = when {
             w.startsWith(KEY_REPEAT) -> NpAct.Repeat
             w.startsWith(KEY_SHUFFLE) -> NpAct.Shuffle
-            w == FAV_ADD || w == FAV_REMOVE -> NpAct.Favorite
+            np.shown.track == of && w == npHeartWord(np, dislikes()) -> NpAct.Favorite
             else -> null
         }
         if (a != null) {

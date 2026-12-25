@@ -16,6 +16,7 @@ import net.seilent.funekit.Kit
 import net.seilent.funekit.api.ArtRef
 import net.seilent.funekit.api.Busy
 import net.seilent.funekit.api.Disconnected
+import net.seilent.funekit.api.Heart
 import net.seilent.funekit.api.LibraryState
 import net.seilent.funekit.api.Listing
 import net.seilent.funekit.api.Lyrics
@@ -31,6 +32,7 @@ import net.seilent.funekit.kit.art.largeArt
 import net.seilent.funekit.kit.np.NpLayout
 import net.seilent.funekit.kit.stack.Turn
 import net.seilent.funekit.screens.music.MusicSource
+import net.seilent.funekit.screens.music.nowplaying.HeartTurn
 import net.seilent.funekit.screens.music.nowplaying.NowPlayingModel
 import net.seilent.funekit.screens.music.nowplaying.NpAct
 import net.seilent.funekit.screens.music.nowplaying.NpFeed
@@ -51,11 +53,14 @@ import net.seilent.funekit.screens.music.overlay.listEdit
 
 const val FAV_ADDED = "added to favorites"
 const val FAV_REMOVED = "removed from favorites"
+const val DISLIKED = "disliked"
+const val DISLIKE_REMOVED = "dislike removed"
 private const val SKIP_MS = 30000L
 
 private val noState = MutableStateFlow(PlayerState())
 private val noLibrary = MutableStateFlow(LibraryState())
 private val noRevision = MutableStateFlow(0L)
+private val noDislikes = MutableStateFlow(false)
 
 fun playOf(feed: NpFeed?): Play = when (feed) {
     is NpFeed.Own -> if (feed.state.queueSize == 0) Play.None else if (feed.state.playing) Play.Playing else Play.Paused
@@ -178,6 +183,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
     val library by (src?.library?.state ?: noLibrary).collectAsState()
     val lyricsRevision by (src?.lyrics?.revision ?: noRevision).collectAsState()
     val favoritesRevision by (src?.favorites?.revision ?: noRevision).collectAsState()
+    val dislikes by (src?.favorites?.dislikes ?: noDislikes).collectAsState()
     val phoneRevision by (phoneLyrics?.revision ?: noRevision).collectAsState()
     val pick = Variant.pick(if (src != null) own else null, phone?.track)
     val edge = (pick is NpFeed.Phone) != np.variant
@@ -227,7 +233,7 @@ fun NowPlayingFeed(np: NowPlayingModel, g: NpLayout, src: MusicSource?, phone: P
         npQueueRead(np, source, s, key, log, now)
     }
     val track = np.shown.track
-    LaunchedEffect(track, src, np.variant, np.lyricsView, lyricsRevision, favoritesRevision, phoneLyrics, phoneRevision) {
+    LaunchedEffect(track, src, np.variant, np.lyricsView, lyricsRevision, favoritesRevision, dislikes, phoneLyrics, phoneRevision) {
         val source = src
         val pl = phoneLyrics
         val p = np.phone
@@ -324,6 +330,12 @@ suspend fun npSkip(d: Int, np: NowPlayingModel, src: MusicSource?, phone: PhoneS
     if (d > 0) player.next() else player.prev()
 }
 
+private fun heartToast(t: HeartTurn): String = when (t.to) {
+    Heart.Favorite -> FAV_ADDED
+    Heart.Disliked -> DISLIKED
+    Heart.None -> if (t.from == Heart.Disliked) DISLIKE_REMOVED else FAV_REMOVED
+}
+
 suspend fun npAct(a: NpAct, np: NowPlayingModel, src: MusicSource?, phone: PhoneSession?, toast: Toast, now: () -> Long) {
     if (np.variant) {
         val p = phone ?: return
@@ -340,13 +352,12 @@ suspend fun npAct(a: NpAct, np: NowPlayingModel, src: MusicSource?, phone: Phone
         NpAct.Favorite -> {
             val t = np.shown.track ?: return
             val title = np.shown.title
-            var on: Boolean? = null
-            listEdit(true, "") { on = np.heart(source.favorites, t) }?.let {
+            var turn: HeartTurn? = null
+            listEdit(true, "") { turn = np.heart(source.favorites, t) }?.let {
                 if (it is SheetDone.Toast) toast.show(now(), it.line, it.title)
                 return
             }
-            val to = on ?: return
-            toast.show(now(), if (to) FAV_ADDED else FAV_REMOVED, title)
+            toast.show(now(), heartToast(turn ?: return), title)
         }
         NpAct.Shuffle -> np.shuffle(source.player)
         NpAct.Repeat -> np.repeat(source.player, nextRepeat(np.repeatOn))
