@@ -24,7 +24,6 @@ import net.seilent.funekit.kit.MenuForm
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.Word
-import net.seilent.funekit.kit.motion.Curves
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penFloor
 import net.seilent.funekit.kit.penPx
@@ -46,6 +45,7 @@ import net.seilent.funekit.screens.settings.FieldPress
 import net.seilent.funekit.screens.settings.FieldSheet
 import net.seilent.funekit.screens.settings.RowAdjust
 import net.seilent.funekit.screens.settings.RowPivot
+import net.seilent.funekit.screens.settings.RowTurn
 import net.seilent.funekit.screens.settings.SettingSheet
 
 private const val HALF = 2
@@ -102,7 +102,10 @@ internal class EqRowInk(
     val accent: Color,
 ) : EqInk
 
-private class Run(val was: Set<String>, val at: Long)
+private class Act(val from: List<EqLine>, var focus: String?) {
+    var answered = false
+    var to: List<EqLine>? = null
+}
 
 private class Opened(val pivot: String, val slot: String, val acts: EqActs)
 
@@ -110,10 +113,8 @@ internal fun eqKey(slot: String, kind: EqKind, band: Int = -1): String = if (kin
 
 class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane {
     override val pivots: State<List<RowPivot<EqLine>>> = derivedStateOf { rows.pivots.value.map { p -> RowPivot(p.name, linesOf(p)) } }
-    private val owed = HashMap<String, Run>()
-    private val runs = HashMap<String, Run>()
+    private val owed = HashMap<String, Act>()
     private val gens = mutableStateMapOf<String, Int>()
-    private var ppu = 0f
     private var open by mutableStateOf<Opened?>(null)
     private var cuts = 0
 
@@ -181,7 +182,9 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         EqPaneLine(eqKey(p.slot, r.kind, r.band), r.kind, r.band, titleOf(p, r), valueOf(p, r), if (r.kind == EqKind.Band) p.bands.getOrNull(r.band) else null)
     }
 
-    private fun keysOf(name: String): Set<String> = pivotNamed(name)?.let { p -> p.rows.map { eqKey(p.slot, it.kind, it.band) }.toSet() } ?: emptySet()
+    private fun linesNow(name: String): List<EqLine> = pivotNamed(name)?.let(::linesOf).orEmpty()
+
+    private fun act(name: String, focus: String? = null) = Act(linesNow(name), focus)
 
     private fun listed(p: EqPivot, l: EqPaneLine): Boolean = p.rows.any { it.kind == l.kind && it.band == l.band }
 
@@ -206,7 +209,6 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val l = line as EqPaneLine
         val s = m.s
         val r = m.rows
-        ppu = s.ppu
         val ts = r.titleStyle
         val vs = r.lightStyle
         val bs = r.boldStyle
@@ -289,30 +291,19 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
     }
 
-    override fun enter(pivot: String, line: EqLine, now: Long): RowEnter {
-        val o = owed[pivot]
-        if (o != null && line.key !in o.was) {
-            owed.remove(pivot)
-            runs[pivot] = o
-        }
-        val run = runs[pivot] ?: return RowEnter.Rest
-        if (line.key in run.was) return RowEnter.Rest
-        val t = (now - run.at).toFloat() / Tok.motion_listChange
-        if (t >= 1f) return RowEnter.Rest
-        val a = Curves.easeOut.at(t.coerceAtLeast(0f))
-        return RowEnter(a, pen64((1 - a) * Tok.motion_listChangeShift, ppu))
-    }
-
-    override fun moving(now: Long): Boolean {
-        owed.values.removeAll { now - it.at >= Tok.motion_listChange }
-        runs.values.removeAll { now - it.at >= Tok.motion_listChange }
-        return owed.isNotEmpty() || runs.isNotEmpty()
+    internal fun turn(name: String, lines: List<EqLine>): RowTurn? {
+        val a = owed[name] ?: return null
+        val to = a.to
+        if (a.answered && (to != null || lines != a.from)) owed.remove(name)
+        if (to != null && to != lines) return null
+        val f = a.focus?.takeIf { k -> lines.any { it.key == k } }
+        if (f != null) a.focus = null
+        return RowTurn(f)
     }
 
     override fun opened() {
         for (n in gens.keys + rows.pivots.value.map { it.name }) gens[n] = gen(n) + 1
         owed.clear()
-        runs.clear()
         open = null
     }
 
@@ -330,11 +321,15 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
     }
 
-    private fun send(acts: EqActs, name: String, enters: Boolean, call: suspend () -> EqOutcome, after: suspend (EqOutcome) -> Unit = {}) {
-        owed.remove(name)?.let { if (!it.was.containsAll(keysOf(name))) runs[name] = it }
-        if (enters) owed[name] = Run(keysOf(name), acts.now())
+    private fun send(acts: EqActs, name: String, a: Act?, call: suspend () -> EqOutcome, after: suspend (EqOutcome) -> Unit = {}) {
+        if (a == null) owed.remove(name) else owed[name] = a
         acts.launch {
             val r = call()
+            if (a != null) {
+                val now = linesNow(name)
+                if (r != EqOutcome.Done || now != a.from) a.to = now
+                a.answered = true
+            }
             if (r == EqOutcome.NoSpace) acts.toast(TOO_MANY, "")
             after(r)
         }
@@ -380,7 +375,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             }
             EqKind.SavePreset -> {
                 lateinit var saved: EqSaved
-                send(acts, p.name, false, { rows.save(p.slot).also { saved = it }.outcome }) { r ->
+                send(acts, p.name, act(p.name), { rows.save(p.slot).also { saved = it }.outcome }) { r ->
                     when (r) {
                         EqOutcome.Done, EqOutcome.Stale, EqOutcome.Refused, EqOutcome.NoSpace -> Unit
                         else -> acts.toast(NOT_SAVED, saved.name)
@@ -437,7 +432,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         return showSheet(p, acts, sheet, { i ->
             val c = choices.getOrNull(i)
             if (c != null && c.key != rows.current(p.slot, l.kind)) {
-                send(acts, p.name, false, {
+                send(acts, p.name, act(p.name), {
                     when (l.kind) {
                         EqKind.On -> rows.on(p.slot, c.key == ON)
                         EqKind.Mode -> rows.mode(p.slot, c.key == GRAPHIC)
@@ -454,21 +449,15 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val t0 = p.target
         val g = gen(p.name)
         val c = cuts
-        send(acts, p.name, true, { rows.add(p.slot, freshBand) }) { r ->
+        send(acts, p.name, act(p.name, eqKey(p.slot, EqKind.Band, n)), { rows.add(p.slot, freshBand) }) { r ->
             if (r != EqOutcome.Done || gen(p.name) != g) return@send
-            acts.focus(eqKey(p.slot, EqKind.Band, n))
             val q = snapshotFlow { pivotOf(p.slot)?.takeIf { gen(p.name) == g } }.first { q -> q == null || q.target != t0 || q.bands.size > n }
             if (q != null && q.target == t0 && q.bands.size > n && cuts == c) acts.fields(BandSheet(q.name, q.slot, n, acts))
         }
     }
 
-    private fun remove(p: EqPivot, acts: EqActs) {
-        val left = p.bands.size - 1
-        val g = gen(p.name)
-        send(acts, p.name, true, { rows.remove(p.slot) }) { r ->
-            if (r == EqOutcome.Done && gen(p.name) == g) acts.focus(eqKey(p.slot, if (left > 1) EqKind.RemoveBand else EqKind.AddBand))
-        }
-    }
+    private fun remove(p: EqPivot, acts: EqActs) =
+        send(acts, p.name, act(p.name, eqKey(p.slot, if (p.bands.size - 1 > 1) EqKind.RemoveBand else EqKind.AddBand)), { rows.remove(p.slot) })
 
     private fun presetOf(p: EqPivot): Pair<String, String>? {
         val kind = if (p.rows.any { it.kind == EqKind.Preset }) EqKind.Preset else EqKind.Profile
@@ -481,7 +470,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val (key, name) = presetOf(p) ?: return false
         return showSheet(p, acts, SettingSheet(MenuForm.Dlg, DELETE_ASK, listOf(YES, NO), focus = 1, confirm = true), { i ->
             if (i == 0) {
-                send(acts, p.name, false, { rows.delete(p.slot, key) }) { r -> if (r == EqOutcome.Failed) acts.toast(NOT_DELETED, name) }
+                send(acts, p.name, null, { rows.delete(p.slot, key) }) { r -> if (r == EqOutcome.Failed) acts.toast(NOT_DELETED, name) }
             }
             true
         }) {}
@@ -491,7 +480,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         val items = listOf(name, YES, NO)
         return showSheet(p, acts, SettingSheet(MenuForm.Dlg, UPDATE_ASK, items, lead = 1, mixedRow = 0, focus = items.lastIndex, confirm = true, wrapLead = true, readLead = true), { i ->
             if (i == 1) {
-                send(acts, p.name, false, { rows.update(p.slot, name) }) { r -> if (r == EqOutcome.Refused || r == EqOutcome.Failed) acts.toast(NOT_SAVED, name) }
+                send(acts, p.name, act(p.name), { rows.update(p.slot, name) }) { r -> if (r == EqOutcome.Refused || r == EqOutcome.Failed) acts.toast(NOT_SAVED, name) }
             }
             true
         }) {}
@@ -499,7 +488,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
     private fun reset(p: EqPivot, acts: EqActs): Boolean =
         showSheet(p, acts, SettingSheet(MenuForm.Dlg, RESET_ASK, listOf(YES, NO), focus = 1, confirm = true), { i ->
-            if (i == 0) send(acts, p.name, false, { rows.resetCustom(p.slot) })
+            if (i == 0) send(acts, p.name, act(p.name), { rows.resetCustom(p.slot) })
             true
         }) {}
 
@@ -508,7 +497,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         return rows.entry(
             EqEntry(RENAME, start, true, "", "", 0, 1, NAME_MAX, { rows.renameRefusal(p.slot, key, it) }, { text ->
                 if (text != name && pivotOf(p.slot) != null && gen(p.name) == g) {
-                    send(acts, p.name, false, { rows.rename(p.slot, key, text) }) { r ->
+                    send(acts, p.name, null, { rows.rename(p.slot, key, text) }) { r ->
                         when (r) {
                             EqOutcome.NameTaken -> {
                                 acts.toast(RENAME, NAME_TAKEN)
@@ -528,7 +517,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
     }
 
     private fun sendNumber(acts: EqActs, name: String, slot: String, l: EqPaneLine, v: Int) =
-        send(acts, name, true, { if (l.kind == EqKind.Preamp) rows.preamp(slot, v) else rows.gain(slot, l.band, v) })
+        send(acts, name, act(name), { if (l.kind == EqKind.Preamp) rows.preamp(slot, v) else rows.gain(slot, l.band, v) })
 
     private fun valueEntry(name: String, slot: String, l: EqPaneLine, acts: EqActs): EqEntry? {
         val p = pivotOf(slot) ?: return null
@@ -625,7 +614,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
         }
 
         override fun revert() {
-            send(acts, name, false, { rows.restore(slot, snap) })
+            send(acts, name, null, { rows.restore(slot, snap) })
         }
 
         override fun finish() {
@@ -670,7 +659,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
             EqField.Q -> b.q100
         }
 
-        private fun sendField(f: EqField, v: Int, enters: Boolean = false) = send(acts, name, enters, { rows.band(slot, n, f, v) })
+        private fun sendField(f: EqField, v: Int, enters: Boolean = false) = send(acts, name, if (enters) act(name) else null, { rows.band(slot, n, f, v) })
 
         private fun bandWith(b: EqBand, f: EqField, v: Int): EqBand = when (f) {
             EqField.Type -> b.copy(type = EqBandType.entries[v])
@@ -770,7 +759,7 @@ class EqRowsPane(private val header: String, private val rows: EqRows) : EqPane 
 
         private fun drop() {
             if (live < 0) return
-            send(acts, name, false, { rows.restore(slot, snap) })
+            send(acts, name, null, { rows.restore(slot, snap) })
             endField()
         }
 

@@ -51,17 +51,11 @@ class EqDraw(
 
     override fun thumbAt(p: Int, off: Int): ThumbRect? = thumbOf(s, top, bottom, view.toLong(), m.content(p).toLong(), off.toLong())
 
-    override fun look(p: Int, i: Int, now: Long): EqLook {
-        val look = m.look(p, i, now)
-        val line = m.rows(p).getOrNull(i) ?: return EqLook(look, RowEnter.Rest)
-        val e = paneOf().enter(m.groups[p].name, line, now)
-        if (e != RowEnter.Rest) m.poke()
-        return EqLook(look, e)
-    }
+    override fun look(p: Int, i: Int, now: Long): EqLook = EqLook(m.look(p, i, now), RowEnter.Rest)
 
     override fun DrawScope.row(r: EqLine, look: EqLook, rec: DrawRecord?, name: String) {
         val k = ink(r)
-        with(paneOf()) { line(r, k, look, look.look.glow?.let { RowGlow(m.glow, it) }, rec, name) }
+        with(paneOf()) { line(r, k, look, look.look.glow?.takeIf { look.enter == RowEnter.Rest }?.let { RowGlow(m.glow, it) }, rec, name) }
     }
 
     override fun DrawScope.content(p: Int, off: Int, rec: DrawRecord?, name: String, look: (Int) -> EqLook) {
@@ -82,6 +76,7 @@ class EqDraw(
         val rows = m.rows(p)
         val tops = m.tops(p)
         if (mv?.drawn(m.clock(), m.covered()) == true) m.fade.show(m.clock())
+        if (m.moving) m.poke()
         clipped(null, 0f, top.toFloat(), size.width, bottom.toFloat()) {
             if (mv != null) for (q in mv.leaves) moved(q.row, q.y - off, q.look, mv.leaveAlpha(q), mv.leaveX(q))
             for (i in rows.indices) moved(rows[i], (mv?.y(i) ?: tops[i]) - off, m.look(p, i, now), mv?.alpha(i) ?: 1f, mv?.x(i) ?: 0f)

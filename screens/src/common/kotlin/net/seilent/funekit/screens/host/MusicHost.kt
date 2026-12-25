@@ -738,7 +738,7 @@ class MusicHost<S : Any> internal constructor(
             wire(m)
             m.leave()
             val now = m.rows(m.pivot)
-            if (now != was && now.size == was.size) m.poke()
+            if (m.move != null || (now != was && now.size == was.size)) m.poke()
         }
         editEnd()
         rangeLanded()
@@ -918,8 +918,12 @@ class MusicHost<S : Any> internal constructor(
     private fun wire(m: EqModel) {
         val pane = eqPage(m.id).pane
         m.left = pane::left
-        m.moving = pane::moving
+        m.clock = ::now
+        m.covered = ::eqCovered
+        m.turns = { name, rows -> (pane as? EqRowsPane)?.turn(name, rows)?.takeIf { eqOf(stack.top) === m && stack.phase == Phase.Rest } }
     }
+
+    private fun eqCovered(): Boolean = fieldRun != null || stack.overlay?.kind.let { it == OverKind.Sheet || it == OverKind.Dlg || it == OverKind.Keyboard }
 
     fun drop(s: S) {
         if (isNp(s) && stack.pages.none(::isNp)) np.lyrics.close()
@@ -1076,7 +1080,9 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun rowsLand() {
-        rowsOf(stack.top)?.takeIf { it.aimKind != AimKind.Lift }?.landAim()
+        val m = rowsOf(stack.top) ?: return
+        m.downMove()
+        if (m.aimKind != AimKind.Lift) m.landAim()
     }
 
     private fun npSeekLive(): Boolean = stack.phase == Phase.Rest && stack.top?.let(::isNp) == true
@@ -1193,7 +1199,7 @@ class MusicHost<S : Any> internal constructor(
         get() = if (!stackSet) null else stack.overlay?.takeIf { o -> !o.closing && menuOvers.any { it === o } }?.let { menuHost.menu.form }
 
     val pivotMoving: Boolean
-        get() = stackSet && (modelOf(stack.top) as? PivotPage)?.motionActive(now()) == true
+        get() = stackSet && ((modelOf(stack.top) as? PivotPage)?.motionActive(now()) == true || rowsOf(stack.top)?.moving == true)
 
     fun openSheet(sheet: SettingSheet, pick: (Int) -> Boolean): Overlay? = openSheet(sheet, false, pick)
 
@@ -1460,6 +1466,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     fun screenOff() {
+        rowsOf(stack.top)?.endMove()
         volDue = false
         tabUp = false
         tabDown = false
@@ -2008,6 +2015,7 @@ class MusicHost<S : Any> internal constructor(
     }
 
     private fun screenWoke(on: Boolean) {
+        rowsOf(stack.top)?.endMove()
         if (!on) {
             wakeIds = emptyList()
             return
@@ -2425,6 +2433,7 @@ class MusicHost<S : Any> internal constructor(
         if (!newCard) return
         dropExits()
         types.eq.panes.values.forEach { (it as? EqRowsPane)?.cut() }
+        rowsOf(stack.top)?.endMove()
     }
 
     private fun offPage(p: MusicPage?): Boolean = when (p) {
@@ -3170,8 +3179,6 @@ class MusicHost<S : Any> internal constructor(
         private var own: Overlay? = null
         private var run: FieldRun? = null
 
-        override fun now(): Long = this@MusicHost.now()
-
         override fun sheet(sheet: SettingSheet, pick: (Int) -> Boolean, closed: () -> Unit, keep: Boolean): Boolean {
             if (!eqLive(m)) return false
             val e = EqSheet(closed, sheet.form == MenuForm.Sheet && !keep)
@@ -3184,7 +3191,6 @@ class MusicHost<S : Any> internal constructor(
 
         override fun fields(sheet: FieldSheet): Boolean {
             if (!eqLive(m) || !openFields(sheet)) return false
-            m.carry = m.moving(now())
             run = fieldRun
             own = null
             return true
@@ -3193,11 +3199,6 @@ class MusicHost<S : Any> internal constructor(
         override fun adjust(make: (AdjustHud, (Boolean) -> Unit) -> RowAdjust): Boolean {
             if (!eqLive(m)) return false
             return openAdjust(m, make(rangeHud, ::rangeEnd))
-        }
-
-        override fun focus(key: String) {
-            m.focusKey(key)
-            m.poke()
         }
 
         override fun toast(line1: String, line2: String) {

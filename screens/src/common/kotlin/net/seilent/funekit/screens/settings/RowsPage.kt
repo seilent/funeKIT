@@ -99,7 +99,6 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
             }
             heir = null
             if (!same) move = if (asked == null || poses == null) null else moveOf(poses)
-            landed()
         }
     private var restored: List<Any>? = null
     private var held: String? = null
@@ -112,12 +111,12 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     val fade = ThumbFade()
     internal var resets by mutableIntStateOf(0)
         private set
-    internal var carry by mutableStateOf(false)
     internal var move: RowMove<R>? by mutableStateOf(null)
         private set
     internal var thumbOf: (Int, Int) -> ThumbRect? = { _, _ -> null }
     internal var clock: () -> Long = { 0L }
     internal var covered: () -> Boolean = { false }
+    internal val moving: Boolean get() = move?.let { !it.stops(covered()) } == true
     private var heir: String? = null
     private var fell: ((Int) -> Int)? = null
     var view = 0
@@ -179,8 +178,6 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
     protected open fun accept(v: List<RowPivot<R>>) {}
 
     protected open fun moved(from: String, landing: Boolean) {}
-
-    protected open fun landed() {}
 
     internal open fun turn(v: RowPivot<R>): RowTurn? = null
 
@@ -646,7 +643,7 @@ abstract class RowsPage<R : Any>(entry: Long, page: PageId) : PivotPage(entry, p
         if (k != null && !lit.on(k, now) && !glow.live(now)) glow.clear()
     }
 
-    open fun animating(now: Long): Boolean = switching(now) || motion.active(now) || pane.focus.animating(now) || glow.moving(now) || fade.fading(now) || move?.let { !it.stops(covered()) } == true
+    fun animating(now: Long): Boolean = switching(now) || motion.active(now) || pane.focus.animating(now) || glow.moving(now) || fade.fading(now) || moving
 
     fun wakeAt(now: Long): Long? = listOfNotNull(litUntil.takeIf { it > now }, glow.due(now), fade.wakeAt(now).takeIf { it >= 0 }).minOrNull()
 

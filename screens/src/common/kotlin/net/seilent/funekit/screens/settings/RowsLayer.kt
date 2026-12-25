@@ -145,7 +145,6 @@ fun <R : Any, L> RowsLayer(
             }
             val tt = m.lists.firstOrNull()
             if (m.animating(frame) || tt?.moving == true || tt?.scroll?.dragging == true || m.aiming) continue
-            m.carry = false
             val w = m.wakeAt(frame)
             if (w == null) m.wake.receive() else withTimeoutOrNull(w - frame) { m.wake.receive() }
         }
@@ -248,7 +247,7 @@ fun <R : Any, L> RowsLayer(
                             val row = rows[i]
                             val id = m.keyOf(row)
                             val kept = remember(p, id, m) { Kept<L>() }
-                            val look = rememberLook(p, id, m, mv == null, covered = covered && mv == null && !m.carry) {
+                            val look = rememberLook(p, id, m, mv == null, covered = covered && mv == null) {
                                 val at = m.placeOf(p, i, id)
                                 kept.look?.takeIf { at < 0 } ?: draw.look(p, at, frame).also { kept.look = it }
                             }

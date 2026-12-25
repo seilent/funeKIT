@@ -57,10 +57,6 @@ interface EqPane {
 
     fun DrawScope.line(line: EqLine, ink: EqInk, look: EqLook, glow: RowGlow?, rec: DrawRecord?, name: String)
 
-    fun enter(pivot: String, line: EqLine, now: Long): RowEnter = RowEnter.Rest
-
-    fun moving(now: Long): Boolean = false
-
     fun rest(now: Long) {}
 
     fun opened() {}
@@ -73,15 +69,11 @@ interface EqPane {
 }
 
 interface EqActs {
-    fun now(): Long
-
     fun sheet(sheet: SettingSheet, pick: (Int) -> Boolean, closed: () -> Unit = {}, keep: Boolean = false): Boolean
 
     fun fields(sheet: FieldSheet): Boolean
 
     fun adjust(make: (AdjustHud, (Boolean) -> Unit) -> RowAdjust): Boolean
-
-    fun focus(key: String)
 
     fun toast(line1: String, line2: String)
 
