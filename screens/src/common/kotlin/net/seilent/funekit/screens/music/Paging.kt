@@ -26,6 +26,8 @@ class Window(val generation: Long, val revision: Long, val offset: Int, val tota
 
 data class Migration(val at: Int, val busy: Boolean = false, val found: Boolean = false)
 
+internal class PageTurn(val to: Migration, val total: Int, val land: () -> Unit)
+
 class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
     var window: Window? by mutableStateOf(null)
         private set
@@ -98,20 +100,26 @@ class Paging(val listing: Listing, private val ahead: Int = WINDOW) {
         revisions.drop(1).collect { reload(view()) }
     }
 
-    suspend fun migrate(view: LibraryView, kind: Kind, id: Long, index: Int, caps: LibraryCaps = LibraryCaps()): Migration {
+    suspend fun migrate(view: LibraryView, kind: Kind, id: Long, index: Int, caps: LibraryCaps = LibraryCaps()): Migration =
+        turn(view, kind, id, index, caps).also { it.land() }.to
+
+    internal suspend fun turn(view: LibraryView, kind: Kind, id: Long?, index: Int, caps: LibraryCaps = LibraryCaps()): PageTurn {
         val mine = asked
         var busy = false
         val found = try {
-            if (caps.indexOf(listing)) view.indexOf(listing, kind, id) else null
+            if (id != null && caps.indexOf(listing)) view.indexOf(listing, kind, id) else null
         } catch (e: Busy) {
             busy = true
             null
         }
         val at = found ?: index.coerceIn(0, max(0, view.page(listing, 0, 0).total - 1))
-        if (mine !== asked && window?.generation == view.generation) return Migration(at, busy, found != null)
+        val to = Migration(at, busy, found != null)
+        val now = window
+        if (mine !== asked && now != null && now.generation == view.generation) return PageTurn(to, now.total) {}
         val lo = max(0, at - ahead)
         val hi = at + 1 + ahead
-        take(ask(view, lo, hi), whole(view, lo, hi))
-        return Migration(at, busy, found != null)
+        val turn = ask(view, lo, hi)
+        val w = whole(view, lo, hi)
+        return PageTurn(to, w.total) { take(turn, w) }
     }
 }

@@ -279,17 +279,27 @@ class ArtistModel(entry: Long, val id: Long) : PivotPage(entry, MusicPage.Artist
     }
 
     suspend fun migrate(v: LibraryView, now: Long) {
-        val keys = panes.map { p -> p.row(p.focus.row)?.id }
-        load(v)
-        for ((i, p) in panes.withIndex()) {
+        val row = v.artist(id)
+        val turns = if (row == null) emptyList() else panes.map { p -> p.paging.turn(v, if (p.pivot == ARTIST_ALBUMS) Kind.Album else Kind.Song, p.row(p.focus.row)?.id, p.focus.row) }
+        if (row == null) {
+            empty()
+        } else {
+            gone = false
+            name = row.title
+        }
+        for ((p, turn) in panes.zip(turns)) {
+            val key = p.row(p.focus.row)?.id
+            turn.land()
+            p.total = turn.total
+            if (p.count > 0) p.focus.set(key?.let(p::rowOf)?.takeIf { it >= 0 } ?: p.focus.row, p.count, now, false)
+        }
+        for (p in panes) {
             p.press.reset()
             p.glow.off()
-            if (p.count == 0) continue
-            val r = (keys[i]?.let { v.indexOf(p.listing, if (p.pivot == ARTIST_ALBUMS) Kind.Album else Kind.Song, it) } ?: p.focus.row).coerceIn(0, p.count - 1)
-            p.paging.show(v, r, r)
-            p.focus.set(r, p.count, now, false)
         }
+        gen = v.generation
         if (pane.count == 0) onRings = true
+        loads++
     }
 
     fun pageView(src: MusicSource): LibraryView = src.library.view(gen)
