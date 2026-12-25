@@ -21,6 +21,7 @@ import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.gen.TokBoard
 import net.seilent.funekit.kit.Ink
 import net.seilent.funekit.kit.Word
+import net.seilent.funekit.kit.clearOf
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.pen64
 import net.seilent.funekit.kit.penPx
@@ -79,6 +80,9 @@ fun rememberLockWord(text: String, role: Role, s: Scale, base: Int = BidiBase.DE
     }
 }
 
+private fun lift(above: Word, below: Word, pitch: Int): Int =
+    if (above.text.isEmpty() || below.text.isEmpty()) 0 else max(0, clearOf(above, below) - pitch)
+
 fun DrawScope.lockPaint(l: LockLayout, ink: LockInk, art: ImageBitmap?, phone: Boolean, rec: DrawRecord? = null) {
     val x0 = l.left.toFloat()
     val right = x0 + penPx(l.right64)
@@ -96,22 +100,27 @@ fun DrawScope.lockPaint(l: LockLayout, ink: LockInk, art: ImageBitmap?, phone: B
         else -> drawRect(Ink.tile, Offset(ax.toFloat(), l.artY.toFloat()), Size(side.toFloat(), side.toFloat()))
     }
     val tx = x0 + penPx(l.textX64)
+    val artistUp = lift(ink.artist, ink.album, l.albumBase - l.artistBase)
+    val titleUp = if (ink.artist.text.isEmpty()) lift(ink.title, ink.album, l.albumBase - l.titleBase) else artistUp + lift(ink.title, ink.artist, l.artistBase - l.titleBase)
+    val titleY = (l.titleBase - titleUp).toFloat()
+    val artistY = (l.artistBase - artistUp).toFloat()
     clipRect(x0 + l.textX0, 0f, x0 + l.textX1, size.height) {
-        word(ink.title, tx, l.titleBase.toFloat(), Ink.white, Roles.lockTitle.alpha)
-        word(ink.artist, tx, l.artistBase.toFloat(), Ink.white, Roles.lockArtist.alpha)
+        word(ink.title, tx, titleY, Ink.white, Roles.lockTitle.alpha)
+        word(ink.artist, tx, artistY, Ink.white, Roles.lockArtist.alpha)
         word(ink.album, tx, l.albumBase.toFloat(), Ink.white, Roles.lockAlbum.alpha)
     }
-    rec?.word("lock.title", ink.title, tx, l.titleBase.toFloat(), Roles.lockTitle.alpha)
-    rec?.word("lock.artist", ink.artist, tx, l.artistBase.toFloat(), Roles.lockArtist.alpha)
+    rec?.word("lock.title", ink.title, tx, titleY, Roles.lockTitle.alpha)
+    rec?.word("lock.artist", ink.artist, tx, artistY, Roles.lockArtist.alpha)
     rec?.word("lock.album", ink.album, tx, l.albumBase.toFloat(), Roles.lockAlbum.alpha)
     val w = ink.line
     if (w.text.isEmpty()) return
     val over = ceil(max(0f, w.inkRight - w.width))
     val x1 = min(x0 + l.s.widthPx, x0 + l.textX1 + over)
     val lx = if (ink.lineRight) right - w.width else x0 + penPx(l.lineX64)
+    val y = (l.lineBase - titleUp).toFloat()
     val a = Roles.npNext.alpha * ink.lineAlpha
     clipRect(x0 + l.lineX0, 0f, x1, size.height) {
-        word(w, lx, l.lineBase.toFloat(), Ink.white, a)
+        word(w, lx, y, Ink.white, a)
     }
-    rec?.word("lock.line", w, lx, l.lineBase.toFloat(), a)
+    rec?.word("lock.line", w, lx, y, a)
 }
