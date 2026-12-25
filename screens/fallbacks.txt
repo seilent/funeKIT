@@ -11,6 +11,7 @@ FB-entry-fall pending the keyboard's hide after it rose runs the entry's back, s
 FB-entry-reopen pending a store refusal after the entry closed toasts it and opens the entry again on the typed text while the page it was asked from still shows
 FB-browse-head pending a browse page section heading sits on a 35 u baseline in quickplayHeader at hubEdge, its tiles 5 u under it, and a later heading qpSectionGap under the tile row above, as funeCOMP's browse page
 FB-browse-field pending the browse page's search text sits on the pivot baseline at hubEdge in listPrimary, typed into the kit's hidden search field with no cursor or placeholder
+FB-browse-link pending the browse page's field takes a text of 4096 bytes where the search takes 64, and a link pasted after the text it opened with is taken alone
 FB-browse-glow pending a pressed browse page tile glows as a hub grid tile, the tiles' art held clear, the glow cut at the list's top and bottom and carried with its pull
 FB-pick-x pending pick sits at x 75 u, measured on the reference artist picture
 FB-pick-next pending with two previews the pick page shows next photo pivotGap after pick and the preview's source line one settingsPitch above pick at the item role's dim alpha, one line cut at the width less edge as the sheets' line rows

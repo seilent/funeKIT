@@ -91,6 +91,7 @@ const val NO_IMAGES = "no photos"
 private const val HEAD_BASELINE = 35f
 private const val TILE_DROP = 5f
 private const val HIDDEN = -1
+private const val LINK_BYTES = 4096
 
 class PickTile(val section: String, val caption: String, val image: ImageBitmap?)
 
@@ -144,6 +145,11 @@ fun browseLine(v: BrowseView, items: List<BrowseItem>): String? = when {
     else -> v.sections.firstNotNullOfOrNull { v.lines[it] } ?: NO_IMAGES
 }
 
+private fun linkAfter(old: String, t: String): String {
+    val rest = t.removePrefix(old.trim()).trimStart()
+    return if (rest.startsWith("https://", true) || rest.startsWith("http://", true)) rest else t
+}
+
 class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
     val id: ArtBrowseId = page
     val fade = ThumbFade()
@@ -184,7 +190,7 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
 
     fun done(): String? {
         query.ended()
-        val t = query.text.trim()
+        val t = linkAfter(committed, query.text.trim())
         if (t.isEmpty()) return null
         query.shut(t)
         if (t != committed) {
@@ -463,6 +469,6 @@ fun ArtBrowseLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery()) }
         Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
         PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
-        SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) })
+        SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) }, max = LINK_BYTES)
     }
 }

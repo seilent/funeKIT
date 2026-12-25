@@ -6,7 +6,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,15 +61,16 @@ fun Modifier.imeBand(band: ImeBand): Modifier {
 
 fun searchView(top: Int, bottom: Int, imeTop: Int): Int = max(0, min(bottom, imeTop) - top)
 
-object SearchCap : InputTransformation {
+class SearchCap(private val max: Int) : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
-        if (searchBytes(asCharSequence()) > MAX_BYTES) revertAllChanges()
+        if (searchBytes(asCharSequence()) > max) revertAllChanges()
     }
 }
 
 @Composable
-fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -> Unit, typed: (String) -> Unit) {
-    val state = rememberTextFieldState(q.text)
+fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -> Unit, typed: (String) -> Unit, max: Int = MAX_BYTES) {
+    val state = remember { TextFieldState(q.text) }
+    val cap = remember(max) { SearchCap(max) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val manager = LocalFocusManager.current
@@ -108,7 +109,7 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
     BasicTextField(
         state,
         Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusProperties { canFocus = q.open }.focusRequester(focus),
-        inputTransformation = SearchCap,
+        inputTransformation = cap,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
         onKeyboardAction = KeyboardActionHandler { doneNow.value() },
         lineLimits = TextFieldLineLimits.SingleLine,
