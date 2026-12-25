@@ -68,7 +68,7 @@ class ArtPicks(private val file: String? = null, private val crops: ArtCrops = A
 
     fun failed(p: Pick, at: Long) {
         synchronized(this) {
-            log("art pick fetch failed ${p.name}")
+            log("art pick fetch failed ${p.source}")
             for (i in picks.indices) picks[i] = picks[i].let { if (it.key == p.key && it.at == p.at) it.copy(failedAt = at) else it }
         }
     }

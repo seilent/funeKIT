@@ -197,7 +197,7 @@ class ArtistArt(
         val src = gallery?.get(p.sha)
         val jpeg = src?.let { Backdrop.render(codec, it, w, h, upscale = true, point = picks.point(p)) }
         if (src == null || jpeg == null) {
-            if (synchronized(missingLock) { missingLogged.add(p.sha) }) log("art pick gallery missing ${p.name}")
+            if (synchronized(missingLock) { missingLogged.add(p.sha) }) log("art pick gallery missing")
             return null
         }
         picks.ifCurrent(p) {
@@ -258,7 +258,7 @@ class ArtistArt(
             is PickLink.MusicBrainz -> if (active().isEmpty()) Offered.Ok(Offer(ArtPicks.ARTIST, Sources.MUSICBRAINZ, "https://musicbrainz.org/artist/${l.mbid}", l.mbid, null, l.mbid, l.mbid, null)) else mb.artist(l.mbid, run)?.let { a -> Offered.Ok(Offer(ArtPicks.ARTIST, Sources.MUSICBRAINZ, "https://musicbrainz.org/artist/${a.id}", a.id, null, a.id, a.name, null)) }
                 ?: Offered.Refused(PickLink.NOT_FOUND)
             is PickLink.Commons -> commons(l.file, run)
-            is PickLink.Direct -> image(Sources.LINK, l.url, l.url, null, l.url.substringAfterLast('/').substringBefore('?'), run)
+            is PickLink.Direct -> image(Sources.LINK, l.url, l.url, null, l.url.substringBefore('#').substringBefore('?').substringAfterLast('/'), run)
             else -> OpHost(run).let { host -> extensions.firstNotNullOfOrNull { it.offer(l, host) } } ?: Offered.Refused(PickLink.UNSUPPORTED)
         }
     } catch (e: IOException) {
