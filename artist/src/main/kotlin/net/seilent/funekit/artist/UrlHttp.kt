@@ -22,7 +22,7 @@ class UrlHttp(private val maxBytes: Int = 16 shl 20, private val timeoutMs: Int 
     private fun send(url: String, headers: Map<String, String>, body: ByteArray?, fetch: Fetch, run: HttpRun?, sink: ((Int, ByteArray, Int) -> Boolean)? = null): Response {
         val cap = fetch.maxBytes
         val accept = headers.entries.firstOrNull { it.key.equals("Accept-Encoding", ignoreCase = true) }?.value
-        require(cap == null || accept == null || accept == "identity") { "Accept-Encoding $accept on a capped call: $url" }
+        require(cap == null || accept == null || accept == "identity") { "Accept-Encoding $accept on a capped call: ${keyless(url)}" }
         val limit = cap ?: maxBytes
         val c = open(URI(url))
         val hold = if (run == null) null else run.hold { c.disconnect() } ?: throw IOException("cancelled")
@@ -44,7 +44,7 @@ class UrlHttp(private val maxBytes: Int = 16 shl 20, private val timeoutMs: Int 
             if (body != null) c.outputStream.use { it.write(body) }
             val code = c.responseCode
             val encoding = if (cap == null) null else c.contentEncoding?.lowercase()
-            if (encoding != null && encoding != "gzip" && encoding != "identity") throw IOException("content encoding $encoding: $url")
+            if (encoding != null && encoding != "gzip" && encoding != "identity") throw IOException("content encoding $encoding: ${keyless(url)}")
             var inflated = false
             val out = ByteArrayOutputStream()
             var given = 0L
