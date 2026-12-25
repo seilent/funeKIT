@@ -7,8 +7,12 @@ import net.seilent.funekit.Scale
 import net.seilent.funekit.fx
 import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxMul
+import net.seilent.funekit.fxOfPx
+import net.seilent.funekit.fxU
 import net.seilent.funekit.gen.Tok
+import net.seilent.funekit.kit.InkReach
 import net.seilent.funekit.px64
+import net.seilent.funekit.textPx
 import kotlin.math.max
 import kotlin.math.min
 
@@ -35,13 +39,24 @@ class LyricTable(
     val ap: Long,
     val top: Long,
     val bottom: Long,
+    private val reach: InkReach? = null,
 ) {
     fun role(big: Boolean): Role = if (big) this.big else next
 
     fun end(pitch: Long): Long = top + (bottom - top) / pitch * pitch
 
-    fun baseline(pitch: Long, size: Float, slot: Long, ppu: Long): Int =
-        px64(slot + (pitch + fxMul(fx(Tok.capHeight), fx(size))) / HALF, ppu)
+    fun baseline(pitch: Long, size: Float, slot: Long, ppu: Long): Int {
+        val at = px64(slot + (pitch + fxMul(fx(Tok.capHeight), fx(size))) / HALF, ppu)
+        val r = reach ?: return at
+        val n = textPx(size, fxU(ppu), 0f)
+        return max(px64(slot, ppu) + r.up(n), min(at, px64(slot + pitch, ppu) - r.under(n) - 1))
+    }
+
+    fun holding(r: InkReach?, ppu: Long): LyricTable {
+        if (r == null) return this
+        fun pitch(p: Long, role: Role) = max(p, fxOfPx(r.pitch(textPx(role.size, fxU(ppu), 0f)).toFloat(), ppu))
+        return LyricTable(big, next, plain, pitch(cp, big), pitch(np, next), pitch(ap, plain), top, bottom, r)
+    }
 
     companion object {
         fun of(s: Scale): LyricTable {

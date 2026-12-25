@@ -926,7 +926,7 @@ class NowPlayingModel {
         if (!column) return true
         val t = LyricTable.of(g.s)
         val u = fx(y)
-        return u < t.top || u >= t.end(t.ap)
+        return u < t.top || u >= t.end(lyrics.plainTrack.let { if (it.count > 0) it.pitch64 else t.ap })
     }
 
     fun pressing(now: Long): Boolean = press.any { it.stale(now.toFloat()) }

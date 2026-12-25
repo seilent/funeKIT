@@ -50,6 +50,7 @@ import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.ring
 import net.seilent.funekit.kit.ringHalo
 import net.seilent.funekit.kit.ringPress
+import net.seilent.funekit.kit.inkReach
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.stack.DrawRecord
 import net.seilent.funekit.kit.stack.NpRole
@@ -530,6 +531,16 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
     private val table by lazy { LyricTable.of(measure.g.s) }
     private var lyricsKey: Triple<Int, String, String>? = null
     private var lyricsInk: LyricsInk? = null
+    private var tallTexts: List<String> = emptyList()
+    private var tallTable: LyricTable? = null
+
+    private fun tableOf(texts: List<String>): LyricTable = tallTable?.takeIf { tallTexts == texts } ?: run {
+        val g = measure.g
+        table.holding(inkReach(texts, roleStyle(table.plain, g.s, measure.density, Ink.white, ppu = g.p), measure.fonts, measure.density), fx(g.p))
+    }.also {
+        tallTexts = texts
+        tallTable = it
+    }
 
     fun lyrics(): LyricsInk {
         val l = m.lyrics
@@ -537,7 +548,9 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         val k = Triple(l.gen, n.title, n.next)
         val h = lyricsInk
         if (h != null && lyricsKey == k) return h
-        return LyricsInk(table, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, l.lines.map { it.text }, n.title, n.next, l.plain, h, l.gen).also {
+        val lines = l.lines.map { it.text }
+        val t = tableOf(if (l.has(n.track)) lines.ifEmpty { l.plain } else listOf(n.title, n.next))
+        return LyricsInk(t, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, lines, n.title, n.next, l.plain, h, l.gen).also {
             lyricsKey = k
             lyricsInk = it
         }

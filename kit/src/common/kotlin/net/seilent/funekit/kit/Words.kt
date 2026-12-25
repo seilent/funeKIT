@@ -30,6 +30,7 @@ import net.seilent.funekit.kit.saver.hanCp
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy: Float = 0f)
@@ -73,6 +74,23 @@ private const val CLEAR = 2
 
 fun clearOf(above: Word, below: Word): Int =
     if (above.text.none(::tallLetter) && below.text.none(::tallLetter)) 0 else ceil(above.inkBottom).toInt() + ceil(-below.inkTop).toInt() + CLEAR
+
+class InkReach(private val up: Float, private val under: Float) {
+    fun up(px: Int): Int = ceil(up * px).toInt()
+
+    fun under(px: Int): Int = ceil(under * px).toInt()
+
+    fun pitch(px: Int): Int = up(px) + under(px) + CLEAR
+}
+
+fun inkReach(texts: List<String>, style: TextStyle, fonts: FontFamily.Resolver, density: Density): InkReach? {
+    val s = tallSteps(texts)
+    if (s.isEmpty()) return null
+    val m = Kit.parts.words()
+    val f = m.flat(m.face(style.copy(fontWeight = FontWeight.Normal), fonts, density))
+    val b = inkOf(m, f, s)
+    return InkReach(max(0f, -b.top) / m.size(f), max(0f, b.bottom) / m.size(f))
+}
 
 private val shifts = HashMap<List<Any?>, Float>()
 

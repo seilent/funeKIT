@@ -41,6 +41,20 @@ private fun stops(s: String): IntArray {
     return out
 }
 
+internal fun tallSteps(texts: List<String>): String {
+    val out = LinkedHashSet<String>()
+    for (s in texts) {
+        if (s.none(::tallLetter)) continue
+        val stop = stops(s)
+        var i = 0
+        while (i < s.length) {
+            if (tallLetter(s[i])) out += s.substring(i, stop[i])
+            i = stop[i]
+        }
+    }
+    return out.joinToString(" ")
+}
+
 internal fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u1000'..'\u109F' || c in '\u1780'..'\u17FF'
 
 internal fun tallLetter(c: Char): Boolean = (c in '\u0900'..'\u109F' || c in '\u1780'..'\u17FF') && c.isLetter()
