@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -163,6 +164,7 @@ fun NowPlayingLayer(
     halfInks: List<NpInks>,
     under: () -> Boolean = { false },
     still: NpStill = NpStill.Live,
+    drawn: NpDrawn? = null,
 ) {
     val s = g.s
     val halves = remember(g, split) { split?.halves ?: listOf(npFlat(g)) }
@@ -330,10 +332,25 @@ fun NowPlayingLayer(
                         }
                     }
                     Canvas(full) { halves.forEach { h -> if (NpPart.Mark in h.parts) npHalf(h) { npMark(h.g, mark.value, k, null) } } }
+                    if (drawn != null) DisposableEffect(drawn, visible) { onDispose { drawn.clear() } }
+                    val drew: ((NpTimes) -> Unit)? = if (drawn == null) {
+                        null
+                    } else {
+                        { t ->
+                            if (visibleNow && k > 0f && t.shown) {
+                                drawn.set(t, Snapshot.withoutReadObservation { clock().let { npPlace(m, it, if (it == frame) beat[0] else npNanosAt(it)) } })
+                            } else {
+                                drawn.clear()
+                            }
+                        }
+                    }
                     Canvas(full) {
                         halves.forEachIndexed { i, h ->
                             val t = text.value[i]
-                            if (NpPart.Times in h.parts) npHalf(h) { npTimeBand(h.g, time[i], t.shown.durationMs, accent, k, null) }
+                            if (NpPart.Times in h.parts) {
+                                npHalf(h) { npTimeBand(h.g, time[i], t.shown.durationMs, accent, k, null) }
+                                drew?.invoke(time[i].t)
+                            }
                         }
                     }
                 }

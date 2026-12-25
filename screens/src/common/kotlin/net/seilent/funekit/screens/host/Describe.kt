@@ -14,6 +14,8 @@ import net.seilent.funekit.kit.motion.OverKind
 import net.seilent.funekit.kit.motion.Overlay
 import net.seilent.funekit.kit.np.NP_RINGS
 import net.seilent.funekit.kit.overlay.VolumeHud
+import net.seilent.funekit.kit.overlay.VolumeInk
+import net.seilent.funekit.kit.overlay.VolumePart
 import net.seilent.funekit.kit.overlay.eachLine
 import net.seilent.funekit.kit.quickplay.qpTileId
 import net.seilent.funekit.kit.saver.SaverScenes
@@ -157,6 +159,11 @@ class MusicRead(
     val npTitleFocus: Boolean,
     val npKnob: Boolean,
     val npRings: List<RingRead>,
+    val npPlace: Long?,
+    val npLeft: String?,
+    val npRight: String?,
+    val volumeLeft: String?,
+    val volumeRight: String?,
 )
 
 class PlateLine(val name: String, val ink: Rect?, val x: Float, val dx: Int, val base: Int, val size: Int, val alpha: Float)
@@ -271,6 +278,8 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
     val live = saverLive()
     val drawn = live?.takeIf { it.current != null && it.startAt < 0 }
     val row = focusRow(pm)
+    val times = npDrawn?.times
+    val seek = volumeSeekInk()
     return MusicRead(
         page = screenId(page),
         pivot = pivotWord(pm),
@@ -325,6 +334,11 @@ fun <S : Any> MusicHost<S>.describe(): MusicRead {
         npTitleFocus = page == MusicPage.NowPlaying && np.titleFocus,
         npKnob = page == MusicPage.NowPlaying && np.knobShown(t),
         npRings = if (page == MusicPage.NowPlaying) ringsRead(npRingsLook(np, t, stack.hideFocus)) else emptyList(),
+        npPlace = times?.let { npDrawn?.place },
+        npLeft = times?.left,
+        npRight = times?.right,
+        volumeLeft = seek?.seekLeft?.text,
+        volumeRight = seek?.seekRight?.text,
     )
 }
 
@@ -360,6 +374,8 @@ private fun focusRow(pm: PageModel?): String? {
         else -> null
     }
 }
+
+fun MusicHost<*>.volumeSeekInk(): VolumeInk? = volDrawn?.let { h -> h.ink?.takeIf { (h.draw?.parts?.get(VolumePart.Seek.ordinal)?.alpha ?: 0f) > 0f } }
 
 fun MusicHost<*>.entryIs(text: String): Boolean? = entry?.takeIf { stackSet && stack.overlay === it.over && !it.over.closing }?.let { it.text == text }
 

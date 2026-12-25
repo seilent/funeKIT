@@ -110,12 +110,30 @@ data class NpTimes(val left: String, val right: String?, val fill: Int, val show
 
 class NpTimeInk(val t: NpTimes, val left: Word, val right: Word?)
 
+class NpDrawn {
+    var times: NpTimes? = null
+        private set
+    var place = 0L
+        private set
+
+    fun set(times: NpTimes, place: Long) {
+        this.times = times
+        this.place = place
+    }
+
+    fun clear() {
+        times = null
+    }
+}
+
+internal fun npPlace(m: NowPlayingModel, now: Long, nanos: Long): Long = if (m.slideHeld(now)) m.heldPos else m.position(now, nanos)
+
 fun npTimes(g: NpLayout, m: NowPlayingModel, now: Long, nanos: Long): NpTimes {
     val n = m.shownAt(now)
     val dur = if (m.keySeeking && !m.seeking) m.keySeekDur else n.durationMs
     val nout = m.noOutAt(now)
     if (m.variant && dur <= 0 && !nout) return NpTimes("", null, 0, false)
-    val pos = if (m.slideHeld(now)) m.heldPos else m.position(now, nanos)
+    val pos = npPlace(m, now, nanos)
     val w = g.bar.w
     val fill = if (dur > 0) (pos.coerceIn(0L, dur) * w / dur).toInt() else 0
     if (nout) return NpTimes(NO_AUDIO_OUTPUT, null, fill, true)

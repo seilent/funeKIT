@@ -6,12 +6,16 @@ import androidx.compose.runtime.withFrameMillis
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import net.seilent.funekit.screens.host.VOLUME
+import net.seilent.funekit.screens.host.volumeSeekInk
+import net.seilent.funekit.screens.music.nowplaying.NP_ID
 
 private const val RING = 4096
 private const val EVENT_CHARS = 64
 private const val ON = "on"
 private const val OFF = "off"
 private const val READ = "read"
+private const val PLACE = "place"
 
 private class Ev(val t: Long, val e: String, val s: String)
 
@@ -70,10 +74,19 @@ internal object Trace {
             var was: TraceLook? = null
             launch {
                 var last: Long? = null
+                var page: String? = null
+                var plate: String? = null
                 while (true) {
                     val l = Drive.bound?.host?.idle?.last
                     if (l != null && l != last) add("last", l.toString(), SystemClock.uptimeMillis())
                     last = l
+                    val m = Drive.bound?.host?.music
+                    val np = m?.npDrawn?.times?.left
+                    if (np != null && np != page) add(PLACE, "$NP_ID $np", SystemClock.uptimeMillis())
+                    page = np
+                    val vol = m?.volumeSeekInk()?.seekLeft?.text
+                    if (vol != null && vol != plate) add(PLACE, "$VOLUME $vol", SystemClock.uptimeMillis())
+                    plate = vol
                     withTimeoutOrNull(TICK_MS) { withFrameMillis { } }
                 }
             }

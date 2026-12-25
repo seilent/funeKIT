@@ -321,6 +321,9 @@ internal fun describeReply(c: Call, b: Bound): String {
             endObject()
         }
         endArray()
+        name("npPlace").value(m?.npPlace)
+        name("npLeft").value(m?.npLeft)
+        name("npRight").value(m?.npRight)
         name("hostFocus").value(h.hostFocus())
         name("bands")
         val ab = arbiterOf(b)
@@ -376,6 +379,8 @@ internal fun describeReply(c: Call, b: Bound): String {
         }
         name("volumeSeek").value(m?.volumeSeek == true)
         name("volumeLevel").value(m?.volumeLevel)
+        name("volumeLeft").value(m?.volumeLeft)
+        name("volumeRight").value(m?.volumeRight)
         name("overlay").value(m?.overlay)
         name("searchOpen").value(m?.searchOpen == true)
         name("player").value(m?.player)

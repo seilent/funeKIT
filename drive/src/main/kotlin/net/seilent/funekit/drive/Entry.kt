@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.kit.overlay.VolumeDrawn
+import net.seilent.funekit.screens.music.nowplaying.NpDrawn
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val REPLY = "r"
@@ -94,6 +95,7 @@ object Entry {
         return try {
             Watch.hook(b.host.arbiter)
             b.host.music?.let { if (it.volDrawn == null) it.volDrawn = VolumeDrawn() }
+            b.host.music?.let { if (it.npDrawn == null) it.npDrawn = NpDrawn() }
             val r = coroutineScope {
                 val track = launch { changes(b, c) }
                 try {

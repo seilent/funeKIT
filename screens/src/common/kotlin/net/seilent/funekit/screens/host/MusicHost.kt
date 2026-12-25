@@ -243,6 +243,7 @@ import net.seilent.funekit.screens.music.nowplaying.hitLine
 import net.seilent.funekit.screens.music.nowplaying.hitTime
 import net.seilent.funekit.screens.music.nowplaying.LyricsStyle
 import net.seilent.funekit.screens.music.nowplaying.NoSynced
+import net.seilent.funekit.screens.music.nowplaying.NpDrawn
 import net.seilent.funekit.screens.music.nowplaying.NpFeed
 import net.seilent.funekit.screens.music.nowplaying.NpHalf
 import net.seilent.funekit.screens.music.nowplaying.NpInks
@@ -578,6 +579,7 @@ class MusicHost<S : Any> internal constructor(
     internal val saver = SaverRun { np.stepTo(now(), false) }
     val hud = VolumeHud(env.np.board, env.np.w, env.np.h, env.np.canvasW, env.np.landscape)
     var volDrawn: VolumeDrawn? by mutableStateOf(null)
+    var npDrawn: NpDrawn? by mutableStateOf(null)
     var plateLog: ((PlateMove) -> Unit)? = null
     private val seekHold = SeekHold(scope, hud, { app.log(it) }, { now() }, np::seek) { d, t, u -> np.keySeek(d, t, u) }
     private var seekLoop: Job? = null
@@ -3248,6 +3250,7 @@ class MusicHost<S : Any> internal constructor(
                                 saver.hiding -> if (hideReady && !(np.lyricsShown() && np.lyrics.blank)) NpStill.Hide else NpStill.Live
                                 else -> NpStill.Show
                             },
+                            drawn = npDrawn,
                         )
                     }
                 } else if (e != null && type != null) {
