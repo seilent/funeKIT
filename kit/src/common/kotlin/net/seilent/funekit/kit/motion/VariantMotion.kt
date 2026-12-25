@@ -7,7 +7,7 @@ private const val LEGS = 2
 object VariantMotion {
     enum class Dir { In, Out }
 
-    data class Frame(val from: Boolean, val alpha: Float, val scale: Float, val ox: Float = Tok.motion_nowPlayingOriginX, val oy: Float = Tok.motion_nowPlayingOriginY)
+    data class Frame(val from: Boolean, val alpha: Float)
 
     fun total(dir: Dir): Long =
         (if (dir == Dir.In) Tok.motion_nowPlayingFade + Tok.motion_nowPlayingIn else LEGS * Tok.motion_variantFade).toLong()
@@ -16,11 +16,9 @@ object VariantMotion {
         val at = e.coerceIn(0L, total(dir)).toFloat()
         if (dir == Dir.Out) {
             val d = Tok.motion_variantFade
-            return if (at < d) Frame(true, 1 - Curves.decel.at(at / d), 1f) else Frame(false, Curves.decel.at((at - d) / d), 1f)
+            return if (at < d) Frame(true, 1 - Curves.decel.at(at / d)) else Frame(false, Curves.decel.at((at - d) / d))
         }
         val out = Tok.motion_nowPlayingFade
-        if (at < out) return Frame(true, 1 - Curves.pop.at(at / out), 1f)
-        val t = Curves.easeIn.at((at - out) / Tok.motion_nowPlayingIn)
-        return Frame(false, t, lerp(Tok.motion_nowPlayingScale, 1f, t))
+        return if (at < out) Frame(true, 1 - Curves.pop.at(at / out)) else Frame(false, Curves.easeIn.at((at - out) / Tok.motion_nowPlayingIn))
     }
 }

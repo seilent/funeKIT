@@ -17,7 +17,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -291,8 +290,6 @@ fun NowPlayingLayer(
                     val v = look.frame
                     val live = hold.live
                     val old = hold.old
-                    old.scaleX = 1f
-                    old.scaleY = 1f
                     if (v != null && v.from) {
                         old.alpha = v.alpha
                         drawLayer(old)
@@ -306,11 +303,7 @@ fun NowPlayingLayer(
                         old.alpha = 0f
                         drawLayer(old)
                     }
-                    val z = v?.scale ?: 1f
                     live.alpha = v?.alpha ?: 1f
-                    live.scaleX = z
-                    live.scaleY = z
-                    if (v != null) live.pivotOffset = Offset(v.ox * size.width, v.oy * size.height)
                     drawLayer(live)
                 },
             ) {
