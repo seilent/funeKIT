@@ -89,7 +89,7 @@ fun TextMeasurer.liftLines(lines: List<InkLine>, left: Int, right: Int, role: Ro
     fun seen(l: InkLine): InkRows {
         val w = l.word
         if (l.x + w.inkLeft >= left && l.x + w.inkRight <= right) return whole(w)
-        val g = glyphInks(w.text, role, l.style, fonts, density, hanMinPx, base).filter { l.x + it.right > left && l.x + it.left < right }
+        val g = glyphInks(w.text, role, l.style, fonts, density, covers, hanMinPx, base).filter { l.x + it.right > left && l.x + it.left < right }
         return if (g.isEmpty()) InkRows(0f, 0f) else InkRows(g.minOf { it.top }, g.maxOf { it.bottom })
     }
     fun band(l: InkLine) = whole(word(BAND, role, l.style, fonts, density, covers, hanMinPx))
@@ -303,6 +303,9 @@ private fun visual(t: String, runs: List<CoverRun>, base: Int): List<Piece> {
     return x.reorder(levels.toByteArray()).map { pieces[it] }
 }
 
+private fun lackedRuns(t: String, style: TextStyle, covers: Covers?): List<CoverRun>? =
+    if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)?.runs(t)?.takeIf { r -> r.any { !it.covered } }
+
 private fun whole(t: String, base: Int): List<Piece> = visual(t, listOf(CoverRun(0, t.length, true)), base)
 
 private data class HanLook(val style: TextStyle, val face: Any, val density: Density, val locales: LocaleList) {
@@ -456,7 +459,7 @@ fun TextMeasurer.word(
 ): Word {
     val t = cased(text, role)
     if (t.isEmpty()) return Word.none
-    val lacked = if (style.fontWeight == FontWeight.Normal) null else covers?.at(style.fontWeight)?.runs(t)?.takeIf { r -> r.any { !it.covered } }
+    val lacked = lackedRuns(t, style, covers)
     val fixed = base == BidiBase.LTR || base == BidiBase.RTL
     val m = Kit.parts.words()
     val paint = m.face(style, fonts, density)
@@ -512,13 +515,14 @@ fun TextMeasurer.word(
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
 }
 
-fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Rect> {
+fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Rect> {
     val t = cased(text, role)
+    val lacked = lackedRuns(t, style, covers)
     val m = Kit.parts.words()
     val paint = m.face(style, fonts, density)
     val track = m.letterSpacing(paint) * m.size(paint)
-    val ps = Paints(m, paint, paint, style, fonts, density)
-    val pieces = shown(t, whole(t, base), ps, hanMinPx)
+    val ps = Paints(m, paint, if (lacked == null) paint else m.face(style.copy(fontWeight = FontWeight.Normal), fonts, density), style, fonts, density)
+    val pieces = shown(t, if (lacked == null) whole(t, base) else visual(t, lacked, base), ps, hanMinPx)
     val rise = hanRise(m, paint)
     val out = ArrayList<Rect>()
     var pen = 0f

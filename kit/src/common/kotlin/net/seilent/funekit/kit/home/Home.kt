@@ -82,7 +82,7 @@ fun homeInk(m: TextMeasurer, fonts: FontFamily.Resolver, s: Scale, density: Dens
         keys.map { m.word(it.word, Roles.homeItem, item, fonts, density, null, s.board.fontHanMinPx) },
         subs,
         m.word(WATERMARK, Roles.watermark, roleStyle(Roles.watermark, s, density, Ink.white, ppu = sp), fonts, density, null, s.board.fontHanMinPx),
-        keys.indices.map { subDropOf(glyphInks(keys[it].word, Roles.homeItem, item, fonts, density, s.board.fontHanMinPx), subs[it], sp, lay) },
+        keys.indices.map { subDropOf(glyphInks(keys[it].word, Roles.homeItem, item, fonts, density, null, s.board.fontHanMinPx), subs[it], sp, lay) },
     )
 }
 
