@@ -444,6 +444,16 @@ class Arbiter(val scale: Scale) {
 
     fun listName(o: Offset): String? = listAt(o)?.let { lists[it]?.name?.invoke() }
 
+    class ListRead(val name: String, val row: Int, val sub: Int, val over: Float, val returning: Boolean)
+
+    fun listRead(o: Offset): ListRead? {
+        val t = listAt(o)?.takeIf { pick(o)?.tap?.solo != true && grabs(it, o) } ?: return null
+        val name = lists[t]?.name?.invoke() ?: return null
+        val row = t.rows?.first ?: t.state.firstVisibleItemIndex
+        val sub = t.rows?.sub ?: t.state.firstVisibleItemScrollOffset
+        return ListRead(name, row, sub, t.over, t.scroll.returning)
+    }
+
     fun resolve(o: Offset): Hit? = pick(o)?.hit()
 
     internal fun pick(o: Offset): Pick? {

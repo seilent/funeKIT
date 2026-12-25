@@ -1,16 +1,18 @@
 package net.seilent.funekit.drive
 
+import android.os.Looper
 import android.os.SystemClock
 import android.util.JsonWriter
 import android.view.Choreographer
 import androidx.compose.ui.geometry.Offset
+import androidx.core.os.HandlerCompat
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.kit.touch.Arbiter
 import net.seilent.funekit.kit.touch.Hit
 import net.seilent.funekit.kit.touch.TouchPhase
 import net.seilent.funekit.kit.touch.TouchWatch
-import kotlin.math.abs
 
 private const val KEEP = 64
 private const val NEAR_PX = 2f
@@ -18,17 +20,45 @@ private const val MISSED = "missed"
 private const val DOWN = "down"
 private const val UP = "up"
 private const val CANCEL = "cancel"
+private const val NOT_SEEN = "not-seen"
+private const val LIST_GONE = "list-gone"
+private const val CATCH_LATE_MS = 2000L
+private const val NS_PER_MS = 1_000_000L
 
 internal class Seen(val held: Boolean, val last: Long, val returned: Long, val photo: Boolean?)
 
-internal class Aimed(val seq: Int, val at: Offset, val expect: String, val ok: Set<String>, val quiet: Boolean) {
+internal class Again(val at: Offset, val list: String, val ms: Long, val end: String)
+
+internal class ListSeen(val at: Long, val list: Arbiter.ListRead)
+
+internal open class Aimed(val seq: Int, val at: Offset, val expect: String, val ok: Set<String>, val quiet: Boolean) {
     var down: String? = null
     var downAt = 0L
     var end: String? = null
     var endAt = 0L
     var atDown: Seen? = null
     var atEnd: Seen? = null
+    var next: Caught? = null
     val done = CompletableDeferred<Unit>()
+}
+
+internal class Caught(val first: Aimed, val to: Again) : Aimed(first.seq + 1, to.at, to.list, emptySet(), false) {
+    var before: ListSeen? = null
+    var after: ListSeen? = null
+    val read = CompletableDeferred<Unit>()
+
+    fun miss(): String? {
+        val d = down
+        return when {
+            first.down != first.expect -> "first ${first.down ?: NONE}"
+            first.end != UP -> "first end ${first.end ?: NONE}"
+            d == null -> NOT_SEEN
+            d.startsWith(MISSED) || d == HIT_NONE -> d
+            before == null || after == null -> LIST_GONE
+            end != to.end -> "end ${end ?: NONE}"
+            else -> null
+        }
+    }
 }
 
 internal object Watch : TouchWatch {
@@ -41,6 +71,7 @@ internal object Watch : TouchWatch {
     private val live = LinkedHashMap<Long, Aimed>()
     internal val lastLive: Aimed? get() = live.values.lastOrNull()
     private val owned = LinkedHashMap<Pair<Long, Long>, Took>()
+    private val main = HandlerCompat.createAsync(Looper.getMainLooper())
 
     private class Took(val r: Aimed?, val t: Long) {
         var hit: Hit? = null
@@ -61,12 +92,18 @@ internal object Watch : TouchWatch {
         owned.clear()
     }
 
-    fun arm(seq: Int, at: Offset, expect: String, ok: Set<String>, quiet: Boolean) {
+    fun arm(seq: Int, at: Offset, expect: String, ok: Set<String>, quiet: Boolean, again: Again? = null) {
         armed?.done?.complete(Unit)
         val r = Aimed(seq, at, expect, ok, quiet)
         armed = r
         aims[seq] = r
         lastSeq = seq
+        again?.let {
+            val c = Caught(r, it)
+            r.next = c
+            aims[c.seq] = c
+            lastSeq = c.seq
+        }
         while (aims.size > KEEP) aims.remove(aims.keys.first())
     }
 
@@ -79,7 +116,8 @@ internal object Watch : TouchWatch {
         Trace.add(phase.name.lowercase(), s, t)
         when (phase) {
             TouchPhase.Down -> down(at, downAt)?.let { r ->
-                r.down = if (s == r.expect || hit == null) s else "$MISSED ${hitId(hit)}"
+                val met = if (r is Caught) read(r) != null else s == r.expect || hit == null
+                r.down = if (met) s else "$MISSED ${hit?.let(::hitId) ?: list ?: NONE}"
                 live[downAt] = r
                 while (live.size > KEEP) live.remove(live.keys.first())
             }
@@ -119,7 +157,7 @@ internal object Watch : TouchWatch {
         downs++
         val r = armed ?: return null
         if (abs(at.x - r.at.x) > NEAR_PX || abs(at.y - r.at.y) > NEAR_PX) return null
-        armed = null
+        armed = r.next
         r.downAt = downAt
         later { r.atDown = seen() }
         return r
@@ -131,6 +169,35 @@ internal object Watch : TouchWatch {
         later {
             r.atEnd = seen()
             r.done.complete(Unit)
+        }
+        r.next?.let {
+            it.before = look(it, uptime)
+            follow(it)
+        }
+    }
+
+    private fun read(r: Caught): Arbiter.ListRead? =
+        Drive.bound?.host?.arbiter?.listRead(r.at)?.takeIf { it.name == r.to.list }
+
+    private fun look(r: Caught, at: Long): ListSeen? = read(r)?.let { ListSeen(at, it) }
+
+    private fun follow(r: Caught) {
+        Choreographer.getInstance().postFrameCallback { ns ->
+            val landed = r.down != null
+            main.post {
+                val l = look(r, ns / NS_PER_MS)
+                val late = SystemClock.uptimeMillis() > r.first.endAt + r.to.ms + CATCH_LATE_MS
+                when {
+                    landed -> r.after = l
+                    r.down == null -> r.before = l
+                }
+                if (landed || r.down == null && (late || armed !== r)) {
+                    if (armed === r) armed = null
+                    r.read.complete(Unit)
+                } else {
+                    follow(r)
+                }
+            }
         }
     }
 
@@ -144,7 +211,10 @@ internal object Watch : TouchWatch {
         val bound = t.getOrNull(1)?.toLongOrNull() ?: throw Refusal("$UNKNOWN bound")
         if (bound > MAX_WAIT) throw Refusal(BAD_BOUND)
         val r = aims[seq] ?: throw Refusal("$UNKNOWN seq $seq")
-        withTimeoutOrNull(bound) { r.done.await() }
+        withTimeoutOrNull(bound) {
+            r.done.await()
+            (r as? Caught)?.read?.await()
+        }
         if (armed === r) armed = null
         return json {
             name("seq").value(seq)
@@ -156,8 +226,29 @@ internal object Watch : TouchWatch {
             seenJson(r.atDown)
             name("atEnd")
             seenJson(r.atEnd)
+            if (r is Caught) {
+                name("before")
+                listJson(r.before)
+                name("after")
+                listJson(r.after)
+                name("miss").value(r.miss())
+            }
             epoch(c)
         }
+    }
+
+    private fun JsonWriter.listJson(s: ListSeen?) {
+        if (s == null) {
+            nullValue()
+            return
+        }
+        beginObject()
+        name("at").value(s.at)
+        name("row").value(s.list.row)
+        name("sub").value(s.list.sub)
+        name("over").value(s.list.over.toDouble())
+        name("returning").value(s.list.returning)
+        endObject()
     }
 
     private fun JsonWriter.seenJson(s: Seen?) {

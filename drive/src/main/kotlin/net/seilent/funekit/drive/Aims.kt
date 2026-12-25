@@ -1,6 +1,7 @@
 package net.seilent.funekit.drive
 
 import android.os.SystemClock
+import android.util.JsonWriter
 import android.view.Display
 import android.view.View
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +21,9 @@ internal const val AT = "at="
 internal const val RISE = "rise="
 private const val HOLD = "hold="
 private const val END = "end="
+private const val CATCH = "catch="
+private const val STAY = "stay="
+private const val PULL = "pull="
 internal const val NOT_SHOWN = "not-shown"
 internal const val SYSTEM_GESTURE = "system-gesture"
 internal const val IME = "ime"
@@ -34,6 +38,8 @@ private const val NOT_DISPLAY_0 = "not-display-0"
 private const val EXCLUDED = "excluded"
 private const val NO_FOCUS = "no-focus"
 private const val OWN_HOLD = "own-hold"
+private const val OWN_CATCH = "own-catch"
+private const val NOT_LIST = "not-list"
 private const val TAP = "tap"
 private const val LONG = "long"
 private const val PRESS = "press"
@@ -57,6 +63,9 @@ private const val FLING_MS = 100L
 private const val HOLD_MS = 100L
 internal const val HOLD_MAX_MS = 10_000L
 private const val RISE_MAX_MS = 10_000L
+private const val CATCH_MAX_MS = 3000L
+private const val PULL_MS = 100L
+private const val PULL_MAX_U = 400f
 private const val SHOW_SPAN = 0.4f
 private const val MS_PER_S = 1000f
 private const val STEP_U = 8f
@@ -70,6 +79,8 @@ private class Pt(val ms: Long, val action: String, val x: Float, val y: Float)
 private class BandAt(val side: String, val armed: Boolean, val rect: Rect)
 
 private class RiseAt(val start: Long, val end: Long, val at: Long, val version: Int)
+
+private class Second(val to: Again, val pts: List<Pt>)
 
 private class Plan(val p: Offset, val expect: String, val by: Offset = Offset.Zero, val ok: Set<String> = emptySet(), val quiet: Boolean = false, val band: BandAt? = null)
 
@@ -86,6 +97,9 @@ internal object Aims {
         var hold: Long? = null
         var end: String? = null
         var rise: Long? = null
+        var again: Long? = null
+        var stay: Long? = null
+        var pull: Float? = null
         val args = ArrayList<String>()
         for (w in t.drop(2)) {
             when {
@@ -94,6 +108,12 @@ internal object Aims {
                 w.startsWith(HOLD) -> hold = w.removePrefix(HOLD).toLongOrNull()?.also { if (it !in 1..HOLD_MAX_MS) throw Refusal(BAD_BOUND) } ?: throw Refusal("$UNKNOWN $w")
                 w.startsWith(END) -> end = w.removePrefix(END).takeIf { it == UP || it == CANCEL } ?: throw Refusal("$UNKNOWN $w")
                 w.startsWith(RISE) -> rise = w.removePrefix(RISE).toLongOrNull()?.also { if (it !in 1..RISE_MAX_MS) throw Refusal(BAD_BOUND) } ?: throw Refusal("$UNKNOWN $w")
+                w.startsWith(CATCH) -> again = msOf(w, CATCH, CATCH_MAX_MS)
+                w.startsWith(STAY) -> stay = msOf(w, STAY, Tok.input_keyHoldMs.toLong() - LONG_PAD_MS)
+                w.startsWith(PULL) -> {
+                    val u = w.removePrefix(PULL).toFloatOrNull() ?: throw Refusal("$UNKNOWN $w")
+                    pull = if (u in 1f..PULL_MAX_U) u else throw Refusal(BAD_BOUND)
+                }
                 else -> args += w
             }
         }
@@ -104,7 +124,11 @@ internal object Aims {
         val free = where == FREE || where.startsWith("$FREE:")
         if (form == SHOW && (edge || band || free)) throw Refusal("$UNKNOWN $form")
         if (hold != null && (form != SWIPE && form != PRESS || edge || band)) throw Refusal("$UNKNOWN $HOLD")
-        if (end != null && hold == null) throw Refusal("$UNKNOWN $END")
+        val caught = (form == SWIPE || form == FLING) && hold == null && !edge && !band
+        if (again != null && !caught) throw Refusal("$UNKNOWN $CATCH")
+        if (stay != null && again == null) throw Refusal("$UNKNOWN $STAY")
+        if (pull != null && again == null) throw Refusal("$UNKNOWN $PULL")
+        if (end != null && hold == null && again == null) throw Refusal("$UNKNOWN $END")
         if (rise != null && (form != TAP || hold != null || edge || band || free)) throw Refusal("$UNKNOWN $RISE")
         if (away(b)) throw Refusal(AWAY)
         val root = b.window.root ?: throw Refusal(NOT_SHOWN)
@@ -128,6 +152,7 @@ internal object Aims {
         val off = a?.rootOnScreen ?: Offset.Zero
         val wins = ownCounts(b)
         if (hold != null && wins) throw Refusal(OWN_HOLD)
+        if (again != null && wins) throw Refusal(OWN_CATCH)
         val hosted = b.host.ownTop() || b.host.hostOverlay()
         kitOver(b)?.let { throw Refusal("$NOT_HIT $where $COVERED $it") }
         val plan = when {
@@ -155,9 +180,13 @@ internal object Aims {
             }
             else -> drag(plan.p, plan.by, SWIPE_MS, HOLD_MS)
         }
+        val second = again?.let { ms ->
+            secondOf(a ?: throw Refusal(NOT_SHOWN), f, off, pts, ms, stay ?: TAP_MS, pull, end ?: UP)
+        }
         seq += 1
         val n = seq
-        Watch.arm(n, if (wins) plan.p else plan.p - off, plan.expect, plan.ok, plan.quiet)
+        if (second != null) seq += 1
+        Watch.arm(n, if (wins) plan.p else plan.p - off, plan.expect, plan.ok, plan.quiet, second?.to)
         Trace.add("aim", "$n $where $form ${plan.expect}", rest)
         return json {
             name("seq").value(n)
@@ -165,22 +194,22 @@ internal object Aims {
             name("at")
             at?.let { value(it) } ?: nullValue()
             hold?.let { name("hold").value(it) }
-            name("points")
-            beginArray()
-            for (p in pts) {
-                beginArray()
-                value(p.ms)
-                value(p.action)
-                value(p.x.toDouble())
-                value(p.y.toDouble())
-                endArray()
-            }
-            endArray()
+            points(pts)
             name("expect")
             beginObject()
             name("down").value(plan.expect)
-            name("end").value(end ?: if (edge) CANCEL else UP)
+            name("end").value(end?.takeIf { second == null } ?: if (edge) CANCEL else UP)
             endObject()
+            second?.let {
+                name("catch")
+                beginObject()
+                name("seq").value(n + 1)
+                name("ms").value(it.to.ms)
+                name("list").value(it.to.list)
+                name("end").value(it.to.end)
+                points(it.pts)
+                endObject()
+            }
             plan.band?.let {
                 name("band")
                 beginObject()
@@ -202,6 +231,58 @@ internal object Aims {
             name("rest").value(rest)
             epoch(c)
         }
+    }
+
+    private fun msOf(w: String, key: String, max: Long): Long {
+        val v = w.removePrefix(key).toLongOrNull() ?: throw Refusal("$UNKNOWN $w")
+        return if (v in 1..max) v else throw Refusal(BAD_BOUND)
+    }
+
+    private fun JsonWriter.points(pts: List<Pt>) {
+        name("points")
+        beginArray()
+        for (p in pts) {
+            beginArray()
+            value(p.ms)
+            value(p.action)
+            value(p.x.toDouble())
+            value(p.y.toDouble())
+            endArray()
+        }
+        endArray()
+    }
+
+    private fun taken(a: Arbiter, rp: Offset): String? =
+        if (a.bands()?.let { it.bottom && it.floor.contains(rp) } == true) null else a.listRead(rp)?.name
+
+    private fun secondOf(
+        a: Arbiter,
+        f: Frame,
+        off: Offset,
+        pts: List<Pt>,
+        ms: Long,
+        stay: Long,
+        pull: Float?,
+        end: String,
+    ): Second {
+        val p = Offset(pts.first().x, pts.first().y)
+        val e = Offset(pts.last().x, pts.last().y)
+        if (e.x != p.x) throw Refusal("$UNKNOWN $CATCH")
+        f.check(e)
+        val list = taken(a, p - off) ?: throw Refusal("$NOT_LIST start")
+        if (taken(a, e - off) != list) throw Refusal("$NOT_LIST end")
+        val out = if (pull == null) {
+            press(e, stay)
+        } else {
+            val by = vec(if (e.y < p.y) DIR_UP else DIR_DOWN, px(pull, a.scale.touchPpu).toFloat())
+            val q = e + by
+            if (a.slop.tap(e.x, e.y, q.x, q.y) || stay + PULL_MS > Tok.input_keyHoldMs - LONG_PAD_MS) throw Refusal(BAD_BOUND)
+            f.check(q)
+            val way = drag(e, by, PULL_MS, HOLD_MS).drop(1).map { Pt(stay + it.ms, it.action, it.x, it.y) }
+            listOf(Pt(0L, DOWN, e.x, e.y)) + way
+        }
+        val last = out.last()
+        return Second(Again(e - off, list, ms, end), out.dropLast(1) + Pt(last.ms, end, last.x, last.y))
     }
 
     private fun target(a: Arbiter?, wins: Boolean, f: Frame, off: Offset, ns: List<Node>, where: String): Plan {

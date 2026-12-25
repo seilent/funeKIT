@@ -525,7 +525,14 @@ object Inject {
 
     private fun points(raw: Any?): List<List<Any?>> = (raw as? List<*>).orEmpty().map { (it as? List<*>).orEmpty() }
 
-    private fun stroke(points: List<List<Any?>>, display: Int, at: Long?, sent: MutableList<Sent>, keep: Boolean): Sent? {
+    private fun stroke(
+        points: List<List<Any?>>,
+        display: Int,
+        at: Long?,
+        sent: MutableList<Sent>,
+        keep: Boolean,
+        sure: Boolean = false,
+    ): Sent? {
         val t0 = maxOf(SystemClock.uptimeMillis(), at ?: 0L)
         for ((i, p) in points.withIndex()) {
             val a = p.getOrNull(1) as? String ?: throw IllegalStateException("point action")
@@ -533,6 +540,7 @@ object Inject {
                 DOWN -> MotionEvent.ACTION_DOWN
                 MOVE -> MotionEvent.ACTION_MOVE
                 UP -> MotionEvent.ACTION_UP
+                CANCEL -> MotionEvent.ACTION_CANCEL
                 else -> throw IllegalStateException("point $a")
             }
             val t = t0 + ((p.getOrNull(0) as? Number)?.toLong() ?: throw IllegalStateException("point time"))
@@ -545,10 +553,11 @@ object Inject {
             }
             synchronized(lock) {
                 if (closed) throw IllegalStateException("closed")
+                if (sure && action == MotionEvent.ACTION_DOWN) open = Open(t0, x, y, display)
                 send(motion(t0, t, action, x, y), display, if (action == MotionEvent.ACTION_DOWN) WAIT_FOR_RESULT else ASYNC)
                 open = when (action) {
                     MotionEvent.ACTION_DOWN -> Open(t0, x, y, display)
-                    MotionEvent.ACTION_UP -> null
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> null
                     else -> open?.also {
                         it.x = x
                         it.y = y
@@ -586,11 +595,16 @@ object Inject {
         val display = (aim["display"] as? Number)?.toInt() ?: 0
         val rest = (aim["rest"] as? Number)?.toLong() ?: 0L
         val hold = (aim["hold"] as? Number)?.toLong()
+        val again = aim["catch"] as? Map<*, *>
         val sent = ArrayList<Sent>()
         var kept: Held? = null
         val fault = try {
-            val up = stroke(points(aim["points"]), display, at, sent, hold != null)
+            val up = stroke(points(aim["points"]), display, at, sent, hold != null, again != null)
             if (hold != null) kept = keep(seq, up ?: throw IllegalStateException("point action"), hold)
+            if (again != null) {
+                val ms = (again["ms"] as? Number)?.toLong() ?: throw IllegalStateException("catch time")
+                stroke(points(again["points"]), display, sent.last().t + ms, sent, false, true)
+            }
             null
         } catch (e: Exception) {
             text(e)
@@ -606,7 +620,17 @@ object Inject {
         } catch (e: Exception) {
             return head + json { name("err").value("resolve ${text(e)}") }.substring(1)
         }
-        return "$head\"gap\":${gap ?: "null"},\"resolved\":$resolved}"
+        val body = "$head\"gap\":${gap ?: "null"},\"resolved\":$resolved"
+        if (again == null) return "$body}"
+        val caught = try {
+            drive("resolved", "${(again["seq"] as? Number)?.toInt()} $RESOLVE_MS")
+        } catch (e: Exception) {
+            return "$body," + json { name("err").value("resolve ${text(e)}") }.substring(1)
+        }
+        val c = parse(caught)
+        val miss = if ("miss" in c) c["miss"] else c["err"] ?: UNKNOWN
+        if (miss == null) return "$body,\"caught\":$caught}"
+        return "$body,\"caught\":$caught," + json { name("err").value("catch $miss") }.substring(1)
     }
 
     private fun events(sent: List<Sent>): String = sent.joinToString(",", "[", "]", transform = ::event)
