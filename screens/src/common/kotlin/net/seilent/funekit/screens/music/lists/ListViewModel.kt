@@ -102,9 +102,15 @@ class ListViewModel(entry: Long, val listing: Listing) : PageModel(entry, MusicP
     }
 
     suspend fun refresh(v: LibraryView, k: ViewKey, now: Long) {
+        val was = seen
         seen = k
-        paging.reload(v)
-        if (paging.window == null) paging.show(v, 0, 0)
+        try {
+            paging.reload(v)
+            if (paging.window == null) paging.show(v, 0, 0)
+        } catch (e: Exception) {
+            if (seen == k) seen = was
+            throw e
+        }
         val n = paging.window?.total ?: 0
         loaded = true
         total = n
