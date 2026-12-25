@@ -141,8 +141,9 @@ class RescanPaint(
     override val top: Int = d.top
     override val bottom: Int = d.bottom
     override val count: Int = 1
+    override val above: Int = d.top - px(d.s.board.pivotTop, d.s.ppu)
 
-    override fun rowY(i: Int): Int = d.top
+    override fun rowY(i: Int): Int = if (i == 0) top else bottom
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, d.accent, leave, arrive)
 

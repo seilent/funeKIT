@@ -350,14 +350,18 @@ class ArtBrowsePaint(
     override val top: Int = d.top
     override val bottom: Int = d.bottom
     override val count: Int = 1
+    override val above: Int = d.top - d.field.y0
 
-    override fun rowY(i: Int): Int = d.top
+    override fun rowY(i: Int): Int = if (i == 0) top else bottom
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pageGround(bands, d.accent, leave, arrive)
 
     override fun DrawScope.row(i: Int, y: Int, now: Long, rec: DrawRecord?, name: String) {
         if (i != 0) return
-        shifted(rec, 0f, (y - d.top).toFloat()) { browseContent(d, m, now, rec, "$name.row0") }
+        shifted(rec, 0f, (y - d.top).toFloat()) {
+            browseContent(d, m, now, rec, "$name.row0")
+            browseField(d, m.shownQuery(), rec, "$name.row0")
+        }
     }
 }
 

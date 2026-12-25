@@ -232,8 +232,9 @@ class ArtPickPaint(private val d: ArtPickDraw, private val m: ArtPickModel) : Pa
     override val bottom: Int = d.s.heightPx
     override val count: Int = 1
     override val above: Int = d.s.headerDrop
+    override val barred: Boolean = false
 
-    override fun rowY(i: Int): Int = 0
+    override fun rowY(i: Int): Int = if (i == 0) top else bottom
 
     override fun DrawScope.ground(leave: Float, arrive: Float) = pickGround(d.s)
 

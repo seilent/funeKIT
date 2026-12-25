@@ -136,6 +136,7 @@ interface PagePaint {
     val count: Int
     val scroll: Int get() = 0
     val above: Int get() = 0
+    val barred: Boolean get() = true
 
     fun rowY(i: Int): Int
 
@@ -666,7 +667,7 @@ fun npEye(s: Scale, hinge: Float, eye: Float): NpEye =
 
 private fun quad(deg: Float, e: NpEye, x: Float, y: Float, z: Float = 0f): M3 = M3.translate(roundHalfUp(x).toFloat(), roundHalfUp(y).toFloat()) * turn(deg, e.hinge, e.eye, e.d, z)
 
-private fun barOf(s: Scale): Float = px(s.w - Tok.scrollbar_width, s.ppu).coerceIn(0, s.widthPx).toFloat()
+private fun barOf(p: PageSide): Float = if (p.paint.barred) p.scale.run { px(w - Tok.scrollbar_width, ppu).coerceIn(0, widthPx).toFloat() } else Float.MAX_VALUE
 
 private fun sameHeader(a: PageSide, b: PageSide): Boolean {
     val x = a.paint.header
@@ -921,8 +922,8 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         zoom, toChrome?.headerRestX() ?: 0f, to?.let { headerBase(it.scale) } ?: 0f, toChrome?.headerAlpha ?: 0f,
         morph, morphLook, leaveBands = leaveBands, leaveWord = leaveWord, xa = xa, cut = cut, leaveAt = leaveAt, leaveCut = leaveCut, leaveAnchor = anchor,
         thumbAt = t.at, leaveThumb = from?.paint?.thumbFade(t.at) ?: 0f, arriveThumb = if (to != null) 1f else 0f,
-        face = face, album = album, tileSide = tileSide, barX = ts?.let { barOf(it) } ?: Float.MAX_VALUE,
-        leaveBarX = leaving?.let { barOf(it.scale) } ?: Float.MAX_VALUE, pivotRow = to?.paint?.pivotRow(), hides = hides, turnEye = turnEye,
+        face = face, album = album, tileSide = tileSide, barX = to?.let(::barOf) ?: Float.MAX_VALUE,
+        leaveBarX = leaving?.let(::barOf) ?: Float.MAX_VALUE, pivotRow = to?.paint?.pivotRow(), hides = hides, turnEye = turnEye,
         rowHide = rowHide, hideRow = hideRow, rowBottom = rowBottom,
     )
 }
