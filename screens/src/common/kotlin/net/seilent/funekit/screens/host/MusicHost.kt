@@ -464,7 +464,7 @@ internal val READ: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy:
 
 internal val READ_AT: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Expired::class)
 
-internal val QUEUE: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, NoCard::class, Stale::class)
+internal val QUEUE: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class, NoCard::class, Stale::class)
 
 internal val ENQUEUE: Set<KClass<out Exception>> = setOf(Disconnected::class, Busy::class, Refused::class, NoCard::class, Stale::class, Expired::class)
 
