@@ -822,7 +822,7 @@ class MusicHost<S : Any> internal constructor(
     private fun cardGone(s: MusicSource) {
         for (e in models.entries) (models[e] as? HubModel)?.colPick = -1
         colFireAt = null
-        stack.leave({ p -> s.library.state.value.let { st -> statusWord(st.card, st.down) }.isNotEmpty() && p in stack.pages.takeLastWhile(::cardRun) }, popKind)
+        stack.leave({ p -> s.library.state.value.let { st -> statusWord(st.seenCard, st.down) }.isNotEmpty() && p in stack.pages.takeLastWhile(::cardRun) }, popKind)
     }
 
     private fun npReady(): Boolean {
@@ -862,7 +862,7 @@ class MusicHost<S : Any> internal constructor(
                 (m as? HubModel)?.openOn(it.second)
             }
             src?.library?.state?.value?.let {
-                m.card = it.card
+                m.card = it.seenCard
                 m.down = it.down
             }
             types.enter(m, e)
@@ -2357,6 +2357,9 @@ class MusicHost<S : Any> internal constructor(
                 } catch (x: Disconnected) {
                     app.log("album ${e.album} exit read: ${x.message}")
                     continue
+                } catch (x: NoCard) {
+                    app.log("album ${e.album} exit read: ${x.message}")
+                    continue
                 } ?: continue
                 due += e to leaves
             }
@@ -2379,7 +2382,7 @@ class MusicHost<S : Any> internal constructor(
         val pages = stack.pages.dropLast(1).mapNotNull { p -> entryOf(p)?.page?.takeIf { it is MusicPage.Album || it is MusicPage.Artist } }.toSet()
         if (pages.isEmpty()) return
         scope.launch(FailFast) {
-            val (at, gone) = act("back read", READ) { s.viewed { v -> v.generation to pages.filterNot { pageListed(v, s, it) }.toSet() } } ?: return@launch
+            val (at, gone) = act("back read", READ + NoCard::class) { s.viewed { v -> v.generation to pages.filterNot { pageListed(v, s, it) }.toSet() } } ?: return@launch
             if (src !== s || at < lostAt) return@launch
             lost = gone
             lostAt = at
@@ -2869,7 +2872,7 @@ class MusicHost<S : Any> internal constructor(
             val wake = Channel<Unit>(Channel.CONFLATED)
             var card: Card? = null
             launch {
-                s.library.state.map { it.card }.distinctUntilChanged().collect { c ->
+                s.library.state.map { it.seenCard }.distinctUntilChanged().collect { c ->
                     if (card != null && c != card) {
                         mounts++
                         if (c != Card.Present) fails.cardOut(toast, now())
@@ -2893,7 +2896,7 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect
             combine(s.library.generation, s.library.state, s.library.scan) { g, state, scan -> g to LibraryMark(state, scan) }.distinctUntilChanged().collect { (_, mark) ->
-                if (mark.state.card != Card.Present) dropExits() else readExits(s)
+                if (mark.state.seenCard != Card.Present) dropExits() else readExits(s)
             }
         }
         LaunchedEffect(src) {
@@ -2903,7 +2906,7 @@ class MusicHost<S : Any> internal constructor(
         LaunchedEffect(src) {
             val s = src ?: return@LaunchedEffect
             var line = ""
-            s.library.state.map { it.card to it.down }.distinctUntilChanged().collect { (c, d) ->
+            s.library.state.map { it.seenCard to it.down }.distinctUntilChanged().collect { (c, d) ->
                 for (e in models.entries) {
                     val m = models[e] ?: continue
                     m.card = c

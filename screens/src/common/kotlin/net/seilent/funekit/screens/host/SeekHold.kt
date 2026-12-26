@@ -28,6 +28,8 @@ internal class Refuse(val variant: Boolean, val queued: Boolean)
 
 internal fun LibraryState.queueOk(): Boolean = cardQueue ?: (card == Card.Present)
 
+internal val LibraryState.seenCard: Card get() = if (cardQueue == true && card != Card.Held) Card.Present else card
+
 internal class SeekHold(
     private val scope: CoroutineScope,
     private val hud: VolumeHud,

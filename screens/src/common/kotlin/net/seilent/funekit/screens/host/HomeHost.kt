@@ -923,7 +923,7 @@ fun <S : Any> HomeLayer(
             qp.status = ""
             return@LaunchedEffect
         }
-        lib.state.collect { qp.status = statusWord(it.card, it.down) }
+        lib.state.collect { qp.status = statusWord(it.seenCard, it.down) }
     }
     fun qpHold(tile: QpTile): Boolean {
         if (tile.section == QP_PLAYING) return false

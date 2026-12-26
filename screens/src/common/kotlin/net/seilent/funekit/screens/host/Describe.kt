@@ -440,7 +440,7 @@ private fun <S : Any> MusicHost<S>.libraryWord(hub: HubModel?): String {
     val l = src?.library ?: return LIBRARY_NONE
     val st = l.state.value
     if (st.down != Down.None) return LIBRARY_DOWN
-    if (st.card != Card.Present) return LIBRARY_NONE
+    if (st.seenCard != Card.Present) return LIBRARY_NONE
     val g = l.generation.value
     return when {
         st.switching || g <= 0 || (hub != null && !hub.pane.drawn(g)) -> LIBRARY_SWITCHING
