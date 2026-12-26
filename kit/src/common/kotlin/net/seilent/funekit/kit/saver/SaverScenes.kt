@@ -31,7 +31,7 @@ private const val SLOT_UNDER = 4
 private const val SLOT_ROUND = 3
 private const val UNNAMED = "unknown artist"
 
-private fun unnamed(x: String): Boolean = x.isBlank() || x == UNNAMED
+private fun unnamed(x: String): Boolean = x.isBlank() || x.equals(UNNAMED, ignoreCase = true)
 
 internal class FxTween {
     private var start = 0L
@@ -539,7 +539,7 @@ class SaverScenes(
         return firstMemo
     }
 
-    internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else nameOf(l.src(part), time).let { if (l.given != null && it == UNNAMED) "" else it }
+    internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else nameOf(l.src(part), time).let { if (l.given != null && unnamed(it)) "" else it }
 
     private fun nameOf(x: Src, time: String): String = when (x) {
         Src.Title -> title
