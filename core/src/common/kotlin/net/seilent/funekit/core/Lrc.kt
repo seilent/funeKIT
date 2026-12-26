@@ -143,7 +143,7 @@ object Lrc {
             for (r in roles) {
                 if (r.kind != k) continue
                 val m = mains[r.main]
-                val s = strip(r.body)
+                val s = strip(r.body, k != RoleKind.Background)
                 if (s.size == 0) continue
                 val words = place(s.syls, if (m.base >= 0 || s.first < 0) m.base else baseOf(m.stamps, s.first))
                 val g = made[r.main]
@@ -215,7 +215,7 @@ object Lrc {
 
     private class Strip(val size: Int, val text: String, val syls: List<Syl>, val first: Long, val trail: Long)
 
-    private fun strip(s: Bytes): Strip {
+    private fun strip(s: Bytes, ahead: Boolean = true): Strip {
         val text = ByteArray(s.size)
         val gap = ByteArray(s.size)
         val syls = ArrayList<Syl>()
@@ -245,6 +245,7 @@ object Lrc {
                 k++
                 continue
             }
+            if (ahead && pend && syls.isEmpty() && n > 0) syls += Syl(0, 0)
             if (pend && syls.isNotEmpty()) {
                 syls.last().end = open
                 syls.last().joins = g == 0
