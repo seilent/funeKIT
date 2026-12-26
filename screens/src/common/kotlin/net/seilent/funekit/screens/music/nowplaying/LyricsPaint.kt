@@ -22,7 +22,6 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -494,7 +493,6 @@ private fun plainTouch(m: LyricsModel, g: NpLayout, spec: RowSpec): ListTouch {
 fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a: Arbiter, now: () -> Long, half: NpHalf = npFlat(g), visible: () -> Boolean = { true }, still: () -> NpStill = { NpStill.Live }, alpha: () -> Float = { 1f }) {
     val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
-    val box = remember(half, t) { lyricBox(half, t) }
     val touch = plainTouch(m, g, plain.spec)
     SideEffect { m.plainStand(plain, ink) }
     AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch) { if (it > m.plainAimed) m.plainAimed = it }
@@ -560,36 +558,28 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val h = half.y + half.clip
     Box(Modifier.pxSize(w, h)) {
         key(np.variant) {
-            Canvas(Modifier.pxAt(box).graphicsLayer { clip = true }) {
-                translate(-box.x0.toFloat(), -box.y0.toFloat()) {
-                    val st = still()
-                    val page: DrawScope.() -> Unit = {
-                        npHalf(half) {
-                            when (val v = view) {
-                                LyricView.Blank -> {}
-                                LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, frame, alpha())
-                                is LyricView.Column -> lyricRows(ink.drawn(v), alpha(), v.at)
-                            }
+            Canvas(Modifier.pxSize(w, h).graphicsLayer()) {
+                val st = still()
+                val page: DrawScope.() -> Unit = {
+                    npHalf(half) {
+                        when (val v = view) {
+                            LyricView.Blank -> {}
+                            LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, frame, alpha())
+                            is LyricView.Column -> lyricRows(ink.drawn(v), alpha(), v.at)
                         }
                     }
-                    if (st == NpStill.Live) {
-                        page()
-                    } else {
-                        if (st != hold.drawn || hold.layer.size != IntSize(w, h)) hold.layer.record(IntSize(w, h), page)
-                        drawLayer(hold.layer)
-                    }
-                    hold.drawn = st
                 }
+                if (st == NpStill.Live) {
+                    page()
+                } else {
+                    if (st != hold.drawn || hold.layer.size != IntSize(w, h)) hold.layer.record(IntSize(w, h), page)
+                    drawLayer(hold.layer)
+                }
+                hold.drawn = st
             }
         }
         if (plainUp) Box(Modifier.pxAt(lyricTarget(half, plain)).listTarget(a, touch, name = { NP_LYRICS }))
     }
-}
-
-private fun lyricBox(h: NpHalf, t: LyricTable): Edges {
-    val ppu = fx(h.g.p)
-    val top = h.y - h.dy
-    return Edges(h.x + px(h.g.lyricX, h.g.p), max(h.y, top + lyricEdge(t.top - t.cp, ppu)), h.x + h.g.s.widthPx, top + lyricEdge(t.bottom, ppu))
 }
 
 fun lyricTarget(h: NpHalf, plain: LyricPlain): Edges {
