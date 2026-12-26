@@ -373,7 +373,7 @@ class SaverScenes(
                 l.kept = -1
                 l.cutBy = -1
                 l.cutFell = false
-                l.cutter = -1
+                l.cutters = 0
                 l.barred = 0
                 lay(l)
                 l.skip = l.skip || (l.spec.src != Src.Art && l.t.g.isEmpty())
@@ -1014,8 +1014,8 @@ class SaverScenes(
 
     private fun barCuts(): Boolean {
         var any = false
-        for (l in lanes) if (l.cutter >= 0 && lanes[l.cutter].skip) {
-            l.barred = l.barred or (1 shl l.cutter)
+        for (l in lanes) for (y in lanes.indices) if (((l.cutters shr y) and 1) != 0 && lanes[y].skip) {
+            l.barred = l.barred or (1 shl y)
             any = true
         }
         if (any) unlay()
@@ -1032,7 +1032,7 @@ class SaverScenes(
             l.kept = -1
             l.cutBy = -1
             l.cutFell = false
-            l.cutter = -1
+            l.cutters = 0
             undoBreak(i)
         }
     }
