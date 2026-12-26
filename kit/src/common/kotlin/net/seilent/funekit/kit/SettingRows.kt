@@ -125,7 +125,7 @@ fun SettingMeasure.titleLines(title: String, values: List<String>, editable: Boo
     if (best.size == 1) return best
     val wide = wideLine(best)
     val narrow = title64(wide)
-    for (v in values) if (!fits(narrow, v) && valueLines(wide, v, editable).size == 1) return listOf(title)
+    for (v in values) if (v.isNotEmpty() && !fits(narrow, v) && valueLines(wide, v, editable).size == 1) return listOf(title)
     return best
 }
 
