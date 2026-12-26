@@ -8,17 +8,26 @@ internal object DemoLyrics {
     private const val RTL_END_STEP_MS = 500L
     private const val BEFORE_FROM_MS = 60_000L
     private const val BEFORE_STEP_MS = 4_000L
+    private const val SUNG_STEP_MS = 4_000L
     private const val COPIES = 3
     private const val BEFORE_LINES = 5
 
-    private fun stamp(ms: Long): String {
+    private fun clock(ms: Long): String {
         val m = ms / MINUTE
         val s = ms % MINUTE / SECOND
         val c = ms % SECOND / CENTI
-        return "[${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${c.toString().padStart(2, '0')}]"
+        return "${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${c.toString().padStart(2, '0')}"
     }
 
-    private fun timed(lines: List<String>, at: (Int) -> Long): String = lines.mapIndexed { i, l -> stamp(at(i)) + l }.joinToString("\n")
+    private fun timed(lines: List<String>, at: (Int) -> Long): String = lines.mapIndexed { i, l -> "[${clock(at(i))}]$l" }.joinToString("\n")
+
+    private fun sung(lines: List<String>): String = timed(
+        lines.mapIndexed { i, l ->
+            val at = i * SUNG_STEP_MS
+            val words = l.replace(" ", " |").split('|')
+            words.mapIndexed { k, w -> "<${clock(at + k * SUNG_STEP_MS / words.size)}>$w" }.joinToString("") + "<${clock(at + SUNG_STEP_MS)}>"
+        },
+    ) { it * SUNG_STEP_MS }
 
     private fun seconds(vararg s: Int): (Int) -> Long = { s[it] * SECOND }
 
@@ -132,6 +141,63 @@ internal object DemoLyrics {
         "ڕێگای ماڵەوە",
     )
 
+    private val WORDS = listOf(
+        "[00:01.00]<00:01.00>Paper <00:01.45>boats <00:02.00>go <00:02.30>down <00:02.70>the <00:02.90>street<00:03.90>",
+        "[00:04.50]<00:04.50>Nobody <00:05.10>asks <00:05.60>them <00:05.90>where<00:06.90>",
+        "[00:07.60]<00:07.60>Stay<00:11.20>",
+        "[00:11.60]<00:11.60>One <00:11.75>two <00:11.90>three <00:12.05>lamps <00:12.20>and <00:12.35>a <00:12.45>cat<00:12.90>",
+        "[00:13.40]<00:13.40>Walls <00:14.20>that <00:14.50>run <00:14.90>along <00:15.50>the <00:15.70>river<00:16.80>",
+        "[00:17.60]A line with its own stamp alone",
+        "[00:21.00]<00:21.00>Good <00:21.60>night<00:23.40>",
+    )
+
+    private val SUNG = listOf(
+        "I left my umbrella at the corner shop",
+        "And the rain came over the hill at noon",
+        "All the buses were full of wet coats",
+        "So I walked by the wall of the mill",
+        "There was tea on the stove when I came",
+        "And a note on the door in blue ink",
+        "You had gone to the pier with the dog",
+        "To look at the boats as they came in",
+        "I put on my boots and I ran down",
+        "Past the school and the yard and the well",
+        "The wind had a taste of salt and tin",
+        "And the gulls sat in rows on the rail",
+        "You were there with your hat in your hand",
+        "And the dog had a stick and a shell",
+        "We stood for a while and said not much",
+        "Then we took the long way back to town",
+    )
+
+    private val HEBREW_WORDS = listOf(
+        "גשם ירד בשנת 1987 על העיר",
+        "סירות נייר ברחוב",
+        "לילה טוב",
+    )
+
+    private val ARABIC_WORDS = listOf(
+        "قا|رب ورق في الش|ارع",
+        "ليلة سعي|دة",
+    )
+
+    private val THAI_WORDS = listOf(
+        "เรือ|กระดาษ|ลอย|ไป|ตาม|ถนน",
+        "ฝน|ตก|ทั้ง|คืน",
+        "ราตรี|สวัสดิ์",
+    )
+
+    private val JAPANESE_WORDS = listOf(
+        "紙|の|船|が|街|を|下る",
+        "誰|も|行き先|を|聞か|ない",
+        "おやすみ",
+    )
+
+    private val CUT_WORD = listOf(
+        "The Unterwasserlaternenwerkstattfensterputzergeselle sings",
+        "Good night",
+    )
+
     private fun plainCopies(lines: List<String>) = List(COPIES) { lines.joinToString("\n") }.joinToString("\n\n")
 
     val DEMO = "[ti:demo]\n" + timed(listOf("Rain on the window", "Every street goes quiet", "A lyric line that runs on past the right edge of the row"), seconds(0, 5, 10))
@@ -154,5 +220,13 @@ internal object DemoLyrics {
         "arlong" to timed(ARABIC_LONG) { it * RTL_STEP_MS },
         "harakat" to timed(HARAKAT) { it * RTL_STEP_MS },
         "sorani" to timed(SORANI) { it * RTL_STEP_MS },
+        "words" to WORDS.joinToString("\n"),
+        "sung" to sung(SUNG),
+        "lines" to timed(SUNG) { it * SUNG_STEP_MS },
+        "hewords" to sung(HEBREW_WORDS),
+        "thwords" to sung(THAI_WORDS),
+        "jawords" to sung(JAPANESE_WORDS),
+        "cutword" to sung(CUT_WORD),
+        "arwords" to sung(ARABIC_WORDS),
     )
 }

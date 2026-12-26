@@ -128,7 +128,9 @@ class FakeLyrics internal constructor(private val set: FakeSet, private val late
         const val EMPTY = "empty"
         const val TOAST = "toast"
         const val CARD_GONE = "card not available"
-        const val PICKED = "[00:06.00]the lantern hums on the corner\n[00:12.00]rain on the tram lines\n[00:18.00]walking home the long way"
+        const val PICKED = "[00:06.00]<00:06.00>the <00:06.30>lantern <00:07.10>hums <00:07.70>on <00:08.00>the <00:08.30>corner<00:09.40>\n" +
+            "[00:12.00]<00:12.00>rain <00:12.60>on <00:12.90>the <00:13.20>tram <00:13.70>lines<00:14.60>\n" +
+            "[00:18.00]<00:18.00>walking <00:18.80>home <00:19.50>the <00:19.80>long <00:20.50>way<00:21.60>"
 
         val HITS = listOf(
             LyricHit("Lantern Street", "Ada Merrow", 201_000, "hit1"),
