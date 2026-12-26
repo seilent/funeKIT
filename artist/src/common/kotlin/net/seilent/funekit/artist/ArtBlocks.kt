@@ -119,11 +119,12 @@ class ArtBlocks(
         }
     }
 
-    internal fun went(key: String): List<String> = synchronized(this) { sent[key].orEmpty() }
+    internal fun went(key: String, old: String): List<String> =
+        synchronized(this) { (sent[key] ?: sent[old]).orEmpty() }
 
-    internal fun goes(key: String, was: List<String>, more: List<String>): Boolean {
+    internal fun goes(key: String, old: String, was: List<String>, more: List<String>): Boolean {
         synchronized(this) {
-            if (went(key) != was) return false
+            if (went(key, old) != was) return false
             if (more.isEmpty()) return true
             if (file == null) throw StoreException("no file for song titles")
             sent[key] = was + more

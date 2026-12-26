@@ -82,16 +82,17 @@ class ArtistArt(
         }
 
         fun titles(name: String): List<String> {
-            val key = Namesake.name(name)
+            val key = "name:${Names.fold(name)}"
+            val old = Namesake.name(name)
             while (true) {
-                val went = blocks.went(key)
+                val went = blocks.went(key, old)
                 val (again, more) = try {
-                    Namesake.pick(artist, read, went) { Namesake.mark(key, it) }
+                    Namesake.pick(artist, read, went) { Namesake.mark(old, it) }
                 } catch (e: IOException) {
                     unread = true
                     throw e
                 }
-                if (!blocks.goes(key, went, more.map { Namesake.mark(key, it) })) continue
+                if (!blocks.goes(key, old, went, more.map { Namesake.mark(old, it) })) continue
                 if (more.isNotEmpty()) log("art namesake titles ${again.size} again ${more.size} new")
                 return again + more
             }
