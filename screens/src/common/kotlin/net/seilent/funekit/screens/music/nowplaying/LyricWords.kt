@@ -1,6 +1,7 @@
 package net.seilent.funekit.screens.music.nowplaying
 
 import net.seilent.funekit.core.Lrc
+import net.seilent.funekit.fxInt
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.kit.motion.Curves
 import kotlin.math.max
@@ -12,6 +13,8 @@ private const val RISE_LEAD_MS = 80L
 private const val RISE_LEAST_MS = 300L
 private const val RISE_MOST_MS = 600L
 private const val AFTER_NEXT = 2
+private const val BACK_OUT_MS = 300L
+private val ONE = fxInt(1)
 
 private fun stepAt(ms: Long): Long = ms * REFRESHES / (WORD_STEP * SECOND)
 
@@ -35,25 +38,43 @@ private fun riseMs(words: List<Lrc.Word>, i: Int): Long {
 
 internal fun wordRise(words: List<Lrc.Word>, i: Int, at: Long): Long = Curves.sine.fx(fxProgress(at - riseAt(words[i]), riseMs(words, i)))
 
-internal fun wordStand(words: List<Lrc.Word>, drawn: IntArray, at: Long): Long {
-    var stand = -RISE_LEAD_MS
-    for (i in drawn) {
-        val from = riseAt(words[i])
-        if (at < from) break
-        val to = from + riseMs(words, i)
-        if (at < to) return at
-        stand = max(stand, to)
+private fun backEnd(l: Lrc.Line): Long? {
+    val words = l.roles.firstOrNull { it.kind == Lrc.RoleKind.Background }?.words.orEmpty()
+    return if (words.isEmpty()) null else l.ms + words.maxOf { max(it.ms, it.end) }
+}
+
+internal fun backOut(lines: List<Lrc.Line>, line: Int): Long? =
+    if (line >= 0 && line + 1 < lines.size) backEnd(lines[line])?.takeIf { it > lines[line + 1].ms } else null
+
+internal fun backLight(end: Long, at: Long): Long = ONE - Curves.sine.fx(fxProgress(at - end, BACK_OUT_MS))
+
+internal class WordSpan(val from: Long, val to: Long)
+
+internal fun wordSpans(ms: Long, words: List<Lrc.Word>, drawn: IntArray): List<WordSpan> = drawn.map { i ->
+    val from = ms + riseAt(words[i])
+    WordSpan(from, from + riseMs(words, i))
+}
+
+internal fun backSpan(end: Long): WordSpan = WordSpan(end, end + BACK_OUT_MS)
+
+internal fun wordStand(spans: List<WordSpan>, ms: Long, at: Long): Long {
+    var stand = ms - RISE_LEAD_MS
+    for (s in spans) {
+        if (at < s.from) continue
+        if (at < s.to) return at
+        stand = max(stand, s.to)
     }
     return stand
 }
 
-internal fun wordWait(words: List<Lrc.Word>, drawn: IntArray, at: Long): Long {
-    for (i in drawn) {
-        val from = riseAt(words[i])
-        if (at < from) return from - at
-        if (at < from + riseMs(words, i)) return 0
+internal fun wordWait(spans: List<WordSpan>, at: Long): Long {
+    var wait = -1L
+    for (s in spans) {
+        if (at >= s.to) continue
+        if (at >= s.from) return 0
+        if (wait < 0 || s.from - at < wait) wait = s.from - at
     }
-    return -1
+    return wait
 }
 
 private fun lightAt(np: NowPlayingModel, now: Long): Long {

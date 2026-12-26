@@ -612,13 +612,16 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
     private var lyricsKey: Triple<Int, String, String>? = null
     private var lyricsInk: LyricsInk? = null
     private var tallTexts: List<String> = emptyList()
+    private var tallVoices: List<String> = emptyList()
     private var tallTable: LyricTable? = null
 
-    private fun tableOf(texts: List<String>): LyricTable = tallTable?.takeIf { tallTexts == texts } ?: run {
+    private fun tableOf(texts: List<String>, voices: List<String>): LyricTable = tallTable?.takeIf { tallTexts == texts && tallVoices == voices } ?: run {
         val g = measure.g
-        table.holding(inkReach(texts, roleStyle(table.plain, g.s, measure.density, Ink.white, ppu = g.p), measure.fonts, measure.density), fx(g.p))
+        fun reach(of: List<String>) = inkReach(of, roleStyle(table.plain, g.s, measure.density, Ink.white, ppu = g.p), measure.fonts, measure.density)
+        table.holding(reach(texts), reach(voices), fx(g.p))
     }.also {
         tallTexts = texts
+        tallVoices = voices
         tallTable = it
     }
 
@@ -629,7 +632,7 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         val h = lyricsInk
         if (h != null && lyricsKey == k) return h
         val lines = l.lines.map { it.text }
-        val t = tableOf(if (l.has(n.track)) lines.ifEmpty { l.plain } else listOf(n.title, n.next))
+        val t = tableOf(if (l.has(n.track)) lines.ifEmpty { l.plain } else listOf(n.title, n.next), l.lines.flatMap { s -> s.roles.map { it.text } })
         return LyricsInk(t, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, lines, l.lines, n.title, n.next, l.plain, h, l.gen).also {
             lyricsKey = k
             lyricsInk = it
@@ -677,7 +680,7 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
                 val p = lyricPlain(measure.g, k.t)
                 k.plain(p.spec, p.ahead(m.lyrics.plainTrack.q))
             }
-            is LyricView.Column -> k.column(v).draws.forEach { d ->
+            is LyricView.Column -> k.column(v.lit(m, k, now)).draws.forEach { d ->
                 listOfNotNull(d.old, d.new).forEach { k.words(it.block.line, it.block.kind) }
             }
         }
@@ -818,10 +821,11 @@ class NpPaint(
                 LyricFrame(rows.map { NpRole.Plane to it }, if (ink.plainWhole) lyricPlainBar(g, p, l) else null)
             }
             is LyricView.Column -> {
-                val c = ink.column(v)
+                val lit = v.lit(m, ink, now)
+                val c = ink.column(lit)
                 val big = lyricColumnRows(g, ink, c) { it.big }
                 val small = lyricColumnRows(g, ink, c) { !it.big }
-                LyricFrame(big.map { NpRole.Plane to it } + small.map { NpRole.Sub to it }, null, v.lit(m, ink, now).at)
+                LyricFrame(big.map { NpRole.Plane to it } + small.map { NpRole.Sub to it }, null, lit.at)
             }
         }
     }

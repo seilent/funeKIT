@@ -84,6 +84,7 @@ private const val PEN = 64f
 private const val A256 = 256f
 private const val WRAP_NS = 5000000L
 private const val ROW_TURNS = 1
+private const val ROLE_ROWS = 2
 private val ONE = fxInt(1)
 
 private fun lyricWords(s: String): String {
@@ -162,13 +163,23 @@ class LyricsInk(
     private var item: Pair<Int, LyricKind>? = null
     private var kept: LyricView.Column? = null
     private var keptRows: List<LyricRowDraw> = emptyList()
+    private var spansLine = LYRIC_NONE
+    private var spans: List<WordSpan> = emptyList()
 
     init {
         if (last != null && last.t === t && last.lines == lines) last.cache.filterTo(cache) { same(last, it.key.first) }
     }
 
     private fun same(last: LyricsInk, line: Int): Boolean =
-        if (line < 0) last.title == title && last.next == next else last.timed[line].words.map { it.byte } == timed[line].words.map { it.byte }
+        if (line < 0) last.title == title && last.next == next else places(last.timed[line]) == places(timed[line])
+
+    private fun places(l: Lrc.Line) = l.words.map { it.byte } to l.roles.map { r -> Triple(r.kind, r.text, r.words.map { it.byte }) }
+
+    private fun voice(line: Int, kind: LyricKind): Lrc.Role? = timed[line].roles.firstOrNull { it.kind == kind.role }
+
+    private fun text(line: Int, kind: LyricKind): String = if (kind.role == null) lines.orEmpty()[line] else voice(line, kind)?.text.orEmpty()
+
+    internal fun stamps(line: Int, kind: LyricKind): List<Lrc.Word> = if (kind.role == null) timed[line].words else voice(line, kind)?.words.orEmpty()
 
     private fun ready(s: String, role: Role, end: Long): Boolean {
         readyAt = measurer.readyHan(s, readyAt, roleStyle(role, g.s, density, Ink.white, ppu = g.p), fonts, density, g.s.board.fontHanMinPx, end)
@@ -224,12 +235,12 @@ class LyricsInk(
 
     internal fun laid(line: Int, kind: LyricKind): LyricLine = cache.getOrPut(line to kind) {
         val big = kind == LyricKind.Big
-        val maxRows = if (big) bigRows else Int.MAX_VALUE
+        val maxRows = if (kind.role != null) ROLE_ROWS else if (big) bigRows else Int.MAX_VALUE
         if (line >= 0 && lines != null) {
-            val s = lines[line]
-            val words = timed[line].words
+            val s = text(line, kind)
+            val words = stamps(line, kind)
             val base = lyricLineDir(s, dir)
-            if (!big || words.isEmpty()) {
+            if (!kind.sings || words.isEmpty()) {
                 LyricLine(wrap(s, t.role(kind), base, maxRows, words.isNotEmpty()))
             } else {
                 val from = ArrayList<Int>()
@@ -244,15 +255,33 @@ class LyricsInk(
 
     fun words(line: Int, kind: LyricKind): List<Word> = laid(line, kind).rows
 
-    internal fun standAt(line: Int, at: Long): Long = timed[line].ms + wordStand(timed[line].words, laid(line, LyricKind.Big).drawn, at - timed[line].ms)
+    private fun spansOf(line: Int, kind: LyricKind): List<WordSpan> = wordSpans(timed[line].ms, stamps(line, kind), laid(line, kind).drawn)
 
-    internal fun waitAt(line: Int, at: Long): Long = wordWait(timed[line].words, laid(line, LyricKind.Big).drawn, at - timed[line].ms)
+    private fun spansAt(line: Int): List<WordSpan> {
+        if (line != spansLine) {
+            val out = backOut(timed, line - 1)
+            spans = if (timed[line].roles.isEmpty() && out == null) {
+                spansOf(line, LyricKind.Big)
+            } else {
+                LyricRows.blocks(t, line, lines, next, this, true).list.flatMap {
+                    val own = spansOf(it.line, it.kind)
+                    if (out != null && it.kind == LyricKind.Back && it.line < line) own + backSpan(out) else own
+                }
+            }
+            spansLine = line
+        }
+        return spans
+    }
 
-    internal fun column(v: LyricView.Column): LyricColumn = LyricRows.column(t, v.from, v.to, v.p, fx(g.p), lines, next, this)
+    internal fun standAt(line: Int, at: Long): Long = wordStand(spansAt(line), timed[line].ms, at)
+
+    internal fun waitAt(line: Int, at: Long): Long = wordWait(spansAt(line), at)
+
+    internal fun column(v: LyricView.Column): LyricColumn = LyricRows.column(t, v.from, v.to, v.p, fx(g.p), lines, next, this, v.at != LYRIC_WHOLE)
 
     internal fun drawn(v: LyricView.Column): List<LyricRowDraw> {
         val k = kept
-        if (k == null || k.from != v.from || k.to != v.to || k.p != v.p) {
+        if (k == null || k.from != v.from || k.to != v.to || k.p != v.p || (k.at == LYRIC_WHOLE) != (v.at == LYRIC_WHOLE)) {
             keptRows = lyricColumnRows(g, this, column(v))
             kept = v
         }
@@ -263,12 +292,17 @@ class LyricsInk(
         if (at >= lines.orEmpty().size) return null
         var first: Pair<Int, LyricKind>? = null
         LyricRows.blocks(t, at, lines, next, object : LyricInk {
-            override fun rows(line: Int, kind: LyricKind): Int = cache[line to kind]?.rows?.size ?: 1.also { if (first == null) first = line to kind }
+            override fun rows(line: Int, kind: LyricKind): Int =
+                if (silent(line, kind)) 0 else cache[line to kind]?.rows?.size ?: 1.also { if (first == null) first = line to kind }
+
+            override fun sung(line: Int, kind: LyricKind): Boolean = false
+
+            override fun rides(line: Int): Boolean = this@LyricsInk.rides(line)
 
             override fun top(line: Int, kind: LyricKind): Int = 0
 
             override fun bottom(line: Int, kind: LyricKind, row: Int): Int = 0
-        })
+        }, true)
         return first
     }
 
@@ -283,11 +317,17 @@ class LyricsInk(
                 item = k
                 readyAt = 0
             }
-            if (ready(lines.orEmpty()[k.first], t.role(k.second), end)) words(k.first, k.second)
+            if (ready(text(k.first, k.second), t.role(k.second), end)) words(k.first, k.second)
         }
     }
 
-    override fun rows(line: Int, kind: LyricKind): Int = words(line, kind).size
+    private fun silent(line: Int, kind: LyricKind): Boolean = kind.role != null && voice(line, kind) == null
+
+    override fun rows(line: Int, kind: LyricKind): Int = if (silent(line, kind)) 0 else words(line, kind).size
+
+    override fun sung(line: Int, kind: LyricKind): Boolean = kind.sings && stamps(line, kind).isNotEmpty()
+
+    override fun rides(line: Int): Boolean = backOut(timed, line - 1) != null
 
     override fun top(line: Int, kind: LyricKind): Int = words(line, kind).firstOrNull()?.let { ceil(-it.inkTop).toInt() } ?: 0
 
@@ -304,7 +344,7 @@ fun lyricAt(np: NowPlayingModel, now: Long, nanos: Long = npNanosAt(now)): Lyric
     return LyricAt(np.shownAt(now).track, np.state.track, pos, false, np.state.playing && !np.seeking, np.state.anchor.speedPct)
 }
 
-class LyricLight(val line: Lrc.Line, val segs: List<WordSeg>, val alpha: Long, val low: Long)
+class LyricLight(val ms: Long, val words: List<Lrc.Word>, val segs: List<WordSeg>, val alpha: Long, val low: Long, val out: Long?)
 
 class LyricRowDraw(val word: Word, val x64: Int, val base: Int, val alpha: Float, val x0: Int, val y0: Int, val x1: Int, val y1: Int, val light: LyricLight? = null)
 
@@ -330,10 +370,11 @@ fun lyricColumnRows(g: NpLayout, ink: LyricsInk, c: LyricColumn, keep: (LyricBlo
             val w = l.rows
             val n = if (k.big) min(w.size, k.rows) else w.size
             val dy = px64(d.top - k.top, ppu)
+            val gone = if (k.kind == LyricKind.Back) backOut(ink.timed, k.line) else null
             for (i in 0 until n) {
                 val x = if (ink.rtl && k.line >= 0) right64 - pen64(w[i].width) else left64
-                val light = if (l.segs.isEmpty()) null else LyricLight(ink.timed[k.line], l.segs[i], f.alpha, fx(t.next.alpha))
-                out += rowDraw(w[i], x, dy + t.baseline(k.pitch, t.role(k.kind).size, k.top + i * k.pitch, ppu), a8 / A256, x0, d.y0, x1, d.y1, cap, light)
+                val light = if (l.segs.isEmpty()) null else LyricLight(ink.timed[k.line].ms, ink.stamps(k.line, k.kind), l.segs[i], f.alpha, fx(t.next.alpha), gone)
+                out += rowDraw(w[i], x, dy + t.baseline(k.pitch, t.role(k.kind).size, k.top + i * k.pitch, ppu, k.role != null), a8 / A256, x0, d.y0, x1, d.y1, cap, light)
             }
         }
     }
@@ -396,10 +437,11 @@ private fun DrawScope.lyricPart(r: LyricRowDraw, x0: Int, x1: Int, alpha: Float)
     clipRect(x0.toFloat(), r.y0.toFloat(), x1.toFloat(), r.y1.toFloat()) { word(r.word, r.x64 / PEN, r.base.toFloat(), Ink.white, alpha) }
 
 private fun DrawScope.sungRow(r: LyricRowDraw, l: LyricLight, at: Long, alpha: Float) {
+    val row = if (l.out == null) l.alpha else fxMul(l.alpha, backLight(l.out, at))
     var x = r.x0
     var a = -1
     for (s in l.segs) {
-        val k = lyricAlpha(fxMul(l.alpha, l.low + fxMul(ONE - l.low, wordRise(l.line.words, s.word, at - l.line.ms))))
+        val k = lyricAlpha(fxMul(row, l.low + fxMul(ONE - l.low, wordRise(l.words, s.word, at - l.ms))))
         val to = min(r.x1, penPx(r.x64 + s.x64).roundToInt())
         if (a >= 0 && k != a && to > x) {
             lyricPart(r, x, to, a / A256 * alpha)

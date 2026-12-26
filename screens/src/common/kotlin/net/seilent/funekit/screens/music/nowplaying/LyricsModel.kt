@@ -174,7 +174,8 @@ class LyricsModel {
         slideEnd = -1
     }
 
-    internal fun sung(line: Int): Boolean = line >= 0 && lines[line].words.isNotEmpty()
+    internal fun sung(line: Int): Boolean = line >= 0 &&
+        (lines[line].words.isNotEmpty() || lines[line].roles.any { it.kind != Lrc.RoleKind.Translation && it.words.isNotEmpty() } || backOut(lines, line - 1) != null)
 
     internal fun lightWhole(on: Boolean) {
         if (whole == on) return
