@@ -9,13 +9,19 @@ import kotlin.concurrent.Volatile
 
 internal fun serverOf(url: String): String = url.substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@')
 
-class HttpDenied(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}")
+class HttpDenied(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}") {
+    internal val server = serverOf(url)
+}
 
 class HttpUnread(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}")
 
 class HttpTooBig(val maxBytes: Int, url: String) : IOException("body over $maxBytes bytes: ${serverOf(url)}")
 
-class HttpTimeout : IOException("read timed out")
+class HttpTimeout : IOException("read timed out") {
+    internal var server: String? = null
+}
+
+internal class HttpBusy(message: String, val server: String, val ms: Long = 0) : IOException(message)
 
 class Response(val code: Int, val body: ByteArray, val headers: Map<String, String> = emptyMap()) {
     val text: String get() = body.decodeToString()
@@ -136,21 +142,28 @@ class Api(
             val wait = limiter.reserve()
             if (wait > 0) gate.pause(wait, run)
             run?.call(u)
-            val r = gate.call(u, run) { call(u) }
+            val r = try {
+                gate.call(u, run) { call(u) }
+            } catch (e: HttpTimeout) {
+                e.server = serverOf(u)
+                throw e
+            }
             when {
                 r.code in 200..299 -> return r
                 r.code == 503 || r.code == 429 -> {
                     val after = r.headers["retry-after"]?.trim()?.toLongOrNull()?.times(1000)
-                    if (after != null && after > maxRetryAfterMs) throw IOException("retry after ${after / 1000} s: ${serverOf(u)}")
+                    if (after != null && after > maxRetryAfterMs) {
+                        throw HttpBusy("retry after ${after / 1000} s: ${serverOf(u)}", serverOf(u), after)
+                    }
                     limiter.backoff(((after ?: (backoffMs shl attempt)) * (1.0 + jitter())).toLong())
                 }
                 r.code == 401 || r.code == 403 -> throw HttpDenied(r.code, u)
                 unread && r.code in 400..499 -> throw HttpUnread(r.code, u)
                 r.code in 100..499 -> return null
-                else -> throw IOException("http ${r.code}: ${serverOf(u)}")
+                else -> throw HttpBusy("http ${r.code}: ${serverOf(u)}", serverOf(u))
             }
         }
-        throw IOException("busy after $tries tries: ${serverOf(u)}")
+        throw HttpBusy("busy after $tries tries: ${serverOf(u)}", serverOf(u))
     }
 
     fun json(url: String, run: HttpRun?): J? = get(url, run)?.let {

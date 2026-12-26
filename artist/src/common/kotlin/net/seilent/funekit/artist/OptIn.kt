@@ -150,7 +150,7 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
 
     private fun data(url: String, run: HttpRun?): List<J>? {
         val r = api.json(url, run) ?: return null
-        r["error"]["code"].long?.let { if (it in BUSY) throw IOException("deezer error $it") }
+        r["error"]["code"].long?.let { if (it in BUSY) throw HttpBusy("deezer error $it", serverOf(url)) }
         return r["data"].takeIf { it.exists }?.list
     }
 

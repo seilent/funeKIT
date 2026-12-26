@@ -9,6 +9,8 @@ import kotlin.math.abs
 
 class Art(val jpeg: ByteArray, val w: Int, val h: Int, val name: String, val mbid: String?, val source: String, val credit: Credit?, val wrongArtist: Boolean = false, val key: String? = null)
 
+class Resting : IOException("resting")
+
 class ArtistArt(
     private val http: Http,
     val codec: Codec,
@@ -45,11 +47,16 @@ class ArtistArt(
 
     private class Aged(val e: ArtCache.Entry, val by: String, val at: Long)
 
+    private class Rest(val server: String, val step: Int, val until: Long)
+
     @Volatile private var missDue = Long.MAX_VALUE
     @Volatile private var pending = false
     private val pruneSafe = picks.skipped == 0 && (picks.read || gallery?.any() != true)
     private val missingLogged = HashSet<String>()
     private val missingLock = SynchronizedObject()
+    private val rests = HashMap<String, Rest>()
+    private val restLock = SynchronizedObject()
+    private var woken = 0
     val browseWorkers = BROWSE_WORKERS + extensions.sumOf { it.sections.size }
 
     private inner class OpHost(override val run: HttpRun?) : ArtExtension.Host {
@@ -109,7 +116,16 @@ class ArtistArt(
         val now = clock()
         val tag = tag(p, mbid)
         val asks = asks(name, tag)
-        val id = tag ?: identify(name, now, asks, run)
+        val keyHash = keyHash(on)
+        val k = "${tag ?: Names.fold(name)} ${on.sorted()} $keyHash"
+        val woke = synchronized(restLock) { woken }
+        fun <T> noted(ask: () -> T): T = try {
+            ask()
+        } catch (e: IOException) {
+            if (run?.cancelled != true && asks?.unread != true) rest(k, e, woke)
+            throw e
+        }
+        val id = tag ?: noted { identify(name, now, asks, run, k) }
         val key = id ?: "name:${Names.fold(name)}"
         val hit = cache.hit(key)
         if (hit != null && hit.source !in on && !blocked(hit)) return null
@@ -127,7 +143,6 @@ class ArtistArt(
         } else {
             false
         }
-        val keyHash = keyHash(on)
         val m = cache.miss(key)
         val steps = if (tag == null && id == null && !kept) extensions.filter { it.source in on && it.due(m?.kept.orEmpty(), now) } else emptyList()
         if (steps.isNotEmpty() && !search) pending = true
@@ -137,8 +152,10 @@ class ArtistArt(
             return null
         }
         if (!online()) throw IOException("offline")
+        rested(k)
         val pass = Pass(if (search) steps else emptyList(), HashMap(m?.kept.orEmpty()), OpHost(run), asks)
-        val found = find(name, tag, id, key, w, h, on, now, pass)
+        val found = noted { find(name, tag, id, key, w, h, on, now, pass) }
+        synchronized(restLock) { rests.remove(k) }
         if (found == null) {
             due(now)
             if (!kept) {
@@ -164,19 +181,59 @@ class ArtistArt(
         val id = tag ?: identify(name, now, asks, run)
         val key = id ?: "name:${Names.fold(name)}"
         if (cache.hit(key)?.let { it.source !in on && !blocked(it) } == true) return null
+        var trouble: IOException? = null
         val found = try {
             if (online()) find(name, tag, id, key, w, h, on, now, Pass(emptyList(), HashMap(), OpHost(run), asks)) else null
         } catch (e: StoreException) {
             throw e
         } catch (e: IOException) {
+            trouble = e
             null
         }
-        return if (found == null) get(name, mbid, w, h, search, run) else keep(name, tag, key, found, w, h, now)
+        if (found != null) return keep(name, tag, key, found, w, h, now)
+        return try {
+            get(name, mbid, w, h, search, run)
+        } catch (e: Resting) {
+            throw trouble ?: e
+        }
     }
 
     private fun asks(name: String, tag: String?): Asks? = if (tag == null) songs?.let { Asks(name, it) } else null
 
-    private fun identify(name: String, now: Long, asks: Asks?, run: HttpRun?): String? = if (extensions.any { !it.identify(name) }) null else resolve(name, now, asks, run)
+    private fun identify(name: String, now: Long, asks: Asks?, run: HttpRun?, k: String? = null): String? =
+        if (extensions.any { !it.identify(name) }) null else resolve(name, now, asks, run, k)
+
+    private fun server(e: IOException): String? = when (e) {
+        is HttpBusy -> e.server
+        is HttpDenied -> e.server
+        is HttpTimeout -> e.server
+        else -> null
+    }
+
+    private fun rest(k: String, e: IOException, woke: Int) {
+        val s = server(e) ?: return
+        val now = time.now()
+        val until = synchronized(restLock) {
+            if (woke != woken) return
+            rests.values.removeAll { it.until + STEPS.last() < now }
+            val old = rests[k]?.takeIf { it.server == s }
+            val step = if (old == null) 0 else if (old.until > now) old.step else minOf(old.step + 1, STEPS.lastIndex)
+            val ms = maxOf(STEPS[step], minOf((e as? HttpBusy)?.ms ?: 0L, DAY_MS))
+            maxOf(now + ms, old?.until ?: now).also { rests[k] = Rest(s, step, it) }
+        }
+        log("art rest $s ${(until - now) / 60_000} min")
+    }
+
+    private fun rested(k: String) {
+        if (synchronized(restLock) { rests[k]?.let { it.until > time.now() } } == true) throw Resting()
+    }
+
+    private fun wake() {
+        synchronized(restLock) {
+            rests.clear()
+            woken++
+        }
+    }
 
     private fun extension(source: String): ArtExtension? = extensions.firstOrNull { it.source == source }
 
@@ -509,13 +566,25 @@ class ArtistArt(
 
     fun known(name: String, mbid: String?): Boolean = keyOf(name, mbid).let { cache.hit(it) != null || cache.miss(it) != null }
 
-    fun forget(key: String) = cache.drop(key)
+    fun forget(key: String) {
+        wake()
+        cache.drop(key)
+    }
 
-    fun forget(e: ArtCache.Entry) = cache.drop(e.key, e.at)
+    fun forget(e: ArtCache.Entry) {
+        wake()
+        cache.drop(e.key, e.at)
+    }
 
-    fun clearSource(source: String, seen: (ArtCache.Entry, Set<Long>) -> Unit = { _, _ -> }): List<ArtCache.Entry> = cache.clearSource(source, seen)
+    fun clearSource(source: String, seen: (ArtCache.Entry, Set<Long>) -> Unit = { _, _ -> }): List<ArtCache.Entry> {
+        wake()
+        return cache.clearSource(source, seen)
+    }
 
-    fun clearAll(seen: (ArtCache.Entry, Set<Long>) -> Unit = { _, _ -> }): List<ArtCache.Entry> = cache.clearAll(seen)
+    fun clearAll(seen: (ArtCache.Entry, Set<Long>) -> Unit = { _, _ -> }): List<ArtCache.Entry> {
+        wake()
+        return cache.clearAll(seen)
+    }
 
     fun usage(): Map<String?, ArtCache.Usage> = cache.usage()
 
@@ -550,7 +619,10 @@ class ArtistArt(
 
     fun pushCrc(e: ArtCache.Entry): Long? = cache.full(e.key)?.crc
 
-    fun forgetName(name: String) = cache.forgetName(name)
+    fun forgetName(name: String) {
+        wake()
+        cache.forgetName(name)
+    }
 
     fun withSha(e: ArtCache.Entry): ArtCache.Entry =
         if (e.sha.isNotEmpty()) e else ArtCache.Entry(e.key, e.name, e.mbid, e.source, e.credit, e.url, e.at, e.id, cache.sha(e), e.resolvedBy, bare = e.bare, channel = e.channel)
@@ -593,7 +665,7 @@ class ArtistArt(
 
     fun credits(): List<ArtCache.Entry> = cache.entries().filter { it.credit != null }
 
-    private fun resolve(name: String, now: Long, asks: Asks?, run: HttpRun?): String? {
+    private fun resolve(name: String, now: Long, asks: Asks?, run: HttpRun?, k: String? = null): String? {
         val skip = blocks.rejected(name)
         val since = if (asks == null) 0L else cache.since(now)
         fun held(id: String) = cache.hit(id) != null || cache.miss(id)?.let { now - it.at < TTL_MS } == true
@@ -606,6 +678,7 @@ class ArtistArt(
             if (l.mbid == null && aged(name, now) != null) return null
         }
         if (!online()) throw IOException("offline")
+        if (k != null) rested(k)
         val n = mb.named(name, skip, run)
         val same = n?.same.orEmpty()
         val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles(name) else emptyList()
@@ -750,7 +823,9 @@ class ArtistArt(
         fun <T> attempt(block: () -> T): T? = try {
             block()
         } catch (e: IOException) {
-            error = error ?: e
+            val was = error
+            val busier = was !is StoreException && was?.let { server(it) } == null && server(e) != null
+            if (was == null || (busier && pass.asks?.unread != true)) error = e
             null
         }
         val t = targets()
@@ -958,6 +1033,8 @@ class ArtistArt(
 
     companion object {
         const val TTL_MS = 7L * 24 * 3600 * 1000
+        private const val DAY_MS = 24L * 3600 * 1000
+        private val STEPS = listOf(5L * 60 * 1000, 15L * 60 * 1000, 60L * 60 * 1000)
         const val MAX_TRIES = 4
         const val PICK_W = 360
         const val PICK_H = 480
