@@ -49,7 +49,16 @@ fun QueueLayer(
     val scope = rememberCoroutineScope()
     val focusShown = !hideFocus
     val titleShown = accentShown(hideFocus, pageCovered)
-    val rows: suspend (Int, Int) -> Unit = { f, l -> source?.let { src -> quiet { src.viewed { v -> m.show(v, f - AHEAD_ROWS, l + AHEAD_ROWS) } } } }
+    val rows: suspend (Int, Int) -> Unit = { f, l ->
+        source?.let { src ->
+            quiet {
+                src.viewed { v ->
+                    m.show(v, f - AHEAD_ROWS, l + AHEAD_ROWS)
+                    m.settle(v, src.player, now())
+                }
+            }
+        }
+    }
     ListPaneLayer(
         m.pane, geo, chrome, a, bands, draw.accent, { m.rowsShown }, now, live, visible, frozen, snap, onBack, leavesLit,
         onTap = { r ->
@@ -91,13 +100,8 @@ fun QueueLayer(
                 src.player.state.collectLatest { st ->
                     quiet {
                         src.viewed { v ->
-                            if (!m.opened) {
-                                m.state(st)
-                                m.show(v, st.index - AHEAD_ROWS, st.index + AHEAD_ROWS)
-                                m.open(st, now())
-                            } else if (m.changed(st)) {
-                                m.follow(v, src.player, now())
-                            }
+                            if (m.paging.window == null) m.enter(v, st, st.index - AHEAD_ROWS, st.index + AHEAD_ROWS)
+                            m.settle(v, src.player, now())
                         }
                     }
                     m.poke()

@@ -173,12 +173,22 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
         paging.show(v, max(0, first), last)
     }
 
-    fun open(st: PlayerState, now: Long): Boolean {
-        if (opened || (st.track == null && st.service == null) || paging.window == null) return false
-        opened = true
+    internal suspend fun enter(v: LibraryView, st: PlayerState, first: Int, last: Int) {
         state(st)
-        shown = count()
         seen = keyOf(st)
+        show(v, first, last)
+    }
+
+    internal suspend fun settle(v: LibraryView, player: Player, now: Long) {
+        if (paging.window != null && changed(player.state.value)) follow(v, player, now)
+        open(player.state.value, now)
+    }
+
+    fun open(st: PlayerState, now: Long): Boolean {
+        if (!opened && !changed(st)) state(st)
+        if (opened || (st.track == null && st.service == null) || paging.window == null || changed(st)) return false
+        opened = true
+        shown = count()
         place(st.index, now, false)
         return true
     }
@@ -193,11 +203,14 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
     }
 
     suspend fun sync(v: LibraryView, st: PlayerState, now: Long) {
-        val key = pane.keyAt(focus.row)
-        val off = focus.row * pitch - track.q
-        if (st.queueRevision == seen?.first) state(st)
+        val row = focus.row
+        val key = pane.keyAt(row)
+        val same = st.queueRevision == seen?.first
+        val was = paging.window
+        if (same) state(st)
         paging.reload(v)
         if (paging.window == null && st.queueSize > 0) paging.show(v, 0, 0)
+        if (!same && was != null && revision == was.revision && revision != st.queueRevision) return
         state(st)
         shown = count()
         pane.reset()
@@ -207,9 +220,9 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
             seen = keyOf(st)
             return
         }
-        val at = key?.let(pane.find)?.takeIf { it >= 0 } ?: focus.row.coerceIn(0, size - 1)
-        focus.set(at, size, now, false)
-        pane.go(size, px = at * pitch - off)
+        val found = key?.let(pane.find)?.takeIf { it >= 0 }
+        focus.set(found ?: focus.row.coerceIn(0, size - 1), size, now, false)
+        pane.go(size, px = track.q + ((found ?: row) - row) * pitch)
         poke()
         seen = keyOf(st)
     }
@@ -264,6 +277,7 @@ class QueueModel(entry: Long) : PageModel(entry, MusicPage.Queue) {
                 else -> return
             }
         } catch (_: Stale) {
+            src.viewed { v -> follow(v, p, now, p.state.value.queueRevision) }
             return
         }
         src.viewed { v -> follow(v, p, now, rev) }
