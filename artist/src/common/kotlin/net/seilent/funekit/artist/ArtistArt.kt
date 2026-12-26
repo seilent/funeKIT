@@ -125,7 +125,14 @@ class ArtistArt(
             if (run?.cancelled != true && asks?.unread != true) rest(k, e, woke)
             throw e
         }
-        val id = tag ?: noted { identify(name, now, asks, run, k) }
+        var fail: IOException? = null
+        val id = tag ?: try {
+            noted { identify(name, now, asks, run, k) }
+        } catch (e: IOException) {
+            if (!stands(name, on) || e is StoreException || run?.cancelled == true) throw e
+            fail = e
+            null
+        }
         val key = id ?: "name:${Names.fold(name)}"
         val hit = cache.hit(key)
         if (hit != null && hit.source !in on && !blocked(hit)) return null
@@ -135,7 +142,7 @@ class ArtistArt(
         } else if (hit != null) {
             val wrong = tag == null && wrongArtistOffered(hit, name)
             render(hit, w, h)?.let { return Art(it, w, h, hit.name, hit.mbid, hit.source, hit.credit, wrong, key) }
-            if (now - hit.failed < TTL_MS) {
+            if (fail == null && now - hit.failed < TTL_MS) {
                 due(hit.failed)
                 return null
             }
@@ -143,6 +150,7 @@ class ArtistArt(
         } else {
             false
         }
+        if (fail != null) throw fail
         val m = cache.miss(key)
         val steps = if (tag == null && id == null && !kept) extensions.filter { it.source in on && it.due(m?.kept.orEmpty(), now) } else emptyList()
         if (steps.isNotEmpty() && !search) pending = true
@@ -226,6 +234,11 @@ class ArtistArt(
 
     private fun rested(k: String) {
         if (synchronized(restLock) { rests[k]?.let { it.until > time.now() } } == true) throw Resting()
+    }
+
+    private fun busy(server: String): Boolean = synchronized(restLock) {
+        val now = time.now()
+        rests.values.any { it.server == server && it.until > now }
     }
 
     private fun wake() {
@@ -661,6 +674,9 @@ class ArtistArt(
         return cache.hit(key)?.takeIf { cache.hasSource(key) && !blocked(it) }
     }
 
+    private fun stands(name: String, on: Set<String>): Boolean =
+        cachedEntry(name, null)?.let { it.key.startsWith("name:") && it.source in on } == true
+
     fun source(e: ArtCache.Entry): ByteArray? = cache.source(e.key)
 
     fun credits(): List<ArtCache.Entry> = cache.entries().filter { it.credit != null }
@@ -678,7 +694,10 @@ class ArtistArt(
             if (l.mbid == null && aged(name, now) != null) return null
         }
         if (!online()) throw IOException("offline")
-        if (k != null) rested(k)
+        if (k != null) {
+            rested(k)
+            if (busy(mb.server) && stands(name, active())) throw Resting()
+        }
         val n = mb.named(name, skip, run)
         val same = n?.same.orEmpty()
         val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles(name) else emptyList()

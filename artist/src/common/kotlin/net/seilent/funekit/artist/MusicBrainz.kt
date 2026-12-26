@@ -115,6 +115,8 @@ class MbArtist(val id: String, val name: String, val country: String?, val rels:
 class MusicBrainz(private val api: Api, private val base: String = "https://musicbrainz.org/ws/2", log: (String) -> Unit = {}) {
     internal class Named(val id: String?, val same: List<String>)
 
+    internal val server = serverOf(base)
+
     private val proofs = Proofs<String>(Sources.MUSICBRAINZ, log)
 
     internal fun named(name: String, skip: Set<String>, run: HttpRun?): Named? {
