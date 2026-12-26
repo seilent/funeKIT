@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.referentialEqualityPolicy
@@ -20,9 +22,14 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import net.seilent.funekit.BidiBase
@@ -367,14 +374,16 @@ private fun plainTouch(m: LyricsModel, g: NpLayout, spec: RowSpec): ListTouch {
 }
 
 @Composable
-fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a: Arbiter, now: () -> Long, half: NpHalf = npFlat(g), visible: () -> Boolean = { true }, alpha: () -> Float = { 1f }) {
+fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a: Arbiter, now: () -> Long, half: NpHalf = npFlat(g), visible: () -> Boolean = { true }, still: () -> NpStill = { NpStill.Live }, alpha: () -> Float = { 1f }) {
     val t = ink.t
     val plain = remember(g, t) { lyricPlain(g, t) }
+    val box = remember(half, t) { lyricBox(half, t) }
     val touch = plainTouch(m, g, plain.spec)
     SideEffect { m.plainStand(plain, ink) }
     AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch) { if (it > m.plainAimed) m.plainAimed = it }
     var frame by remember { mutableLongStateOf(now()) }
     var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
+    val plainUp by remember { derivedStateOf { view == LyricView.Plain } }
     var up by remember { mutableStateOf<List<String>?>(null, referentialEqualityPolicy()) }
     val made = remember(m) { MadeFor() }
     val inkNow by rememberUpdatedState(ink)
@@ -421,20 +430,42 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
             if (due < 0) wait() else withTimeoutOrNull(max(1L, due - frame)) { wait() }
         }
     }
+    val held = rememberGraphicsLayer()
+    val hold = remember(held) { PageHold(held) }
     val w = half.x + g.s.widthPx
     val h = half.y + half.clip
     Box(Modifier.pxSize(w, h)) {
-        Canvas(Modifier.pxSize(w, h)) {
-            npHalf(half) {
-                when (val v = view) {
-                    LyricView.Blank -> {}
-                    LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, frame, alpha())
-                    is LyricView.Column -> npLyricColumn(g, LyricRows.column(t, v.from, v.to, v.p, fx(g.p), ink.lines, ink.next, ink), ink, alpha())
+        key(np.variant) {
+            Canvas(Modifier.pxAt(box).graphicsLayer { clip = true }) {
+                translate(-box.x0.toFloat(), -box.y0.toFloat()) {
+                    val st = still()
+                    val page: DrawScope.() -> Unit = {
+                        npHalf(half) {
+                            when (val v = view) {
+                                LyricView.Blank -> {}
+                                LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, frame, alpha())
+                                is LyricView.Column -> npLyricColumn(g, LyricRows.column(t, v.from, v.to, v.p, fx(g.p), ink.lines, ink.next, ink), ink, alpha())
+                            }
+                        }
+                    }
+                    if (st == NpStill.Live) {
+                        page()
+                    } else {
+                        if (st != hold.drawn || hold.layer.size != IntSize(w, h)) hold.layer.record(IntSize(w, h), page)
+                        drawLayer(hold.layer)
+                    }
+                    hold.drawn = st
                 }
             }
         }
-        if (view == LyricView.Plain) Box(Modifier.pxAt(lyricTarget(half, plain)).listTarget(a, touch, name = { NP_LYRICS }))
+        if (plainUp) Box(Modifier.pxAt(lyricTarget(half, plain)).listTarget(a, touch, name = { NP_LYRICS }))
     }
+}
+
+private fun lyricBox(h: NpHalf, t: LyricTable): Edges {
+    val ppu = fx(h.g.p)
+    val top = h.y - h.dy
+    return Edges(h.x + px(h.g.lyricX, h.g.p), max(h.y, top + lyricEdge(t.top - t.cp, ppu)), h.x + h.g.s.widthPx, top + lyricEdge(t.bottom, ppu))
 }
 
 fun lyricTarget(h: NpHalf, plain: LyricPlain): Edges {

@@ -62,7 +62,7 @@ private class VariantHold(old0: GraphicsLayer, live0: GraphicsLayer) {
 
 enum class NpStill { Live, Show, Hide }
 
-private class PageHold(val layer: GraphicsLayer) {
+internal class PageHold(val layer: GraphicsLayer) {
     var drawn: NpStill? = null
 }
 
@@ -309,7 +309,7 @@ fun NowPlayingLayer(
                 Canvas(full) { npBackRings(halves, back.value, k) }
                 if (lyricsNow) {
                     val lh = halves.holding(NpPart.Art)
-                    NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh, { visibleNow }) { k }
+                    NpLyrics(m.lyrics, m, lh.g, halfInks[halves.indexOf(lh)].lyrics(), a, now, lh, { visibleNow }, { stillNow }) { k }
                 } else {
                     Canvas(full) {
                         placed.forEachIndexed { i, h ->
