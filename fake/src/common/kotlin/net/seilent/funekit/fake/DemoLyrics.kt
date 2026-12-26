@@ -143,7 +143,9 @@ internal object DemoLyrics {
 
     private val WORDS = listOf(
         "[00:01.00]<00:01.00>Paper <00:01.45>boats <00:02.00>go <00:02.30>down <00:02.70>the <00:02.90>street<00:03.90>",
+        "[tr:]Des bateaux de papier descendent la rue",
         "[00:04.50]<00:04.50>Nobody <00:05.10>asks <00:05.60>them <00:05.90>where<00:06.90>",
+        "[bg:]<00:06.20>where <00:06.70>do <00:07.00>they <00:07.40>go<00:08.60>",
         "[00:07.60]<00:07.60>Stay<00:11.20>",
         "[00:11.60]<00:11.60>One <00:11.75>two <00:11.90>three <00:12.05>lamps <00:12.20>and <00:12.35>a <00:12.45>cat<00:12.90>",
         "[00:13.40]<00:13.40>Walls <00:14.20>that <00:14.50>run <00:14.90>along <00:15.50>the <00:15.70>river<00:16.80>",
@@ -193,10 +195,30 @@ internal object DemoLyrics {
         "おやすみ",
     )
 
+    private val JAPANESE_READINGS = listOf(
+        "[ro:]<00:00.00>kami <00:00.57>no <00:01.14>fune <00:01.71>ga <00:02.28>machi <00:02.85>wo <00:03.42>kudaru<00:04.00>",
+        "[ro:]daremo yukisaki wo kikanai",
+        "[ro:]oyasumi",
+    )
+
+    private val VOICES = listOf(
+        "[00:01.00]<00:01.00>Wait <00:01.50>for <00:01.90>me<00:02.60>",
+        "[bg:]<00:01.60>by <00:01.90>the <00:02.10>gate<00:02.80>",
+        "[bg:]<00:03.20>by <00:03.50>the <00:03.70>wall<00:04.60>",
+        "[tr:]รอฉันที่ประตู",
+        "[00:05.00]When the last tram has gone and the lamps burn low we count the windows still awake and walk the long way round the harbour until morning",
+        "[ro:]wen za last tram haz gon and za lamps burn lo wi kaunt za windoz",
+        "[bg:]all the way round, all the way round, and never once in a hurry",
+        "[tr:]Quand le dernier tram est parti nous comptons les vitres encore claires",
+        "[00:12.00]<00:12.00>Good <00:12.60>night<00:13.80>",
+    )
+
     private val CUT_WORD = listOf(
         "The Unterwasserlaternenwerkstattfensterputzergeselle sings",
         "Good night",
     )
+
+    private fun voiced(song: String, voices: List<String>): String = song.lines().zip(voices) { l, v -> "$l\n$v" }.joinToString("\n")
 
     private fun plainCopies(lines: List<String>) = List(COPIES) { lines.joinToString("\n") }.joinToString("\n\n")
 
@@ -225,8 +247,9 @@ internal object DemoLyrics {
         "lines" to timed(SUNG) { it * SUNG_STEP_MS },
         "hewords" to sung(HEBREW_WORDS),
         "thwords" to sung(THAI_WORDS),
-        "jawords" to sung(JAPANESE_WORDS),
+        "jawords" to voiced(sung(JAPANESE_WORDS), JAPANESE_READINGS),
         "cutword" to sung(CUT_WORD),
         "arwords" to sung(ARABIC_WORDS),
+        "voices" to VOICES.joinToString("\n"),
     )
 }
