@@ -5,6 +5,7 @@ import kotlinx.atomicfu.locks.synchronized
 import kotlinx.io.IOException
 import net.seilent.funekit.core.Host
 import kotlin.concurrent.Volatile
+import kotlin.math.abs
 
 class Art(val jpeg: ByteArray, val w: Int, val h: Int, val name: String, val mbid: String?, val source: String, val credit: Credit?, val wrongArtist: Boolean = false, val key: String? = null)
 
@@ -40,6 +41,10 @@ class ArtistArt(
 
     class Mark(val sources: String, val until: Long, val pending: Boolean = false)
 
+    class Again(val gone: ArtCache.Entry? = null, val crcs: Set<Long> = emptySet())
+
+    private class Aged(val e: ArtCache.Entry, val by: String, val at: Long)
+
     @Volatile private var missDue = Long.MAX_VALUE
     @Volatile private var pending = false
     private val pruneSafe = picks.skipped == 0 && (picks.read || gallery?.any() != true)
@@ -60,11 +65,25 @@ class ArtistArt(
     private inner class Asks(private val artist: String, songs: Songs) {
         private val read by lazy { songs.of(artist) ?: throw IOException("songs not read") }
 
+        var unread = false
+            private set
+
+        fun load(): Boolean = try {
+            read.let { true }
+        } catch (e: IOException) {
+            false
+        }
+
         fun titles(name: String): List<String> {
             val key = Namesake.name(name)
             while (true) {
                 val went = blocks.went(key)
-                val (again, more) = Namesake.pick(artist, read, went) { Namesake.mark(key, it) }
+                val (again, more) = try {
+                    Namesake.pick(artist, read, went) { Namesake.mark(key, it) }
+                } catch (e: IOException) {
+                    unread = true
+                    throw e
+                }
                 if (!blocks.goes(key, went, more.map { Namesake.mark(key, it) })) continue
                 if (more.isNotEmpty()) log("art namesake titles ${again.size} again ${more.size} new")
                 return again + more
@@ -576,13 +595,15 @@ class ArtistArt(
 
     private fun resolve(name: String, now: Long, asks: Asks?, run: HttpRun?): String? {
         val skip = blocks.rejected(name)
+        val since = if (asks == null) 0L else cache.since(now)
         fun held(id: String) = cache.hit(id) != null || cache.miss(id)?.let { now - it.at < TTL_MS } == true
         cache.mbid(name)?.let { l ->
-            if (l.mbid != null && l.mbid !in skip && (asks == null || l.at != 0L || held(l.mbid))) return l.mbid
-            if (l.mbid == null && now - l.at < TTL_MS) {
-                due(l.at)
+            if (l.mbid != null && l.mbid !in skip && (asks == null || l.at >= since || held(l.mbid))) return l.mbid
+            if (l.mbid == null && now - abs(l.at) < TTL_MS) {
+                due(abs(l.at))
                 return null
             }
+            if (l.mbid == null && aged(name, now) != null) return null
         }
         if (!online()) throw IOException("offline")
         val n = mb.named(name, skip, run)
@@ -592,6 +613,82 @@ class ArtistArt(
         val id = one ?: n?.id
         cache.putMbid(name, id, if (titles != null && titles.size < 2 && one == null) 0 else now)
         return id
+    }
+
+    private fun aged(name: String, now: Long): Aged? {
+        if (songs == null) return null
+        val since = cache.since(now)
+        val own = cache.mbid(name)
+        if (own != null && own.at >= since) return null
+        if (picks.of(null, name) != null || extensions.any { !it.identify(name) }) return null
+        val e = cachedEntry(name, null) ?: return null
+        if (!byName(e) || picked(e) || e.bare || e.channel.isNotEmpty() || e.source !in active()) return null
+        if (e.mbid != null && picks.of(e.mbid, name) != null) return null
+        val by = if (own?.mbid == e.mbid || e.mbid == null) name else e.resolvedBy
+        if (listOf(name, by).any { (blocks.rejected(it) + blocks.rejectedChannels(it)).isNotEmpty() }) return null
+        val l = cache.mbid(by)
+        if (l?.mbid != e.mbid) return null
+        val at = l?.at ?: 1L
+        return Aged(e, by, at).takeIf { if (at < 0) now + at >= TTL_MS else at in 1L until since }
+    }
+
+    fun old(name: String): Boolean = try {
+        aged(name, clock()) != null
+    } catch (e: StoreException) {
+        false
+    }
+
+    private fun goes(deezer: Boolean, proven: Boolean): Boolean = deezer && proven
+
+    @Throws(IOException::class)
+    fun again(name: String, w: Int, h: Int, run: HttpRun?): Again? {
+        val now = clock()
+        val o = aged(name, now)?.takeIf { online() } ?: return null
+        val asks = Asks(name, songs ?: return null)
+        if (!asks.load()) {
+            log("art again unread")
+            return null
+        }
+        val id = o.e.mbid
+        val on = active()
+        val dz = o.e.source == Sources.DEEZER
+        try {
+            if (run?.cancelled == true) throw IOException("cancelled")
+            cache.putMbid(o.by, id, -now)
+            val pass = Pass(emptyList(), HashMap(), OpHost(run), asks)
+            val same = if (dz) emptyList() else (mb.named(o.by, emptySet(), run) ?: throw IOException("no answer")).same
+            val titles = if (same.size < 2) emptyList() else asks.titles(o.by)
+            val one = if (titles.size < 2) id else mb.sole(o.by, same, titles, emptySet(), run, both = true)
+            val moved = one.takeIf { it != id }
+            val key = if (moved != null && o.by == name) moved else o.e.key
+            val there = key != o.e.key && cache.hit(key)?.let { !blocked(it) } == true
+            val seek = moved != null && !there
+            val byId = if (seek) lookup(o.by, name, moved, w, h, on - Sources.DEEZER, key, pass) else null
+            val ask = dz || (seek && byId == null && Sources.DEEZER in on)
+            val page = if (ask) deezer.other(o.by, imageId(o.e).takeIf { dz }, { asks.titles(o.by) }, run) else null
+            val hit = byId ?: if (page?.picture != true) null else
+                lookup(o.by, name, null, w, h, setOf(Sources.DEEZER), key, pass)
+            if (run?.cancelled == true) throw IOException("cancelled")
+            val new = moved ?: id
+            val by = if (new == null) "" else o.by
+            val made = hit?.let { Found(it.c, it.url, it.src, it.size, it.jpeg, new, by, it.base) }
+            if (made != null) keep(name, null, key, made, w, h, now)
+            val changed = there || made != null
+            val gone = !changed && goes(dz, page?.none == true)
+            val crcs = if (gone) cache.crcs(o.e.key) else emptySet()
+            if (gone) cache.drop(o.e.key, o.e.at)
+            val unproven = if (dz) id != null else same.size > 1 && titles.size < 2
+            cache.putMbid(o.by, if (changed) new else id, if (unproven) 0 else now)
+            log("art again ${if (changed) "changed" else if (gone) "gone" else "kept"}")
+            return if (changed) Again() else if (gone) Again(o.e, crcs) else null
+        } catch (e: StoreException) {
+            throw e
+        } catch (e: IOException) {
+            val back = run?.cancelled == true || asks.unread
+            if (back && cache.mbid(o.by)?.at == -now) cache.putMbid(o.by, id, o.at)
+            log("art again ${if (back) "stopped" else "unanswered"}")
+            return null
+        }
     }
 
     private fun resolveBare(name: String, tag: String, now: Long, run: HttpRun?): String? {

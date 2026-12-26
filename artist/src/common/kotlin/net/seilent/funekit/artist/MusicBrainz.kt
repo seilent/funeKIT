@@ -130,13 +130,15 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
         return Named(Names.mbid(first?.get("id")?.str), folded.mapNotNull { Names.mbid(it["id"].str) })
     }
 
-    internal fun sole(name: String, same: List<String>, titles: List<String>, skip: Set<String>, run: HttpRun?): String? {
+    internal fun sole(
+        name: String, same: List<String>, titles: List<String>, skip: Set<String>, run: HttpRun?, both: Boolean = false,
+    ): String? {
         val want = Names.fold(name)
         fun any(l: List<String>) = l.joinToString(" OR ", "(", ")") { "\"${escape(it)}\"" }
         fun ours(a: J): String? = Names.mbid(a["id"].str)?.takeIf { it !in skip && (it in same || Names.fold(a["name"].str) == want) }
         val q = "recording:${any(titles)} AND (arid:${any(same)} OR artistname:${any(listOf(name.trim()))})"
         val url = "$base/recording/?query=${Api.enc(q)}&fmt=json&limit=100"
-        return proofs.of(url to skip, titles.size) {
+        return proofs.of(Triple(url, skip, both), titles.size) {
             val r = api.json(url, run)
             val all = r?.get("recordings")?.list.orEmpty()
             if ((r?.get("count")?.long ?: 0L) > all.size) {
@@ -144,7 +146,7 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
             } else {
                 Namesake.sole(titles.map { t ->
                     all.filter { Namesake.key(it["title"].str) == Namesake.key(t) }.flatMap { it["artist-credit"].list }.mapNotNull { ours(it["artist"]) }.toSet()
-                })
+                }, both)
             }
         }
     }

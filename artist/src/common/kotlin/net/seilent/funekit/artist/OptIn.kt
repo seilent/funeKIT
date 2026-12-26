@@ -111,6 +111,8 @@ class Discogs(private val api: Api, private val base: String = "https://api.disc
 }
 
 class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS, private val base: String = "https://api.deezer.com", log: (String) -> Unit = {}) {
+    internal class Other(val picture: Boolean, val none: Boolean)
+
     private val proofs = Proofs<J>(Sources.DEEZER, log)
 
     fun placeholder(src: ByteArray): Boolean = ArtCache.sha256(src) in placeholders
@@ -118,35 +120,58 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
     fun search(name: String, run: HttpRun?): List<J> = api.json(artists(name), run)?.get("data")?.list ?: emptyList()
 
     fun candidates(name: String, titles: (() -> List<String>)?, run: HttpRun?): List<Candidate> {
-        val want = Names.fold(name)
-        val same = (if (titles == null) search(name, run) else list(artists(name), run)).filter { Names.fold(it["name"].str) == want }
-            .sortedWith(compareBy<J> { it["name"].str?.trim() != name.trim() }.thenByDescending { it["nb_fan"].long ?: 0 })
+        val same = same(name, if (titles == null) search(name, run) else list(artists(name), run))
         val one = titles?.let { sole(name, same, it, run) }
         return (one?.let { listOf(it) } ?: same).mapNotNull { picture(it, "picture_xl") }.map { Candidate(it, Sources.DEEZER) }
     }
 
+    internal fun other(name: String, image: String?, titles: () -> List<String>, run: HttpRun?): Other? {
+        val same = same(name, data(artists(name), run) ?: throw IOException("no answer"))
+        val one = sole(name, same, titles, run) ?: return null
+        val id = one["id"].long
+        val shown = same.filter { a -> picture(a, "picture_xl")?.let { ImageIds.of(Sources.DEEZER, it) } == image }
+        if (image != null && shown.ifEmpty { same.take(1) }.any { it["id"].long == id }) return null
+        val bare = image != null && shown.isNotEmpty() &&
+            one["picture_xl"].str?.let { "/artist//" in it || standIn(it) } == true
+        val none = bare && titles().let { l ->
+            l.size == Namesake.TITLES &&
+                l.withIndex().all { (i, t) -> proven(name, same, t, i + 1, run)?.get("id")?.long == id }
+        }
+        return Other(picture(one, "picture_xl") != null, none)
+    }
+
+    private fun same(name: String, all: List<J>): List<J> = all
+        .filter { Names.fold(it["name"].str) == Names.fold(name) }
+        .sortedWith(compareBy<J> { it["name"].str?.trim() != name.trim() }.thenByDescending { it["nb_fan"].long ?: 0 })
+
     private fun artists(name: String) = "$base/search/artist?q=${Api.enc(name.trim())}"
 
-    private fun list(url: String, run: HttpRun?): List<J> {
-        val r = api.json(url, run) ?: return emptyList()
+    private fun list(url: String, run: HttpRun?): List<J> = data(url, run).orEmpty()
+
+    private fun data(url: String, run: HttpRun?): List<J>? {
+        val r = api.json(url, run) ?: return null
         r["error"]["code"].long?.let { if (it in BUSY) throw IOException("deezer error $it") }
-        return r["data"].list
+        return r["data"].takeIf { it.exists }?.list
     }
 
     private fun sole(name: String, same: List<J>, titles: () -> List<String>, run: HttpRun?): J? {
         if (same.mapNotNull { it["id"].long }.distinct().size < 2) return null
-        val want = Namesake.name(name)
-        titles().forEachIndexed { i, t ->
-            val url = "$base/search?q=${Api.enc("${name.trim()} $t")}"
-            val key = Namesake.key(t)
-            val a = proofs.of(url, i + 1) {
-                list(url, run).filter { Namesake.name(it["artist"]["name"].str) == want && (Namesake.key(it["title"].str) == key || Namesake.key(it["title_short"].str) == key) }
-                    .map { it["artist"] }.distinctBy { it["id"].long }
-                    .let { l -> l.filter { Names.fold(it["name"].str) == Names.fold(name) }.singleOrNull() ?: l.singleOrNull() }?.takeIf { it["id"].exists }
-            }
-            if (a != null) return same.firstOrNull { it["id"].long == a["id"].long } ?: a
-        }
+        titles().forEachIndexed { i, t -> proven(name, same, t, i + 1, run)?.let { return it } }
         return null
+    }
+
+    private fun proven(name: String, same: List<J>, title: String, n: Int, run: HttpRun?): J? {
+        val want = Namesake.name(name)
+        val url = "$base/search?q=${Api.enc("${name.trim()} $title")}"
+        val key = Namesake.key(title)
+        val a = proofs.of(url, n) {
+            list(url, run).filter { Namesake.name(it["artist"]["name"].str) == want }
+                .filter { Namesake.key(it["title"].str) == key || Namesake.key(it["title_short"].str) == key }
+                .map { it["artist"] }.distinctBy { it["id"].long }
+                .let { l -> same(name, l).singleOrNull() ?: l.singleOrNull() }
+                ?.takeIf { it["id"].exists }
+        } ?: return null
+        return same.firstOrNull { it["id"].long == a["id"].long } ?: a
     }
 
     companion object {

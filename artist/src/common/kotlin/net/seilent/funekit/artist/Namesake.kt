@@ -48,7 +48,8 @@ internal object Namesake {
         return listOf(again, more.take((TITLES - went.size).coerceAtLeast(0)).map { it.second }.toList())
     }
 
-    fun sole(answers: List<Set<String>>): String? = answers.filter { it.size == 1 }.flatten().distinct().singleOrNull()
+    fun sole(answers: List<Set<String>>, both: Boolean): String? = answers.filter { it.size == 1 }
+        .takeIf { !both || it.size == answers.size }?.flatten()?.distinct()?.singleOrNull()
 }
 
 internal class Proofs<T : Any>(private val source: String, private val log: (String) -> Unit) : SynchronizedObject() {

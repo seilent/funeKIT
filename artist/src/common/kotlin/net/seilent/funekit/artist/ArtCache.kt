@@ -44,7 +44,7 @@ class ArtCache(private val dir: String) : SynchronizedObject() {
     fun mbid(name: String): Looked? {
         synchronized(this) {
             val k = Names.fold(name)
-            if (k == KANA) return null
+            if (k == KANA || k == SONGS) return null
             val v = nameMap()[k] ?: return null
             val at = v.substringBefore(' ').toLongOrNull() ?: return null
             return Looked(Names.mbid(v.substringAfter(' ', "")), at)
@@ -54,10 +54,20 @@ class ArtCache(private val dir: String) : SynchronizedObject() {
     fun putMbid(name: String, mbid: String?, at: Long) {
         synchronized(this) {
             val k = Names.fold(name)
-            if (k == KANA) return
+            if (k == KANA || k == SONGS) return
             val p = nameMap()
             p[k] = "$at ${mbid ?: ""}".trim()
             save(names, p)
+        }
+    }
+
+    internal fun since(now: Long): Long {
+        synchronized(this) {
+            val p = nameMap()
+            p[SONGS]?.toLongOrNull()?.takeIf { it <= now }?.let { return it }
+            p[SONGS] = "$now"
+            save(names, p)
+            return now
         }
     }
 
@@ -541,6 +551,7 @@ class ArtCache(private val dir: String) : SynchronizedObject() {
 
     companion object {
         private const val KANA = ".kana"
+        private const val SONGS = ".songs"
         private const val CLEANED = "3"
         private val MISS_KEYS = setOf("state", "key", "at", "sources", "keyHash", "cleaned", "floor")
         private const val NO_FOCUS = "none"
