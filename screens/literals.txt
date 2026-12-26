@@ -34,8 +34,7 @@ net/seilent/funekit/screens/music/nowplaying/LyricRows.kt CLEAR_U 4L fos player/
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt MIRROR 2L fos player/ui/app.cpp:10157 a reversed lyrics fade runs its clock back from the reverse time (reverse_lyrics, NowPlaying mirror_dim nowplaying.h:863-868)
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt WAKE_SLACK_MS 25L fos player/lib/lrc.h:22 a line due just passed still wakes 25 ms later (kLrcWakeSlackMs, lrc.cpp lrc_due :460-469)
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt SPEED_PCT 100 platform PlaybackState.getPlaybackSpeed a lyric wake runs at the playback speed in percent of the normal rate, the api Anchor speedPct form (a phone speed of 1f is 100)
-net/seilent/funekit/screens/music/nowplaying/LyricWords.kt WORD_STEP 3L FB FB-word-step a word's light moves on every third sixtieth of a second, so each 50 ms
-net/seilent/funekit/screens/music/nowplaying/LyricWords.kt REFRESHES 60L FB FB-word-step the grid of the words counts in sixtieths of a second, the refreshes of a 60 Hz panel
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt REFRESHES 60L fx a word's light moves 60 times a second, the kit's own rate (funeOS moves it at each refresh of its panel), so a faster panel does not draw it oftener
 net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_LEAD_MS 80L fos player/ui/nowplaying.cpp:974 a word begins to brighten 80 ms before its stamp (kRiseLeadMs, words_seen, row_spans)
 net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_LEAST_MS 300L fos player/ui/nowplaying.cpp:936 a word brightens over its own length, at least 300 ms (kRiseLeastMs, rise_ms)
 net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_MOST_MS 600L fos player/ui/nowplaying.cpp:936 a word brightens over its own length, at most 600 ms (kRiseMostMs, rise_ms)

@@ -7,7 +7,6 @@ import net.seilent.funekit.kit.motion.Curves
 import kotlin.math.max
 
 const val LYRIC_WHOLE = Long.MIN_VALUE
-private const val WORD_STEP = 3L
 private const val REFRESHES = 60L
 private const val RISE_LEAD_MS = 80L
 private const val RISE_LEAST_MS = 300L
@@ -16,9 +15,11 @@ private const val AFTER_NEXT = 2
 private const val BACK_OUT_MS = 300L
 private val ONE = fxInt(1)
 
-private fun stepAt(ms: Long): Long = ms * REFRESHES / (WORD_STEP * SECOND)
+private fun stepAt(ms: Long): Long = ms * REFRESHES / SECOND
 
-private fun stepMs(n: Long): Long = (n * WORD_STEP * SECOND + REFRESHES - 1) / REFRESHES
+private fun stepMs(n: Long): Long = (n * SECOND + REFRESHES - 1) / REFRESHES
+
+internal fun wordNear(tick: Long, frame: Long): Boolean = tick >= 0 && tick - frame <= stepMs(1)
 
 internal fun wordTick(now: Long): Long = stepMs(stepAt(now))
 

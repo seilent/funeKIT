@@ -545,6 +545,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
             val at = lyricAt(np, frame)
             val due = m.rest(at, frame)
             val tick = if (visibleNow()) wordDue(np, inkNow, view, at, frame) else -1L
+            if (wordNear(tick, frame)) continue
             val wait = suspend { snapshotFlow { seen() }.first { it != was } }
             val line = if (due < 0) due else max(1L, due - frame)
             val word = if (tick < 0) tick else max(1L, tick - nowNow())
