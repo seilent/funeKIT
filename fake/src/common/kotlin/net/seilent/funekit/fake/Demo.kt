@@ -58,6 +58,8 @@ internal object Demo {
     private const val KANJI = "雨森川石鳥火木山道音"
     private const val HANGUL = "강물길눈산들"
     private val GENRES = listOf("Pop", "Rock", "Jazz", "Electronic", "Classical", "Ambient", "Folk", "J-Pop")
+    private const val LAST_FOLDER = "\uF9C4"
+    private const val LONG_REPEATS = 13
 
     private fun mix(seed: Int, j: Int, n: Int): Int = (seed + j * MIX_STRIDE) * MIX_PRIME % MIX_MOD % n
 
@@ -121,7 +123,32 @@ internal object Demo {
         one("unnamed", "", "", null, Art.None, MONO, "broken", "unnamed", null, "unnamed.flac", Codec.Flac),
     ) + if (props) listOf(one("Bitplane", "Solace", "", 2018, Art.Embedded, DSD64, "dsd", "短いDSD", 2, "tagged.dsf", Codec.Dsf)) else emptyList()
 
-    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props), { MTIME }, { TRACK_MS }, null) { albums, artists ->
+    private fun scripted(album: String, artist: String, art: Art, vararg songs: Pair<String, String>): AlbumSpec {
+        val tracks = songs.mapIndexed { i, (title, credit) -> TrackSpec(title, i + 1, "0${i + 1}.flac", ms = TRACK_MS, artist = credit) }
+        return AlbumSpec(album, artist, "", 0, art, CD, null, "$LAST_FOLDER/$artist", tracks, artist)
+    }
+
+    private fun scripts(): List<AlbumSpec> = listOf(
+        scripted(
+            "مطر على الشارع 🌙", "قمر النافذة", Art.None,
+            "أغنية البحر" to "قمر النافذة",
+            "radio على الموجة" to "radio مطر",
+            "خطوات على الحجر ".repeat(LONG_REPEATS).trim() to "قمر النافذة",
+        ),
+        scripted(
+            "ฝนตก🌙ทั้งคืน", "ปั้นฝัน", Art.None,
+            "น้ำขึ้นที่ท่าเรือ" to "ปั้นฝัน",
+            "คืนนี้DJปั้นฝัน" to "DJปั้นฝัน",
+            "Office Lights After Five" to "ปั้นฝัน",
+        ),
+        scripted(
+            "रात की बारिश", "नदी और चाँद", Art.Cover,
+            "पहली किरण" to "नदी और चाँद",
+            "सड़क पर radio" to "radio चाँद",
+        ),
+    )
+
+    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props) + scripts(), { MTIME }, { TRACK_MS }, null) { albums, artists ->
         val tracks = albums.flatMap { it.tracks }
         val byPath = tracks.sortedBy { "${it.dir}/${it.file}" }
         val flac = byPath.filter { it.codec == Codec.Flac }.map { it.id }
