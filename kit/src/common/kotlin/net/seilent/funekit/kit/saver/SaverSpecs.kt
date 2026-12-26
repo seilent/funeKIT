@@ -55,6 +55,7 @@ internal class Spec(
     val roll: Long = 0,
     val nominal: Boolean = false,
     val cap: Boolean = false,
+    val alt: Src = Src.None,
 )
 
 internal fun weightOf(style: String): Weight = when (style) {
@@ -125,7 +126,7 @@ internal fun specsOf(b: TokBoard.Board): List<Spec> = listOf(
         Spec(SaverScene.S1, 0, Src.Title, Src.Time, Weight.Bold, Weight.Bold, fx(b.saverS5Size), fx(b.motion_saverS5Speed), fx(Tok.motion_saverS5In), fx(b.saverS5Across), fx(b.motion_saverS5Whoosh), true, Look.Plain, pieces = S5_PIECES),
         Spec(SaverScene.S1, 0, Src.Art, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverTileS6), fx(b.motion_saverS6Speed), fx(Tok.motion_saverS6In), fx(b.saverS6Across), fx(b.motion_saverS6Whoosh), false, Look.Plain),
         Spec(SaverScene.S1, 0, Src.Artist, Src.None, Weight.Regular, Weight.Regular, fx(b.saverRowE), fx(b.motion_saverS7Speed), fx(Tok.motion_saverS7In), fx(b.saverS7Across), fx(b.motion_saverS7Whoosh), false, Look.Plain),
-        Spec(SaverScene.K, 0, Src.Album, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverGiant), fx(b.motion_saverK1Speed), fx(Tok.motion_saverK1In), fx(b.saverK1Across), fx(b.motion_saverK1Whoosh), true, Look.Eased, shift = fx(b.saverK1Shift), shiftT = fx(Tok.motion_saverK1Entry), fadeT = fx(Tok.motion_saverK1Fade), top = true),
+        Spec(SaverScene.K, 0, Src.Album, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverGiant), fx(b.motion_saverK1Speed), fx(Tok.motion_saverK1In), fx(b.saverK1Across), fx(b.motion_saverK1Whoosh), true, Look.Eased, shift = fx(b.saverK1Shift), shiftT = fx(Tok.motion_saverK1Entry), fadeT = fx(Tok.motion_saverK1Fade), top = true, alt = Src.Artist),
         Spec(SaverScene.K, 0, Src.Album, Src.Artist, Weight.Bold, Weight.SemiLight, fx(b.saverRowE), fx(b.motion_saverK2Speed), fx(Tok.motion_saverK2In), fx(b.saverK2Across), fx(b.motion_saverK2Whoosh), true, Look.Plain, gap = fx(b.saverK2Gap), split = fx(b.saverK2Split), roll = fx(b.saverK2Roll)),
         Spec(SaverScene.K, 0, Src.Art, Src.None, Weight.SemiLight, Weight.SemiLight, fx(b.saverTileK3), fx(b.motion_saverK3Speed), fx(Tok.motion_saverK3In), fx(b.saverK3Across), fx(b.motion_saverK3Whoosh), false, Look.Plain),
         Spec(SaverScene.K, 0, Src.Title, Src.Time, Weight.SemiLight, Weight.SemiLight, fx(b.saverSmall), fx(b.motion_saverK4Speed), fx(Tok.motion_saverK4In), fx(b.saverK4Across), fx(b.motion_saverK4Whoosh), true, Look.Plain, pieces = K4_PIECES),

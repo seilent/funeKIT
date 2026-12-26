@@ -29,6 +29,9 @@ private const val ASK_HOLD_MS = 3000L
 private const val SLOT_OVER = 5
 private const val SLOT_UNDER = 4
 private const val SLOT_ROUND = 3
+private const val UNNAMED = "unknown artist"
+
+private fun unnamed(x: String): Boolean = x.isBlank() || x == UNNAMED
 
 internal class FxTween {
     private var start = 0L
@@ -355,14 +358,16 @@ class SaverScenes(
         this.artist = artist
         this.album = album
         this.phone = phone
+        val lent = lanes.any { it.given != null }
         for (l in lanes) {
+            l.mute = l.mute && (lent || unnamed(artist))
             val word = l.w[0].line >= 0 || l.w[1].line >= 0
             if (word && l.t0 <= stepAt) continue
             if (word) {
                 l.w[0] = Verse()
                 l.w[1] = Verse()
             }
-            if (word || one(l.spec.src) || one(l.spec.src2)) {
+            if (word || one(l.src(0)) || one(l.src(1))) {
                 l.span[0] = Span()
                 l.span[1] = Span()
                 l.kept = -1
@@ -534,7 +539,9 @@ class SaverScenes(
         return firstMemo
     }
 
-    internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else when (if (part != 0) l.spec.src2 else l.spec.src) {
+    internal fun srcText(l: Lane, part: Int, time: String): String = if (l.w[part].line >= 0) l.w[part].s else nameOf(l.src(part), time).let { if (l.given != null && it == UNNAMED) "" else it }
+
+    private fun nameOf(x: Src, time: String): String = when (x) {
         Src.Title -> title
         Src.Artist -> artist
         Src.Album -> album
@@ -977,14 +984,27 @@ class SaverScenes(
         }
     }
 
+    private fun seat(l: Lane) {
+        lay(l)
+        l.skip = l.spec.src != Src.Art && l.t.g.isEmpty()
+        if (!l.skip) place(l)
+    }
+
     internal fun layScene() {
         do {
             assign()
             if (!live()) return
             for (l in lanes) {
-                lay(l)
-                l.skip = l.spec.src != Src.Art && l.t.g.isEmpty()
-                if (!l.skip) place(l)
+                l.given = null
+                l.mute = false
+            }
+            for (l in lanes) {
+                seat(l)
+                if (l.w[0].line >= 0 || l.skip || l.spec.alt == Src.None || !hidden(l)) continue
+                for (k in lanes) k.mute = k.spec.src == l.spec.src && k.spec.src2 == l.spec.alt
+                if (unnamed(nameOf(l.spec.alt, ""))) continue
+                l.given = l.spec.alt
+                seat(l)
             }
             arrange(-NEVER)
             fit()

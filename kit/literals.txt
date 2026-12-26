@@ -279,7 +279,10 @@ net/seilent/funekit/kit/saver/SaverArrange.kt OPEN_HOLD_MS 1000L FB FB-saver-arr
 net/seilent/funekit/kit/saver/SaverPart.kt CLEAR 0.4444f FB FB-saver-arrange level rows end at least 2 px of the phone clear of each other, at its 4.5 px a u, and never under 1 px
 net/seilent/funekit/kit/saver/SaverPart.kt STEP_MS 250L FB FB-saver-arrange two level rows are measured against each other every 250 ms, each letter over the whole way between two reads
 net/seilent/funekit/kit/saver/SaverPart.kt EASE 6 FB FB-saver-arrange a small row with no room stands with at most a sixth of its capital past the screen's foot
-net/seilent/funekit/kit/saver/SaverPart.kt TWO 2 FB FB-saver-arrange the middle of a row, half of what shows of the giant row, and the two parts and copy ends of a row
+net/seilent/funekit/kit/saver/SaverPart.kt QUARTER 4 FB FB-saver-arrange the top of a row's letters without their marks is the height the lowest quarter of them ends at
+net/seilent/funekit/kit/saver/SaverPart.kt THIRD 3 FB FB-saver-arrange a giant row whose letters show less than a third of what a Latin capital shows at its place stands too low, and none goes down past that third
+net/seilent/funekit/kit/saver/SaverPart.kt TALL 0.75 FB FB-saver-arrange a sign under three quarters of a capital, a dot or a dash, is no measure of a row's letters
+net/seilent/funekit/kit/saver/SaverPart.kt TWO 2 FB FB-saver-arrange the middle of a row, half of what shows of the giant row and of a Latin capital in its place, and the two parts and copy ends of a row
 net/seilent/funekit/kit/saver/SaverSpecs.kt A3_PIECES 5 fos player/ui/saver.cpp:1397 A3 lays 5 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt B3_PIECES 4 fos player/ui/saver.cpp:1406 B3 lays 4 pieces (funeOS ui/saver.cpp specs)
 net/seilent/funekit/kit/saver/SaverSpecs.kt E3_PIECES 2 fos player/ui/saver.cpp:1426 E3 lays 2 pieces (funeOS ui/saver.cpp specs)

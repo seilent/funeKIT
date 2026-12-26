@@ -200,6 +200,8 @@ internal class Lane(val spec: Spec) {
     var gave = false
     var cutter = -1
     var barred = 0
+    var given: Src? = null
+    var mute = false
     var brkCopy = 0
     var brkKeep = 0
     var brkEdge = 0L
@@ -256,6 +258,8 @@ internal class Lane(val spec: Spec) {
         it.gave = gave
         it.cutter = cutter
         it.barred = barred
+        it.given = given
+        it.mute = mute
         it.brkCopy = brkCopy
         it.brkKeep = brkKeep
         it.brkEdge = brkEdge
@@ -266,6 +270,8 @@ internal class Lane(val spec: Spec) {
         it.enShift = enShift
         it.enDur = enDur
     }
+
+    fun src(part: Int): Src = if (part == 0) given ?: spec.src else if (mute) Src.None else spec.src2
 
     fun shift(d: Long) {
         t0 += d
