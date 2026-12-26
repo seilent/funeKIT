@@ -698,13 +698,14 @@ class PageStack<P : Any>(
         val rows = moveEnds.rows && (v.kind == MoveKind.T2 || v.kind == MoveKind.T2n || v.kind == MoveKind.T3)
         val cs = if (rows) 1f else cur(Part.Content, Prop.S)
         val ha = cur(Part.Header, Prop.A)
-        val zoomed = moveEnds.zoom && cur(Part.Zoom, Prop.A) > 0f && ha <= 0f
+        val zoomed = moveEnds.zoom && ha <= 0f && v.has(Part.Zoom, Prop.S)
         val zs = cur(Part.Zoom, Prop.S)
+        val (za, zpx, zpy) = listOf(Prop.A, Prop.PX, Prop.PY).map { cur(Part.Zoom, it) }
         val pa = cur(Part.Pivots, Prop.A)
         val pvx = cur(Part.Pivots, Prop.X)
         val pvy = cur(Part.Pivots, Prop.Y)
         val ga = cur(Part.Ground, Prop.A)
-        val word = v.has(Part.Word, Prop.S) && cur(Part.Word, Prop.A) > 0f
+        val word = turn?.popping == false && v.has(Part.Word, Prop.S) && cur(Part.Word, Prop.A) > 0f
         val ws = cur(Part.Word, Prop.S)
         val wx = cur(Part.Word, Prop.X)
         val wy = cur(Part.Word, Prop.Y)
@@ -731,17 +732,23 @@ class PageStack<P : Any>(
             n.set(Part.LeavePivots, Prop.Y, pvy)
         }
         if (n.has(Part.LeaveGround, Prop.A)) n.from(Part.LeaveGround, Prop.A, ga)
-        if (wasMorph && e.morph && e.morphBack) {
-            n.from(Part.Word, Prop.S, ws)
-            n.from(Part.Word, Prop.X, wx)
-            n.from(Part.Word, Prop.Y, wy)
-            n.from(Part.Word, Prop.A, mwa)
-            if (e.morphKind != MorphKind.Row) n.shift(Part.Word, -Tok.motion_t4mDelay.toInt())
-        } else if (zoomed && !e.morph) {
-            n.set(Part.LeaveWord, Prop.S, zs)
-            n.add(MoveLeg(Part.LeaveWord, Prop.A, 1f, 0f, 0, leave))
-        } else if (zoomed) {
-            n.from(Part.LeaveHeader, Prop.A, 1f)
+        when {
+            wasMorph && e.morph && e.morphBack -> {
+                n.from(Part.Word, Prop.S, ws)
+                n.from(Part.Word, Prop.X, wx)
+                n.from(Part.Word, Prop.Y, wy)
+                n.from(Part.Word, Prop.A, mwa)
+                if (e.morphKind != MorphKind.Row) n.shift(Part.Word, -Tok.motion_t4mDelay.toInt())
+            }
+            zoomed && n.has(Part.Word, Prop.S) -> n.takeWord(zs, zpx, zpy, za, leave)
+            zoomed -> {
+                val p = if (e.colHold) Part.Zoom else Part.LeaveWord
+                n.set(p, Prop.PX, zpx)
+                n.set(p, Prop.PY, zpy)
+                n.add(MoveLeg(p, Prop.S, zs, if (e.colHold) 1f else zs, 0, leave, Curves.easeOut))
+                n.add(MoveLeg(p, Prop.A, za, if (e.colHold) 1f else 0f, 0, leave))
+                if (e.colHold) n.add(MoveLeg(Part.Header, Prop.A, 0f, 1f, leave, 0))
+            }
         }
         if (word && !e.morph && n.has(Part.Word, Prop.S)) {
             n.from(Part.Word, Prop.S, ws)

@@ -208,7 +208,7 @@ fun npInk(l: NpLeave = NpLeave.Pane): Int = when (l) {
 }
 
 class PageMove {
-    private class Off(val p: Part, val q: Prop, val at: Int, val d: Float)
+    private class Off(val p: Part, val q: Prop, val at: Int, val d: Float, val dur: Int = 0)
 
     var kind = MoveKind.T3
         private set
@@ -286,7 +286,9 @@ class PageMove {
     private fun value(p: Part, q: Prop, at: Long): Float {
         val b = base[p.ordinal][q.ordinal]
         var v = b
-        for (o in offs) if (o.p == p && o.q == q && at >= o.at) v += o.d
+        for (o in offs) {
+            if (o.p == p && o.q == q && at >= o.at) v += if (o.dur > 0) o.d * max(0f, 1f - (at - o.at).toFloat() / o.dur) else o.d
+        }
         val f = leg(p, q) ?: return v
         var e = at
         if (held(p)) {
@@ -330,6 +332,16 @@ class PageMove {
             val l = list[k]
             if (l.part == p && l.prop == Prop.A) list[k] = MoveLeg(l.part, l.prop, l.from * a, l.to * a, l.delay, l.dur, l.curve, l.pin)
         }
+    }
+
+    internal fun takeWord(s: Float, px: Float, py: Float, a: Float, dur: Int) {
+        fun first(q: Prop) = leg(Part.Word, q)?.from ?: 0f
+        shift(Part.Word, -(leg(Part.Word, Prop.S) ?: return).delay)
+        val chain = legsOf(Part.Word, Prop.A) > 1 && first(Prop.A) == 1f
+        if (chain) fadeFrom(Part.Word, a)
+        fun place(q: Prop, o: Float) = q to o + (first(q) - o) * s
+        val box = listOf(Prop.S to s * first(Prop.S), place(Prop.X, px), place(Prop.Y, py))
+        for ((q, v) in if (chain) box else box + (Prop.A to a)) offs += Off(Part.Word, q, 0, v - first(q), dur)
     }
 
     private fun erase(p: Part, q: Prop) {

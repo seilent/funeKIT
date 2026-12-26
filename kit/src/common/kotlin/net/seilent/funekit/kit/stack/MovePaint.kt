@@ -366,6 +366,11 @@ class LeaveWord(val word: Word, val pen: Float, val base: Float, val alpha: Floa
 
 class Fade(val word: Word, val s: Float, val x: Float, val y: Float, val a: Float)
 
+private fun PageMove.progress(q: Prop, value: Float): Float {
+    val l = span(Part.Word, q)
+    return if (l != null && l.second != l.first) ((value - l.first) / (l.second - l.first)).coerceIn(0f, 1f) else 1f
+}
+
 class MoveCtx(
     val ends: MoveEnds,
     val kind: MoveKind,
@@ -418,6 +423,7 @@ class MoveCtx(
     var leaveTail: Int = -1
     var pivotLeft: Int = 0
     var pivotReach: Int = -1
+    var leaveTab: Boolean = true
 
     fun carry(old: MoveCtx, v: PageMove, at: Long): MoveCtx {
         fun cur(p: Part, q: Prop) = v.at(p, q, at)
@@ -443,10 +449,17 @@ class MoveCtx(
         val wasMorph = om != null && at < v.t0 + v.wordEnd
         val nm = morph
         val back = wasMorph && om != null && nm != null && nm.word.text == om.word.text && nm.other.text == om.other.text
-        val fades = if (om != null && wasMorph && !back) {
-            listOf(Fade(om.word.word, cur(Part.Word, Prop.S), cur(Part.Word, Prop.X), cur(Part.Word, Prop.Y), old.morphLook * cur(Part.Word, Prop.A)))
-        } else {
-            emptyList()
+        val (ws, wx, wy, wa) = listOf(Prop.S, Prop.X, Prop.Y, Prop.A).map { cur(Part.Word, it) }
+        fun fade(w: Word, look: Float) = listOf(Fade(w, ws, wx, wy, look * wa))
+        val gone = old.word?.takeIf { (old.kind == MoveKind.T4m || old.kind == MoveKind.T4a) && wa > 0f }
+        val way = if (old.kind == MoveKind.T4m) min(v.progress(Prop.S, ws), v.progress(Prop.Y, wy)) else 0f
+        val look = lerp(Roles.pivotActive.alpha, old.wordLook, 1 - way)
+        val tab = gone != null && oldTo?.chrome?.let { it.pivots.getOrNull(it.active) }?.let { foldWord(it.active.text) } == foldWord(gone.text)
+        val under = tab && old.kind == MoveKind.T4a && cur(Part.Pivots, Prop.A) > look * wa
+        val fades = when {
+            om != null && wasMorph && !back -> fade(om.word.word, old.morphLook)
+            gone != null && !under -> fade(gone, look)
+            else -> emptyList()
         }
         val flown = tileSide == null && old.ends.thumb && old.tileSide != null && v.has(Part.Tile, Prop.S) && cur(Part.Tile, Prop.A) > 0f
         val c = MoveCtx(
@@ -457,6 +470,7 @@ class MoveCtx(
             rowHide = rowHide, hideRow = hideRow, rowBottom = rowBottom,
         )
         if (bands != null) c.leaveTail = max(old.tail, 0)
+        c.leaveTab = !tab || under
         return c
     }
 
@@ -826,7 +840,7 @@ fun moveCtx(t: Turn<*>, home: HomeSide?, from: PageSide?, to: PageSide?, forms: 
         }
         colHold = sameHeader(from, to)
         e = e.copy(colHold = colHold, tileBack = k == MoveKind.T4a && a != null && b != null)
-        if (k == MoveKind.T3a || colHold) e = e.copy(zoom = false)
+        if (k == MoveKind.T3a || (colHold && !t.retarget)) e = e.copy(zoom = false)
         if (!colHold) {
             val aw = if (k == MoveKind.T3a) albumWord(e, from, to, true, 0) else albumWord(e, to, from, false, 0)
             e = aw.e
@@ -1061,6 +1075,7 @@ class MovePaint(private val move: PageMove) {
             var q = pv
             if (k == MoveKind.T3m && leave) q = ChromePart(hidden = true)
             if (k == MoveKind.T4m && !leave && i == c.active && ma > 0f) q = ChromePart(q.dx, q.dy, q.alpha, true)
+            if (leave && i == c.active && !m.leaveTab) q = ChromePart(hidden = true)
             if (sd != null && i == sd.pivot && (morphing || leave) && (leave || drawn || k != MoveKind.T4)) {
                 val a = if (morphing && !drawn) ma else 0f
                 q = ChromePart(alpha = a, hidden = a <= 0f)
@@ -1525,7 +1540,7 @@ class MovePaint(private val move: PageMove) {
         if (mo != null && morphing && drawn) {
             val sc = v.at(Part.Word, Prop.S, now)
             val y = v.at(Part.Word, Prop.Y, now)
-            var bottom = if (!mo.push && m.rowBottom >= 0) m.rowBottom else wordBottom(s, y, sc, progress(Prop.S, sc), mo.b.header)
+            var bottom = if (!mo.push && m.rowBottom >= 0) m.rowBottom else wordBottom(s, y, sc, v.progress(Prop.S, sc), mo.b.header)
             val tabs = v.at(Part.Pivots, Prop.A, now)
             if (to != null && mo.b.header && !pivrow && tabs > 0f) {
                 val ts = to.scale
@@ -1550,12 +1565,8 @@ class MovePaint(private val move: PageMove) {
         val lw = m.leaveWord
         if (lw != null && v.at(Part.LeaveWord, Prop.A, now) > 0f) {
             val sc = v.at(Part.LeaveWord, Prop.S, now)
-            var px = v.at(Part.LeaveWord, Prop.PX, now)
-            var py = v.at(Part.LeaveWord, Prop.PY, now)
-            if (px == 0f && py == 0f) {
-                px = m.ends.zoomX
-                py = m.ends.zoomY
-            }
+            val px = v.at(Part.LeaveWord, Prop.PX, now)
+            val py = v.at(Part.LeaveWord, Prop.PY, now)
             val x = px + (lw.pen - px) * sc + v.at(Part.LeaveWord, Prop.X, now)
             val y = py + (lw.base - py) * sc + v.at(Part.LeaveWord, Prop.Y, now)
             spriteAt(rec, "leave.zoom", lw.word, sc, x, y, lw.alpha * v.at(Part.LeaveWord, Prop.A, now), roundHalfUp(y + hext * sc))
@@ -1568,11 +1579,6 @@ class MovePaint(private val move: PageMove) {
             val y = py + (m.zoomBase - py) * sc
             spriteAt(rec, "zoom", zw, sc, px + (m.zoomPen - px) * sc, y, m.zoomAlpha * v.at(Part.Zoom, Prop.A, now), roundHalfUp(y + hext * sc))
         }
-    }
-
-    private fun progress(q: Prop, value: Float): Float {
-        val l = move.span(Part.Word, q)
-        return if (l != null && l.second != l.first) ((value - l.first) / (l.second - l.first)).coerceIn(0f, 1f) else 1f
     }
 
     private fun DrawScope.tileOf(m: MoveCtx, now: Long, rec: DrawRecord?) {
@@ -1588,10 +1594,10 @@ class MovePaint(private val move: PageMove) {
         val sc = v.at(Part.Word, Prop.S, now)
         val y = v.at(Part.Word, Prop.Y, now)
         val wx = v.at(Part.Word, Prop.X, now)
-        val p = min(progress(Prop.S, sc), progress(Prop.Y, y))
+        val p = min(v.progress(Prop.S, sc), v.progress(Prop.Y, y))
         var look = m.wordLook
         if (k == MoveKind.T3m || k == MoveKind.T3c || k == MoveKind.T4m) look = lerp(Roles.pivotActive.alpha, look, if (k == MoveKind.T4m) 1 - p else p)
-        val a = look * (1 - v.at(Part.Look, Prop.A, now))
+        val a = look * v.at(Part.Word, Prop.A, now) * (1 - v.at(Part.Look, Prop.A, now))
         val bottom = wordBottom(s, y, sc, p, k == MoveKind.T2 || k == MoveKind.T3m)
         val fw = m.face
         val faceA = if (fw != null && v.has(Part.Word, Prop.S)) v.at(Part.Face, Prop.A, now) else 0f
