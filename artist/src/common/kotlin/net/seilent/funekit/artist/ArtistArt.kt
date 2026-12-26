@@ -634,7 +634,7 @@ class ArtistArt(
 
     fun old(name: String): Boolean = try {
         aged(name, clock()) != null
-    } catch (e: StoreException) {
+    } catch (e: IOException) {
         false
     }
 
@@ -652,6 +652,14 @@ class ArtistArt(
         val id = o.e.mbid
         val on = active()
         val dz = o.e.source == Sources.DEEZER
+        fun back() {
+            if (cache.mbid(o.by)?.at == -now) cache.putMbid(o.by, id, o.at)
+        }
+        fun backAfter(e: Throwable) = try {
+            back()
+        } catch (x: IOException) {
+            e.addSuppressed(x)
+        }
         try {
             if (run?.cancelled == true) throw IOException("cancelled")
             cache.putMbid(o.by, id, -now)
@@ -661,7 +669,7 @@ class ArtistArt(
             val one = if (titles.size < 2) id else mb.sole(o.by, same, titles, emptySet(), run, both = true)
             val moved = one.takeIf { it != id }
             val key = if (moved != null && o.by == name) moved else o.e.key
-            val there = key != o.e.key && cache.hit(key)?.let { !blocked(it) } == true
+            val there = key != o.e.key && cache.hit(key)?.let { it.source in on && !blocked(it) } == true
             val seek = moved != null && !there
             val byId = if (seek) lookup(o.by, name, moved, w, h, on - Sources.DEEZER, key, pass) else null
             val ask = dz || (seek && byId == null && Sources.DEEZER in on)
@@ -682,12 +690,16 @@ class ArtistArt(
             log("art again ${if (changed) "changed" else if (gone) "gone" else "kept"}")
             return if (changed) Again() else if (gone) Again(o.e, crcs) else null
         } catch (e: StoreException) {
+            if (run?.cancelled == true) backAfter(e)
             throw e
         } catch (e: IOException) {
-            val back = run?.cancelled == true || asks.unread
-            if (back && cache.mbid(o.by)?.at == -now) cache.putMbid(o.by, id, o.at)
-            log("art again ${if (back) "stopped" else "unanswered"}")
+            val stopped = run?.cancelled == true || asks.unread
+            if (stopped) back()
+            log("art again ${if (stopped) "stopped" else "unanswered"}")
             return null
+        } catch (e: Throwable) {
+            if (run?.cancelled == true) backAfter(e)
+            throw e
         }
     }
 
