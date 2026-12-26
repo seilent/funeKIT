@@ -3,7 +3,9 @@ package net.seilent.funekit.kit
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -33,11 +35,14 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.roundToInt
 
 class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy: Float, val at: Int)
 
 class WordSeg(val word: Int, val x64: Int)
+
+class Stretch internal constructor(val from: Float, val to: Float)
 
 class Word(
     val text: String,
@@ -47,6 +52,7 @@ class Word(
     val inkRight: Float,
     val inkTop: Float,
     val inkBottom: Float,
+    val joined: List<Stretch> = emptyList(),
 ) {
     val inked: Boolean get() = inkRight > inkLeft && inkBottom > inkTop
 
@@ -76,6 +82,9 @@ private const val VS256 = 0xE01EF
 private const val CASELESS = 0x0590
 private const val HAN_KEPT = 512
 private const val CLEAR = 2
+private const val CUT_INSIDE = 2f
+private const val PICTOGRAPHS = 0x1F000
+private const val PICTOGRAPHS_END = 0x1FBFF
 const val BAND = "HO"
 
 fun clearOf(above: Word, below: Word): Int =
@@ -545,15 +554,13 @@ fun TextMeasurer.word(
         if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + (h?.tracks ?: reportedTracks(m, p, fp, track, part, r.rtl)) * track
     }
     val width = widthOf(if (lacked == null) levels else pieces, t, ps, track, run || !bidiPlain(t, base))
-    val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
-    return Word(t, out, width, b.left, b.right, b.top, b.bottom)
+    val joined = joinedIn(t, out)
+    val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f, joined)
+    return Word(t, out, width, b.left, b.right, b.top, b.bottom, joined)
 }
 
-private fun wordAt(starts: IntArray, at: Int): Int = starts.indices.maxBy { if (starts[it] <= at) starts[it] else -1 - starts[it] }
-
-fun wordSegs(row: Word, from: Int, starts: IntArray): List<WordSeg> {
-    val all = ArrayList<WordSeg>()
-    for (r in row.runs) {
+private inline fun eachSign(runs: List<WordRun>, to: (r: WordRun, start: Int, end: Int, left: Float, right: Float) -> Unit) {
+    for (r in runs) {
         val b = Kit.host.text.clusters(r.layout.layoutInput.text.text)
         for (k in 0 until b.size - 1) {
             var left = Float.POSITIVE_INFINITY
@@ -563,11 +570,76 @@ fun wordSegs(row: Word, from: Int, starts: IntArray): List<WordSeg> {
                 left = min(left, g.left)
                 right = max(right, g.right)
             }
-            if (right > left) all += WordSeg(wordAt(starts, from + r.at + b[k]), pen64(r.x + r.dx + left))
+            if (right > left) to(r, b[k], b[k + 1], left, right)
         }
     }
+}
+
+private fun wordAt(starts: IntArray, at: Int): Int = starts.indices.maxBy { if (starts[it] <= at) starts[it] else -1 - starts[it] }
+
+fun wordSegs(row: Word, from: Int, starts: IntArray): List<WordSeg> {
+    val all = ArrayList<WordSeg>()
+    eachSign(row.runs) { r, start, _, left, _ -> all += WordSeg(wordAt(starts, from + r.at + start), pen64(r.x + r.dx + left)) }
     all.sortBy { it.x64 }
     return all.filterIndexed { i, s -> i == 0 || all[i - 1].word != s.word }
+}
+
+private enum class SignKind { Joined, Plain, Space, Other }
+
+private class Sign(val left: Float, val right: Float, val kind: SignKind) {
+    val inside: Float get() = min(CUT_INSIDE, (right - left) / HALF)
+}
+
+private val WHOLE = listOf(Stretch(Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY))
+
+private fun plainIn(t: String): Boolean {
+    var i = 0
+    while (i < t.length) {
+        val cp = t.codeAt(i)
+        val letter = if (charCount(cp) > 1) cp !in PICTOGRAPHS..PICTOGRAPHS_END else t[i].isLetter()
+        if (letter && !joinedLetter(t[i])) return true
+        i += charCount(cp)
+    }
+    return false
+}
+
+private fun kindOf(t: String): SignKind = when {
+    t.any(::joinedLetter) -> SignKind.Joined
+    plainIn(t) -> SignKind.Plain
+    t.isBlank() -> SignKind.Space
+    else -> SignKind.Other
+}
+
+private fun cutBetween(signs: List<Sign>, a: Int, b: Int): Float {
+    val after = signs[a].kind == SignKind.Joined
+    for (i in if (after) a + 1 until b else b - 1 downTo a + 1) {
+        val s = signs[i]
+        if (s.kind == SignKind.Space) return (s.left + s.right) / HALF
+    }
+    return if (after) signs[a].right - signs[a].inside else signs[b].left + signs[b].inside
+}
+
+private fun joinedIn(t: String, runs: List<WordRun>): List<Stretch> {
+    if (runs.isEmpty() || t.none(::joinedLetter)) return emptyList()
+    if (!plainIn(t)) return WHOLE
+    val signs = ArrayList<Sign>()
+    eachSign(runs) { r, start, end, left, right ->
+        signs += Sign(r.x + r.dx + left, r.x + r.dx + right, kindOf(r.layout.layoutInput.text.text.substring(start, end)))
+    }
+    signs.sortBy { it.left }
+    val out = ArrayList<Stretch>()
+    var from = Float.NEGATIVE_INFINITY
+    var last = -1
+    for ((i, s) in signs.withIndex()) {
+        if (s.kind != SignKind.Joined && s.kind != SignKind.Plain) continue
+        if (last >= 0 && signs[last].kind != s.kind) {
+            val at = cutBetween(signs, last, i)
+            if (s.kind == SignKind.Joined) from = at else out += Stretch(from, at)
+        }
+        last = i
+    }
+    if (last >= 0 && signs[last].kind == SignKind.Joined) out += Stretch(from, Float.POSITIVE_INFINITY)
+    return out
 }
 
 fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Rect> {
@@ -612,6 +684,53 @@ fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Reso
     return out
 }
 
+internal fun Word.box(x: Float, baseline: Float): Rect {
+    var left = if (inked) x + inkLeft else Float.POSITIVE_INFINITY
+    var top = if (inked) baseline + inkTop else Float.POSITIVE_INFINITY
+    var right = if (inked) x + inkRight else Float.NEGATIVE_INFINITY
+    var bottom = if (inked) baseline + inkBottom else Float.NEGATIVE_INFINITY
+    for (r in runs) {
+        val lx = x + r.x + r.dx
+        val ly = baseline - r.layout.firstBaseline + r.dy
+        left = min(left, lx)
+        top = min(top, ly)
+        right = max(right, lx + r.layout.size.width)
+        bottom = max(bottom, ly + r.layout.size.height)
+    }
+    return Rect(floor(left - 1f), floor(top - 1f), ceil(right + 1f), ceil(bottom + 1f))
+}
+
+private val fading by lazy { Paint() }
+
+private fun Rect.edge(x: Float): Float = round(x.coerceIn(left, right))
+
+private inline fun DrawScope.between(from: Float, to: Float, box: Rect, block: DrawScope.() -> Unit) {
+    if (to > from) clipRect(from, box.top - box.height, to, box.bottom + box.height) { block() }
+}
+
+private fun DrawScope.once(w: Word, x: Float, baseline: Float, color: Color, alpha: Float, box: Rect) {
+    fading.alpha = alpha
+    drawContext.canvas.saveLayer(box, fading)
+    letters(w, x, baseline, color, 1f)
+    drawContext.canvas.restore()
+}
+
 fun DrawScope.word(w: Word, x: Float, baseline: Float, color: Color, alpha: Float) {
+    if (w.joined.isEmpty()) return letters(w, x, baseline, color, alpha)
+    val a = color.alpha * alpha
+    if (a <= 0f || a >= 1f) return letters(w, x, baseline, color, alpha)
+    val box = w.box(x, baseline)
+    var at = box.left
+    for (s in w.joined) {
+        val from = box.edge(x + s.from)
+        val to = box.edge(x + s.to)
+        between(at, from, box) { letters(w, x, baseline, color, alpha) }
+        between(from, to, box) { once(w, x, baseline, color.copy(alpha = 1f), a, box) }
+        at = to
+    }
+    between(at, box.right, box) { letters(w, x, baseline, color, alpha) }
+}
+
+private fun DrawScope.letters(w: Word, x: Float, baseline: Float, color: Color, alpha: Float) {
     for (r in w.runs) drawText(r.layout, color, Offset(x + r.x + r.dx, baseline - r.layout.firstBaseline + r.dy), alpha)
 }

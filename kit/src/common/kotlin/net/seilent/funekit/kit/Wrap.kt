@@ -59,6 +59,12 @@ internal fun spaceless(c: Char): Boolean = c in '\u0E00'..'\u0EFF' || c in '\u10
 
 internal fun tallLetter(c: Char): Boolean = (c in '\u0900'..'\u109F' || c in '\u1780'..'\u17FF') && c.isLetter()
 
+internal fun joinedLetter(c: Char): Boolean = c >= '\u0591' && (
+    c in '\u0600'..'\u109F' || c <= '\u05C7' || c in '\u1700'..'\u1AAF' || c in '\u1B00'..'\u1C7F' ||
+        c in '\u1CC0'..'\u1CFF' || c in '\uA800'..'\uA95F' || c in '\uA980'..'\uAAFF' || c in '\uABC0'..'\uABFF' ||
+        c in '\uFB1D'..'\uFDFF' || c in '\uFE70'..'\uFEFC' || c in '\uD802'..'\uD807' || c == '\uD83A' || c == '\uD83B'
+    )
+
 private fun repeats(c: Char): Boolean = repeatCp(c.code) || c == '\u0EAF'
 
 private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {
