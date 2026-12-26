@@ -547,6 +547,7 @@ class MusicHost<S : Any> internal constructor(
     private var sceneTail by mutableStateOf(false)
     private var groundSeen by mutableStateOf(false to false)
     private var hideReady by mutableStateOf(false)
+    private var hideHeld = false
     private var coverAsked = false
     private val saverCover = SaverCover()
     private val sceneNow = derivedStateOf { saverShown || sceneTail }
@@ -3237,6 +3238,8 @@ class MusicHost<S : Any> internal constructor(
         val rest = stack.phase == Phase.Rest
         SideEffect { if (rest) aimsRest() }
         val origin = remember(env.np, grow) { sceneOrigin(env.np, grow) }
+        val hide = saver.hiding && hideReady && (hideHeld || !(np.lyricsShown() && np.lyrics.blank))
+        SideEffect { hideHeld = hide }
         for ((sc, sh) in pages) {
             key(pageEntry(sc) ?: sc) {
                 val e = entryOf(sc)
@@ -3267,7 +3270,7 @@ class MusicHost<S : Any> internal constructor(
                             halfInks = npHalfInks,
                             still = when {
                                 !saver.up || stack.top != sc -> NpStill.Live
-                                saver.hiding -> if (hideReady && !(np.lyricsShown() && np.lyrics.blank)) NpStill.Hide else NpStill.Live
+                                saver.hiding -> if (hide) NpStill.Hide else NpStill.Live
                                 else -> NpStill.Show
                             },
                             drawn = npDrawn,

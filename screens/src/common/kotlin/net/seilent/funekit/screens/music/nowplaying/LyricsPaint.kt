@@ -537,7 +537,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                 }
                 if (v is LyricView.Column) v = v.lit(np, inkNow, at, visibleNow())
                 view = v
-                m.blank = v == LyricView.Blank
+                m.blank = v == LyricView.Blank || v == LyricView.Plain && m.plain.isEmpty()
                 frame = at
                 seen()
             }
