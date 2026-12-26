@@ -38,6 +38,7 @@ import net.seilent.funekit.px64
 import net.seilent.funekit.api.Kind
 import net.seilent.funekit.api.Row
 import net.seilent.funekit.screens.music.Paging
+import net.seilent.funekit.screens.music.Window
 import net.seilent.funekit.screens.music.hub.hubScrollInto
 import net.seilent.funekit.screens.music.staleIn
 import kotlin.math.max
@@ -101,9 +102,11 @@ class ListPane(val wake: Channel<Unit> = Channel(Channel.CONFLATED)) {
 
     private val stamp: Any? get() = whole ?: paging?.window?.let { it.generation to it.revision }
 
-    private fun entryAt(i: Int): Entry? {
-        val rows = rows
-        val k = i - from
+    private fun entryAt(i: Int): Entry? = entryIn(rows, i - from)
+
+    internal fun keyIn(w: Window, i: Int): Any? = entryIn(w.rows, i - w.offset)
+
+    private fun entryIn(rows: List<Row>, k: Int): Entry? {
         val r = rows.getOrNull(k) ?: return null
         return Entry(r.kind, r.id, (0 until k).count { rows[it].kind == r.kind && rows[it].id == r.id })
     }
