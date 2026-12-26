@@ -58,6 +58,7 @@ class ArtBlocks(
     private val rejects = ArrayList<Reject>()
     private val drops = ArrayList<Drop>()
     private val kept = ArrayList<String>()
+    private val sent = LinkedHashMap<String, List<String>>()
 
     init {
         load()
@@ -115,6 +116,24 @@ class ArtBlocks(
         synchronized(this) {
             val byName = Names.fold(name).takeIf { it.isNotEmpty() }?.let { "name:$it" }
             return blocks.any { (it.key == key || it.key == byName || (moved && "name:${Names.fold(it.name)}" == byName)) && ((it.source == source && it.id == id && id.isNotEmpty()) || (sha.isNotEmpty() && it.sha == sha)) }
+        }
+    }
+
+    internal fun went(key: String): List<String> = synchronized(this) { sent[key].orEmpty() }
+
+    internal fun goes(key: String, was: List<String>, more: List<String>): Boolean {
+        synchronized(this) {
+            if (went(key) != was) return false
+            if (more.isEmpty()) return true
+            if (file == null) throw StoreException("no file for song titles")
+            sent[key] = was + more
+            try {
+                save()
+            } catch (e: StoreException) {
+                sent[key] = was
+                throw e
+            }
+            return true
         }
     }
 
@@ -187,6 +206,7 @@ class ArtBlocks(
                 line("reject", r.key, r.mbid ?: "", r.resolvedBy, r.name, r.at.toString(), r.applied.joinToString(","), *(if (r.channel.isEmpty()) listOfNotNull(r.crc?.toString()) else listOf(r.crc?.toString() ?: "", r.channel)).toTypedArray())
                 if (r.crcs != setOfNotNull(r.crc)) line(CRCS, r.crcs.sorted().joinToString(","))
             }
+            for ((k, m) in sent) if (m.isNotEmpty()) line(TITLE, k, m.joinToString(","))
             val l = ledger
             if (l == null) {
                 kept.forEach { append(it).append('\n') }
@@ -221,6 +241,7 @@ class ArtBlocks(
                     "drop" -> (p.size == 6 || (p.size in 7..8 && p[6] == CLEARED)) && p[4].toLongOrNull() != null &&
                         ((p.size >= 7 && clock() - p[4].toLong() >= CLEAR_KEEP_MS) ||
                             (drops.none { it.key == p[1] } && drops.add(Drop(p[1], p[2].ifEmpty { null }, p[3], p[4].toLong(), set(p[5]), p.size >= 7, set(p.getOrNull(7) ?: "").mapNotNullTo(HashSet()) { it.toLongOrNull() }))))
+                    TITLE -> p.size == 3 && p[1] !in sent && sent.put(p[1], set(p[2]).take(Namesake.TITLES)) == null
                     in PushLedger.KINDS -> ledger?.load(p) ?: kept.add(l)
                     else -> false
                 }
@@ -247,5 +268,6 @@ class ArtBlocks(
         const val CLEAR_KEEP_MS = 90L * 24 * 60 * 60 * 1000
         private const val CLEARED = "clear"
         private const val CRCS = "crcs"
+        private const val TITLE = "title"
     }
 }

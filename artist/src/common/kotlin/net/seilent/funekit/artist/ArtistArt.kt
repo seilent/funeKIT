@@ -57,8 +57,19 @@ class ArtistArt(
 
     private class Found(val c: Candidate, val url: String, val src: ByteArray, val size: Size, val jpeg: ByteArray, val mbid: String?, val by: String, val base: String, val bare: Boolean = false, val tag: String = "")
 
-    private class Asks(name: String, songs: Songs) {
-        val titles by lazy { Namesake.pick(name, songs.of(name) ?: throw IOException("songs not read")) }
+    private inner class Asks(private val artist: String, songs: Songs) {
+        private val read by lazy { songs.of(artist) ?: throw IOException("songs not read") }
+
+        fun titles(name: String): List<String> {
+            val key = Namesake.name(name)
+            while (true) {
+                val went = blocks.went(key)
+                val (again, more) = Namesake.pick(artist, read, went) { Namesake.mark(key, it) }
+                if (!blocks.goes(key, went, more.map { Namesake.mark(key, it) })) continue
+                if (more.isNotEmpty()) log("art namesake titles ${again.size} again ${more.size} new")
+                return again + more
+            }
+        }
     }
 
     private class Pass(val steps: List<ArtExtension>, val kept: MutableMap<String, String>, val host: ArtExtension.Host, val asks: Asks?) {
@@ -576,7 +587,7 @@ class ArtistArt(
         if (!online()) throw IOException("offline")
         val n = mb.named(name, skip, run)
         val same = n?.same.orEmpty()
-        val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles else emptyList()
+        val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles(name) else emptyList()
         val one = if (titles.isNullOrEmpty()) null else mb.sole(name, same, titles, skip, run)
         val id = one ?: n?.id
         cache.putMbid(name, id, if (titles != null && titles.size < 2 && one == null) 0 else now)
@@ -674,7 +685,7 @@ class ArtistArt(
         Sources.THE_AUDIO_DB to id?.takeIf { Sources.THE_AUDIO_DB in on }?.let { { audioDb.candidates(it, host.run).asSequence() } },
         Sources.FANART_TV to id?.takeIf { Sources.FANART_TV in on }?.let { { fanartTv.candidates(it, host.run).asSequence() } },
         Sources.DISCOGS to a?.takeIf { Sources.DISCOGS in on }?.let { { discogs.candidates(it, host.run).asSequence() } },
-        Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, asks?.let { q -> { q.titles } }, host.run).asSequence() }) else null,
+        Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, asks?.let { q -> { q.titles(name) } }, host.run).asSequence() }) else null,
     ) + extensions.associate { x -> x.source to if (x.source in on) ({ x.candidates(id, a, host) }) else null }
 
     fun upgradable(e: ArtCache.Entry): Boolean {
