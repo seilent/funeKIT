@@ -31,6 +31,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -4257,6 +4258,8 @@ class MusicHost<S : Any> internal constructor(
 
     @Composable
     private fun NpFollow() {
+        val whole = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor == 0f
+        SideEffect { np.lyrics.lightWhole(whole) }
         LaunchedEffect(np, stack) {
             snapshotFlow {
                 val l = np.lyrics

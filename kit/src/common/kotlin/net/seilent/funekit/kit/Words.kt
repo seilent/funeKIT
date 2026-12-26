@@ -35,7 +35,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy: Float = 0f)
+class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy: Float, val at: Int)
+
+class WordSeg(val word: Int, val x64: Int)
 
 class Word(
     val text: String,
@@ -539,12 +541,33 @@ fun TextMeasurer.word(
             val at = Rect(pen + b.left + d.dx, b.top + dy, pen + b.right + d.dx, b.bottom + dy)
             ink = ink?.let { union(it, at) } ?: at
         }
-        out += WordRun(d.layout, pen, d.dx - d.layout.getLineLeft(0), dy)
+        out += WordRun(d.layout, pen, d.dx - d.layout.getLineLeft(0), dy, r.start)
         if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + (h?.tracks ?: reportedTracks(m, p, fp, track, part, r.rtl)) * track
     }
     val width = widthOf(if (lacked == null) levels else pieces, t, ps, track, run || !bidiPlain(t, base))
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f)
     return Word(t, out, width, b.left, b.right, b.top, b.bottom)
+}
+
+private fun wordAt(starts: IntArray, at: Int): Int = starts.indices.maxBy { if (starts[it] <= at) starts[it] else -1 - starts[it] }
+
+fun wordSegs(row: Word, from: Int, starts: IntArray): List<WordSeg> {
+    val all = ArrayList<WordSeg>()
+    for (r in row.runs) {
+        val b = Kit.host.text.clusters(r.layout.layoutInput.text.text)
+        for (k in 0 until b.size - 1) {
+            var left = Float.POSITIVE_INFINITY
+            var right = Float.NEGATIVE_INFINITY
+            for (i in b[k] until b[k + 1]) {
+                val g = r.layout.getBoundingBox(i)
+                left = min(left, g.left)
+                right = max(right, g.right)
+            }
+            if (right > left) all += WordSeg(wordAt(starts, from + r.at + b[k]), pen64(r.x + r.dx + left))
+        }
+    }
+    all.sortBy { it.x64 }
+    return all.filterIndexed { i, s -> i == 0 || all[i - 1].word != s.word }
 }
 
 fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Resolver, density: Density, covers: Covers?, hanMinPx: Float, base: Int = BidiBase.DEFAULT_LTR): List<Rect> {

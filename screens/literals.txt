@@ -33,6 +33,12 @@ net/seilent/funekit/screens/music/nowplaying/LyricRows.kt A256 256 fos player/co
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt MIRROR 2L fos player/ui/app.cpp:10157 a reversed lyrics fade runs its clock back from the reverse time (reverse_lyrics, NowPlaying mirror_dim nowplaying.h:863-868)
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt WAKE_SLACK_MS 25L fos player/lib/lrc.h:22 a line due just passed still wakes 25 ms later (kLrcWakeSlackMs, lrc.cpp lrc_due :460-469)
 net/seilent/funekit/screens/music/nowplaying/LyricsModel.kt SPEED_PCT 100 platform PlaybackState.getPlaybackSpeed a lyric wake runs at the playback speed in percent of the normal rate, the api Anchor speedPct form (a phone speed of 1f is 100)
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt WORD_STEP 3L FB FB-word-step a word's light moves on every third sixtieth of a second, so each 50 ms
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt REFRESHES 60L FB FB-word-step the grid of the words counts in sixtieths of a second, the refreshes of a 60 Hz panel
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_LEAD_MS 80L fos player/ui/nowplaying.cpp:974 a word begins to brighten 80 ms before its stamp (kRiseLeadMs, words_seen, row_spans)
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_LEAST_MS 300L fos player/ui/nowplaying.cpp:936 a word brightens over its own length, at least 300 ms (kRiseLeastMs, rise_ms)
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt RISE_MOST_MS 600L fos player/ui/nowplaying.cpp:936 a word brightens over its own length, at most 600 ms (kRiseMostMs, rise_ms)
+net/seilent/funekit/screens/music/nowplaying/LyricWords.kt AFTER_NEXT 2 fos player/ui/nowplaying.cpp:937 a word is at full light by the time the word after the next one begins to brighten (rise_ms)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt PEN 64f fos player/ui/nowplaying.cpp:28 lyric pens in 1/64 px as funeOS to64 (draw_column, draw_plain)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt A256 256f fos player/core/fx.h:43 a row draws at its alpha256 over 256 (ui/nowplaying.cpp draw_row :706-766)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt WRAP_NS 5000000L FB FB-lyrics-wrap a lyric is wrapped 5 ms in each frame

@@ -630,7 +630,7 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
         if (h != null && lyricsKey == k) return h
         val lines = l.lines.map { it.text }
         val t = tableOf(if (l.has(n.track)) lines.ifEmpty { l.plain } else listOf(n.title, n.next))
-        return LyricsInk(t, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, lines, n.title, n.next, l.plain, h, l.gen).also {
+        return LyricsInk(t, measure.g, measure.measurer, measure.fonts, measure.density, measure.covers, lines, l.lines, n.title, n.next, l.plain, h, l.gen).also {
             lyricsKey = k
             lyricsInk = it
         }
@@ -677,8 +677,8 @@ class NpInks(private val measure: NpMeasure, private val m: NowPlayingModel, pri
                 val p = lyricPlain(measure.g, k.t)
                 k.plain(p.spec, p.ahead(m.lyrics.plainTrack.q))
             }
-            is LyricView.Column -> LyricRows.column(k.t, v.from, v.to, v.p, fx(measure.g.p), k.lines, k.next, k).draws.forEach { d ->
-                listOfNotNull(d.old, d.new).forEach { k.words(it.block.line, it.block.big) }
+            is LyricView.Column -> k.column(v).draws.forEach { d ->
+                listOfNotNull(d.old, d.new).forEach { k.words(it.block.line, it.block.kind) }
             }
         }
     }
@@ -792,7 +792,7 @@ class NpPaint(
         return out
     }
 
-    private class LyricFrame(val rows: List<Pair<NpRole, LyricRowDraw>>, val bar: ThumbRect?)
+    private class LyricFrame(val rows: List<Pair<NpRole, LyricRowDraw>>, val bar: ThumbRect?, val at: Long = LYRIC_WHOLE)
 
     private var lyricKey: Triple<Long, Int, Int>? = null
     private val lyricFrames = HashMap<NpHalf, LyricFrame>()
@@ -818,11 +818,10 @@ class NpPaint(
                 LyricFrame(rows.map { NpRole.Plane to it }, if (ink.plainWhole) lyricPlainBar(g, p, l) else null)
             }
             is LyricView.Column -> {
-                val c = LyricRows.column(ink.t, v.from, v.to, v.p, fx(g.p), ink.lines, ink.next, ink)
-                val words = { b: LyricBlock -> ink.words(b.line, b.big) }
-                val big = lyricColumnRows(g, ink.t, c, words, ink.rtl) { it.big }
-                val small = lyricColumnRows(g, ink.t, c, words, ink.rtl) { !it.big }
-                LyricFrame(big.map { NpRole.Plane to it } + small.map { NpRole.Sub to it }, null)
+                val c = ink.column(v)
+                val big = lyricColumnRows(g, ink, c) { it.big }
+                val small = lyricColumnRows(g, ink, c) { !it.big }
+                LyricFrame(big.map { NpRole.Plane to it } + small.map { NpRole.Sub to it }, null, v.lit(m, ink, now).at)
             }
         }
     }
@@ -836,7 +835,7 @@ class NpPaint(
 
     private fun DrawScope.lyricView(h: NpHalf, k: NpInks, now: Long, role: NpRole?) {
         val f = lyricFrame(h, k, now)
-        lyricRows(f.rows.filter { role == null || it.first == role }.map { it.second }, 1f)
+        lyricRows(f.rows.filter { role == null || it.first == role }.map { it.second }, 1f, f.at)
         val bar = f.bar
         if (bar != null && (role == null || role == NpRole.Plane)) thumb(bar, m.lyrics.plainFade.at(now))
     }

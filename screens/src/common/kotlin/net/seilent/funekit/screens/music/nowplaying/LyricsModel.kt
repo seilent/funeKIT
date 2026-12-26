@@ -21,6 +21,7 @@ import net.seilent.funekit.kit.touch.RowSpec
 import net.seilent.funekit.kit.touch.RowTrack
 import net.seilent.funekit.px64
 import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
 
 private const val MIRROR = 2L
 private const val WAKE_SLACK_MS = 25L
@@ -38,7 +39,7 @@ sealed interface LyricView {
 
     data object Plain : LyricView
 
-    data class Column(val from: Int, val to: Int, val p: Long) : LyricView
+    data class Column(val from: Int, val to: Int, val p: Long, val at: Long = LYRIC_WHOLE) : LyricView
 }
 
 private class Dim {
@@ -138,6 +139,8 @@ class LyricsModel {
     var slideEnd by mutableLongStateOf(-1L)
         private set
     private var slide = false
+    internal var whole = false
+        private set
 
     val plainTrack = RowTrack(1, 0)
     val plainFade = ThumbFade()
@@ -169,6 +172,14 @@ class LyricsModel {
     private fun cut() {
         slide = false
         slideEnd = -1
+    }
+
+    internal fun sung(line: Int): Boolean = line >= 0 && lines[line].words.isNotEmpty()
+
+    internal fun lightWhole(on: Boolean) {
+        if (whole == on) return
+        whole = on
+        bump()
     }
 
     private fun changed() {
@@ -491,7 +502,8 @@ class LyricsModel {
     }
 
     fun rest(at: LyricAt, now: Long): Long {
-        nextDue = due(at, now, now)
+        val d = due(at, now, now)
+        if (abs(d - nextDue) > WAKE_SLACK_MS) nextDue = d
         return wakeAt(at, now)
     }
 
