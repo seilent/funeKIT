@@ -25,16 +25,17 @@ class ArtistArt(
     private val browseLog: (String) -> Unit = {},
     private val targets: () -> Targets = { Targets.NONE },
     private val extensions: List<ArtExtension> = emptyList(),
+    private val songs: Songs? = null,
 ) : SynchronizedObject() {
     private val hosts = Hosts(time, extensions.flatMap { it.limits })
     private val api = Api(http, agent.artUserAgent, hosts)
 
-    private val mb = MusicBrainz(api)
+    private val mb = MusicBrainz(api, log = log)
     private val wikimedia = Wikimedia(api)
     private val audioDb = TheAudioDb(api)
     private val fanartTv = FanartTv(api, { sources().fanartTvKey.trim() })
     private val discogs = Discogs(api)
-    private val deezer = Deezer(api, placeholders)
+    private val deezer = Deezer(api, placeholders, log = log)
     private var scanned = false
 
     class Mark(val sources: String, val until: Long, val pending: Boolean = false)
@@ -56,7 +57,11 @@ class ArtistArt(
 
     private class Found(val c: Candidate, val url: String, val src: ByteArray, val size: Size, val jpeg: ByteArray, val mbid: String?, val by: String, val base: String, val bare: Boolean = false, val tag: String = "")
 
-    private class Pass(val steps: List<ArtExtension>, val kept: MutableMap<String, String>, val host: ArtExtension.Host) {
+    private class Asks(name: String, songs: Songs) {
+        val titles by lazy { Namesake.pick(name, songs.of(name) ?: throw IOException("songs not read")) }
+    }
+
+    private class Pass(val steps: List<ArtExtension>, val kept: MutableMap<String, String>, val host: ArtExtension.Host, val asks: Asks?) {
         @Volatile var skipped = false
     }
 
@@ -73,7 +78,8 @@ class ArtistArt(
         if (on.isEmpty()) return null
         val now = clock()
         val tag = tag(p, mbid)
-        val id = tag ?: identify(name, now, run)
+        val asks = asks(name, tag)
+        val id = tag ?: identify(name, now, asks, run)
         val key = id ?: "name:${Names.fold(name)}"
         val hit = cache.hit(key)
         if (hit != null && hit.source !in on && !blocked(hit)) return null
@@ -101,7 +107,7 @@ class ArtistArt(
             return null
         }
         if (!online()) throw IOException("offline")
-        val pass = Pass(if (search) steps else emptyList(), HashMap(m?.kept.orEmpty()), OpHost(run))
+        val pass = Pass(if (search) steps else emptyList(), HashMap(m?.kept.orEmpty()), OpHost(run), asks)
         val found = find(name, tag, id, key, w, h, on, now, pass)
         if (found == null) {
             due(now)
@@ -124,11 +130,12 @@ class ArtistArt(
         if (on.isEmpty()) return null
         val now = clock()
         val tag = tag(p, mbid)
-        val id = tag ?: identify(name, now, run)
+        val asks = asks(name, tag)
+        val id = tag ?: identify(name, now, asks, run)
         val key = id ?: "name:${Names.fold(name)}"
         if (cache.hit(key)?.let { it.source !in on && !blocked(it) } == true) return null
         val found = try {
-            if (online()) find(name, tag, id, key, w, h, on, now, Pass(emptyList(), HashMap(), OpHost(run))) else null
+            if (online()) find(name, tag, id, key, w, h, on, now, Pass(emptyList(), HashMap(), OpHost(run), asks)) else null
         } catch (e: StoreException) {
             throw e
         } catch (e: IOException) {
@@ -137,7 +144,9 @@ class ArtistArt(
         return if (found == null) get(name, mbid, w, h, search, run) else keep(name, tag, key, found, w, h, now)
     }
 
-    private fun identify(name: String, now: Long, run: HttpRun?): String? = if (extensions.any { !it.identify(name) }) null else resolve(name, now, run)
+    private fun asks(name: String, tag: String?): Asks? = if (tag == null) songs?.let { Asks(name, it) } else null
+
+    private fun identify(name: String, now: Long, asks: Asks?, run: HttpRun?): String? = if (extensions.any { !it.identify(name) }) null else resolve(name, now, asks, run)
 
     private fun extension(source: String): ArtExtension? = extensions.firstOrNull { it.source == source }
 
@@ -217,7 +226,7 @@ class ArtistArt(
             if (clock() - m.at < TTL_MS && m.sources.containsAll(on) && m.keyHash == keyHash(on) && m.cleaned && m.answers(Backdrop.floor(w, h))) return null
         }
         if (!online()) throw IOException("offline")
-        return lookup(name, name, mbid, w, h, on, mbid, Pass(emptyList(), HashMap(), OpHost(run)))?.src
+        return lookup(name, name, mbid, w, h, on, mbid, Pass(emptyList(), HashMap(), OpHost(run), null))?.src
     }
 
     fun galleryOffer(src: ByteArray, title: String): Offered {
@@ -397,7 +406,7 @@ class ArtistArt(
             val bare = Names.bareOf(name)
             for (v in Names.variants(name)) {
                 val isBare = v == bare
-                val vid = if (isBare) resolveBare(v, name, now, pass.host.run) ?: continue else resolve(v, now, pass.host.run)
+                val vid = if (isBare) resolveBare(v, name, now, pass.host.run) ?: continue else resolve(v, now, pass.asks, pass.host.run)
                 val f = lookup(v, name, vid, w, h, on, key, pass) ?: continue
                 return Found(f.c, f.url, f.src, f.size, f.jpeg, vid, if (isBare) name.trim() else if (vid != null) v else "", f.base, bare = isBare)
             }
@@ -417,9 +426,9 @@ class ArtistArt(
     }
 
     private fun avatar(c: Candidate, display: String, key: String, w: Int, h: Int, host: ArtExtension.Host): Hit? {
-        if (c.url.isEmpty() || blocks.blocked(key, c.source, c.id, name = display)) return null
+        if (c.url.isEmpty() || stopped(key, c.source, c.id, name = display, moved = true)) return null
         val (url, src) = fetch(c, targets().side, host) ?: return null
-        if (blocks.blocked(key, c.source, "", ArtCache.sha256(src), display)) return null
+        if (stopped(key, c.source, "", ArtCache.sha256(src), display, moved = true)) return null
         val floor = Backdrop.floor(w, h)
         val size = codec.bounds(src)?.takeIf { Backdrop.fits(it, floor.w, floor.h) } ?: return null
         val jpeg = Backdrop.render(codec, src, w, h, upscale = true) ?: return null
@@ -433,7 +442,11 @@ class ArtistArt(
         return Art(f.jpeg, w, h, name.trim(), f.mbid, f.c.source, f.c.credit, tag == null && wrongArtistOffered(e, name), key)
     }
 
-    fun blocked(e: ArtCache.Entry): Boolean = !picked(e) && (blocks.blocked(e.key, e.source, imageId(e), cache.sha(e), e.name) || placeholder(e))
+    private fun stopped(key: String, source: String, id: String, sha: String = "", name: String, moved: Boolean): Boolean = blocks.blocked(key, source, id, sha, name, moved && songs != null)
+
+    private fun byName(e: ArtCache.Entry): Boolean = e.mbid == null || e.resolvedBy.isNotEmpty()
+
+    fun blocked(e: ArtCache.Entry): Boolean = !picked(e) && (stopped(e.key, e.source, imageId(e), cache.sha(e), e.name, byName(e)) || placeholder(e))
 
     fun imageId(e: ArtCache.Entry): String = extension(e.source)?.takeIf { e.id.isEmpty() }?.imageId(e.url) ?: ImageIds.of(e)
 
@@ -550,18 +563,23 @@ class ArtistArt(
 
     fun credits(): List<ArtCache.Entry> = cache.entries().filter { it.credit != null }
 
-    private fun resolve(name: String, now: Long, run: HttpRun?): String? {
+    private fun resolve(name: String, now: Long, asks: Asks?, run: HttpRun?): String? {
         val skip = blocks.rejected(name)
+        fun held(id: String) = cache.hit(id) != null || cache.miss(id)?.let { now - it.at < TTL_MS } == true
         cache.mbid(name)?.let { l ->
-            if (l.mbid != null && l.mbid !in skip) return l.mbid
+            if (l.mbid != null && l.mbid !in skip && (asks == null || l.at != 0L || held(l.mbid))) return l.mbid
             if (l.mbid == null && now - l.at < TTL_MS) {
                 due(l.at)
                 return null
             }
         }
         if (!online()) throw IOException("offline")
-        val id = mb.search(name, skip, run)
-        cache.putMbid(name, id, now)
+        val n = mb.named(name, skip, run)
+        val same = n?.same.orEmpty()
+        val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles else emptyList()
+        val one = if (titles.isNullOrEmpty()) null else mb.sole(name, same, titles, skip, run)
+        val id = one ?: n?.id
+        cache.putMbid(name, id, if (titles != null && titles.size < 2 && one == null) 0 else now)
         return id
     }
 
@@ -617,9 +635,9 @@ class ArtistArt(
         }
         val t = targets()
         val a = id?.let { attempt { mb.artist(it, host.run) } }
-        val steps = steps(name, id, a, w, h, on, t, host)
+        val steps = steps(name, id, a, w, h, on, t, host, pass.asks)
         for ((source, step) in sources().order.mapNotNull { o -> steps[o]?.let { o to it } }) {
-            val candidates = attempt { ranked(source, step().filterNot { blocks.blocked(key, it.source, it.id, name = display) }.take(MAX_TRIES), t).iterator() } ?: continue
+            val candidates = attempt { ranked(source, step().filterNot { stopped(key, it.source, it.id, name = display, moved = pass.asks != null) }.take(MAX_TRIES), t).iterator() } ?: continue
             while (attempt { candidates.hasNext() } == true) {
                 val c = candidates.next()
                 var (url, src) = attempt { fetch(c, t.side, host) } ?: continue
@@ -640,7 +658,7 @@ class ArtistArt(
                         src = big.second
                     }
                 }
-                if (blocks.blocked(key, c.source, "", ArtCache.sha256(src), display)) continue
+                if (stopped(key, c.source, "", ArtCache.sha256(src), display, pass.asks != null)) continue
                 val floor = Backdrop.floor(w, h)
                 val size = codec.bounds(src)?.takeIf { Backdrop.fits(it, floor.w, floor.h) } ?: continue
                 val jpeg = Backdrop.render(codec, src, w, h, upscale = true) ?: continue
@@ -651,12 +669,12 @@ class ArtistArt(
         return null
     }
 
-    private fun steps(name: String, id: String?, a: MbArtist?, w: Int, h: Int, on: Set<String>, t: Targets, host: ArtExtension.Host) = mapOf<String, (() -> Sequence<Candidate>)?>(
+    private fun steps(name: String, id: String?, a: MbArtist?, w: Int, h: Int, on: Set<String>, t: Targets, host: ArtExtension.Host, asks: Asks?) = mapOf<String, (() -> Sequence<Candidate>)?>(
         Wikimedia.SOURCE to a?.takeIf { Wikimedia.SOURCE in on }?.let { m -> { Backdrop.floor(w, h).let { f -> wikimedia.candidates(m, f.w, f.h, targets = t, run = host.run) }.asSequence() } },
         Sources.THE_AUDIO_DB to id?.takeIf { Sources.THE_AUDIO_DB in on }?.let { { audioDb.candidates(it, host.run).asSequence() } },
         Sources.FANART_TV to id?.takeIf { Sources.FANART_TV in on }?.let { { fanartTv.candidates(it, host.run).asSequence() } },
         Sources.DISCOGS to a?.takeIf { Sources.DISCOGS in on }?.let { { discogs.candidates(it, host.run).asSequence() } },
-        Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, host.run).asSequence() }) else null,
+        Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, asks?.let { q -> { q.titles } }, host.run).asSequence() }) else null,
     ) + extensions.associate { x -> x.source to if (x.source in on) ({ x.candidates(id, a, host) }) else null }
 
     fun upgradable(e: ArtCache.Entry): Boolean {
@@ -680,7 +698,7 @@ class ArtistArt(
         var bytes = 0L
         fun offer(c: Candidate, url: String, src: ByteArray) {
             bytes += src.size
-            if (blocks.blocked(e.key, c.source, "", ArtCache.sha256(src), e.name)) return
+            if (stopped(e.key, c.source, "", ArtCache.sha256(src), e.name, byName(e))) return
             if (c.source == Sources.DEEZER && deezer.placeholder(src)) return
             val floor = Backdrop.floor(w, h)
             val s = codec.bounds(src)?.takeIf { Backdrop.fits(it, floor.w, floor.h) } ?: return
@@ -693,8 +711,8 @@ class ArtistArt(
         same(e, t, host)?.let { (c, url, src) -> offer(c, url, src) }
         if (top < 1.0 && e.source in SIZED) {
             val a = e.mbid?.let { mb.artist(it, run) }
-            val step = steps(e.name, e.mbid, a, w, h, setOf(e.source), t, host)[e.source]
-            val others = step?.invoke()?.filter { it.id != e.id && !blocks.blocked(e.key, it.source, it.id, name = e.name) }?.take(MAX_TRIES)
+            val step = steps(e.name, e.mbid, a, w, h, setOf(e.source), t, host, null)[e.source]
+            val others = step?.invoke()?.filter { it.id != e.id && !stopped(e.key, it.source, it.id, name = e.name, moved = byName(e)) }?.take(MAX_TRIES)
             var tries = 0
             for (c in ranked(e.source, others ?: emptySequence(), t)) {
                 if (top >= 1.0 || tries >= MAX_TRIES - 1) break

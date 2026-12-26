@@ -1,5 +1,7 @@
 package net.seilent.funekit.artist
 
+import kotlinx.io.IOException
+
 data class Sources(
     val theAudioDb: Boolean = false,
     val discogs: Boolean = false,
@@ -108,17 +110,43 @@ class Discogs(private val api: Api, private val base: String = "https://api.disc
     }
 }
 
-class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS, private val base: String = "https://api.deezer.com") {
+class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS, private val base: String = "https://api.deezer.com", log: (String) -> Unit = {}) {
+    private val proofs = Proofs<J>(Sources.DEEZER, log)
+
     fun placeholder(src: ByteArray): Boolean = ArtCache.sha256(src) in placeholders
 
-    fun search(name: String, run: HttpRun?): List<J> = api.json("$base/search/artist?q=${Api.enc(name.trim())}", run)?.get("data")?.list ?: emptyList()
+    fun search(name: String, run: HttpRun?): List<J> = api.json(artists(name), run)?.get("data")?.list ?: emptyList()
 
-    fun candidates(name: String, run: HttpRun?): List<Candidate> {
+    fun candidates(name: String, titles: (() -> List<String>)?, run: HttpRun?): List<Candidate> {
         val want = Names.fold(name)
-        return search(name, run).filter { Names.fold(it["name"].str) == want }
+        val same = (if (titles == null) search(name, run) else list(artists(name), run)).filter { Names.fold(it["name"].str) == want }
             .sortedWith(compareBy<J> { it["name"].str?.trim() != name.trim() }.thenByDescending { it["nb_fan"].long ?: 0 })
-            .mapNotNull { picture(it, "picture_xl") }
-            .map { Candidate(it, Sources.DEEZER) }
+        val one = titles?.let { sole(name, same, it, run) }
+        return (one?.let { listOf(it) } ?: same).mapNotNull { picture(it, "picture_xl") }.map { Candidate(it, Sources.DEEZER) }
+    }
+
+    private fun artists(name: String) = "$base/search/artist?q=${Api.enc(name.trim())}"
+
+    private fun list(url: String, run: HttpRun?): List<J> {
+        val r = api.json(url, run) ?: return emptyList()
+        r["error"]["code"].long?.let { if (it in BUSY) throw IOException("deezer error $it") }
+        return r["data"].list
+    }
+
+    private fun sole(name: String, same: List<J>, titles: () -> List<String>, run: HttpRun?): J? {
+        if (same.mapNotNull { it["id"].long }.distinct().size < 2) return null
+        val want = Namesake.name(name)
+        titles().forEachIndexed { i, t ->
+            val url = "$base/search?q=${Api.enc("${name.trim()} $t")}"
+            val key = Namesake.key(t)
+            val a = proofs.of(url, i + 1) {
+                list(url, run).filter { Namesake.name(it["artist"]["name"].str) == want && (Namesake.key(it["title"].str) == key || Namesake.key(it["title_short"].str) == key) }
+                    .map { it["artist"] }.distinctBy { it["id"].long }
+                    .let { l -> l.filter { Names.fold(it["name"].str) == Names.fold(name) }.singleOrNull() ?: l.singleOrNull() }?.takeIf { it["id"].exists }
+            }
+            if (a != null) return same.firstOrNull { it["id"].long == a["id"].long } ?: a
+        }
+        return null
     }
 
     companion object {
@@ -130,6 +158,7 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
         private val STAND_INS = setOf("d41d8cd98f00b204e9800998ecf8427e", "e23066163f21176a822b54001ee648a2")
         const val XL = 1000
         const val REAL = 1500
+        private val BUSY = setOf(4L, 700L)
         private val SIDE = Regex("/\\d+x\\d+-")
 
         fun resizable(url: String): Boolean = SIDE.containsMatchIn(url)

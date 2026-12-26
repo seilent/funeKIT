@@ -111,10 +111,10 @@ class ArtBlocks(
         }
     }
 
-    fun blocked(key: String, source: String, id: String, sha: String = "", name: String = ""): Boolean {
+    fun blocked(key: String, source: String, id: String, sha: String = "", name: String = "", moved: Boolean = false): Boolean {
         synchronized(this) {
             val byName = Names.fold(name).takeIf { it.isNotEmpty() }?.let { "name:$it" }
-            return blocks.any { (it.key == key || it.key == byName) && ((it.source == source && it.id == id && id.isNotEmpty()) || (sha.isNotEmpty() && it.sha == sha)) }
+            return blocks.any { (it.key == key || it.key == byName || (moved && "name:${Names.fold(it.name)}" == byName)) && ((it.source == source && it.id == id && id.isNotEmpty()) || (sha.isNotEmpty() && it.sha == sha)) }
         }
     }
 

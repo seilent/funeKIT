@@ -112,8 +112,12 @@ class MbArtist(val id: String, val name: String, val country: String?, val rels:
     fun rels(type: String) = rels.filter { it.type == type && !it.ended }
 }
 
-class MusicBrainz(private val api: Api, private val base: String = "https://musicbrainz.org/ws/2") {
-    fun search(name: String, skip: Set<String> = emptySet(), run: HttpRun?): String? {
+class MusicBrainz(private val api: Api, private val base: String = "https://musicbrainz.org/ws/2", log: (String) -> Unit = {}) {
+    internal class Named(val id: String?, val same: List<String>)
+
+    private val proofs = Proofs<String>(Sources.MUSICBRAINZ, log)
+
+    internal fun named(name: String, skip: Set<String>, run: HttpRun?): Named? {
         val want = Names.fold(name)
         if (want.isEmpty()) return null
         val r = api.json(query(name), run) ?: return null
@@ -122,8 +126,27 @@ class MusicBrainz(private val api: Api, private val base: String = "https://musi
         val kana = Names.kana(name)
         val folded = all.filter { matches(it, Names::fold, want) }
         val same = folded.firstOrNull { matches(it, { s -> s?.trim() ?: "" }, name.trim()) }
-        return (same ?: folded.firstOrNull() ?: top ?: all.filter { matches(it, Names::kana, kana) }.singleOrNull())
-            ?.get("id")?.str?.let { Names.mbid(it) }
+        val first = same ?: folded.firstOrNull() ?: top ?: all.filter { matches(it, Names::kana, kana) }.singleOrNull()
+        return Named(Names.mbid(first?.get("id")?.str), folded.mapNotNull { Names.mbid(it["id"].str) })
+    }
+
+    internal fun sole(name: String, same: List<String>, titles: List<String>, skip: Set<String>, run: HttpRun?): String? {
+        val want = Names.fold(name)
+        fun any(l: List<String>) = l.joinToString(" OR ", "(", ")") { "\"${escape(it)}\"" }
+        fun ours(a: J): String? = Names.mbid(a["id"].str)?.takeIf { it !in skip && (it in same || Names.fold(a["name"].str) == want) }
+        val q = "recording:${any(titles)} AND (arid:${any(same)} OR artistname:${any(listOf(name.trim()))})"
+        val url = "$base/recording/?query=${Api.enc(q)}&fmt=json&limit=100"
+        return proofs.of(url to skip, titles.size) {
+            val r = api.json(url, run)
+            val all = r?.get("recordings")?.list.orEmpty()
+            if ((r?.get("count")?.long ?: 0L) > all.size) {
+                null
+            } else {
+                Namesake.sole(titles.map { t ->
+                    all.filter { Namesake.key(it["title"].str) == Namesake.key(t) }.flatMap { it["artist-credit"].list }.mapNotNull { ours(it["artist"]) }.toSet()
+                })
+            }
+        }
     }
 
     fun unique(name: String, skip: Set<String> = emptySet(), run: HttpRun?): String? {
