@@ -18,10 +18,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
@@ -88,6 +93,7 @@ import net.seilent.funekit.screens.music.search.SearchQuery
 import net.seilent.funekit.screens.music.search.imeBand
 import net.seilent.funekit.screens.music.search.rememberIme
 import net.seilent.funekit.screens.music.search.rememberImeBand
+import net.seilent.funekit.screens.music.search.searchBytes
 import net.seilent.funekit.screens.music.search.searchView
 import kotlin.math.max
 import kotlin.math.min
@@ -202,6 +208,16 @@ class ArtBrowseModel(entry: Long, page: ArtBrowseId) : PageModel(entry, page) {
 
     fun typed(t: String) {
         query.text = t
+        query.fresh = false
+    }
+
+    internal fun paste(clip: String) {
+        val t = clip.lines().joinToString(" ").trim()
+        val adds = query.open && !query.fresh && linkIn(t) == null
+        val text = if (adds) query.text + t else t
+        if (t.isEmpty() || searchBytes(text) > LINK_BYTES) return
+        if (!adds) opened = ""
+        query.openField(text)
         query.fresh = false
     }
 
@@ -476,7 +492,33 @@ fun ArtBrowseLayer(
             m.poke()
         },
     )
-    val fieldTap = Tap(onPress = {}, onCancel = {}, onTap = { if (live) m.openField() })
+    val bar = LocalTextToolbar.current
+    @Suppress("DEPRECATION")
+    val board = LocalClipboardManager.current
+    val spot = remember { arrayOf(Rect.Zero) }
+    LaunchedEffect(bar, m, live) {
+        try {
+            snapshotFlow { Triple(m.query.open, m.query.text, t.pressed) }.collect { bar.hide() }
+        } finally {
+            bar.hide()
+        }
+    }
+    fun offer(): Boolean {
+        val on = live && board.hasText()
+        if (on) bar.showMenu(spot[0], null, { board.getText()?.let { m.paste(it.text) } }, null, null)
+        return on
+    }
+    val fieldTap = Tap(
+        onPress = {},
+        onCancel = {},
+        onTap = {
+            if (live) {
+                if (m.query.open) offer()
+                m.openField()
+            }
+        },
+        onLong = ::offer,
+    )
     val ime = rememberIme()
     val band = rememberImeBand(ime)
     var listH by remember(m, draw) { mutableIntStateOf(band.view(draw.top, draw.bottom, s.heightPx)) }
@@ -511,7 +553,7 @@ fun ArtBrowseLayer(
             }
         }
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery(), m.query.open) }
-        Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
+        Box(Modifier.pxAt(draw.field).onGloballyPositioned { spot[0] = it.boundsInRoot() }.tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
         PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
         SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) }, max = LINK_BYTES, action = ImeAction.Search)
     }

@@ -78,9 +78,11 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
     val closeNow = rememberUpdatedState(close)
     val typedNow = rememberUpdatedState(typed)
     val held = remember { BooleanArray(1) }
+    val height = Screens.host.rootHeight()
     LaunchedEffect(q, q.open, q.opens) {
         state.setTextAndPlaceCursorAtEnd(q.text)
         if (q.open) {
+            if (ime.target() > 0) q.armedAt = height()
             held[0] = true
             focus.requestFocus()
             keyboard?.show()
@@ -99,7 +101,6 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
     LaunchedEffect(q, state) {
         snapshotFlow { state.text.toString() }.collect { t -> if (q.open && t != q.text) typedNow.value(t) }
     }
-    val height = Screens.host.rootHeight()
     LaunchedEffect(q, ime) {
         snapshotFlow { q.open to ime.target() }.collect { (open, b) ->
             if (!open) return@collect
