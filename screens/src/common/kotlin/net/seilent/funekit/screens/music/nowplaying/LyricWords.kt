@@ -2,6 +2,7 @@ package net.seilent.funekit.screens.music.nowplaying
 
 import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.fxInt
+import net.seilent.funekit.fxMul
 import net.seilent.funekit.fxProgress
 import net.seilent.funekit.kit.motion.Curves
 import kotlin.math.max
@@ -49,6 +50,16 @@ internal fun backOut(lines: List<Lrc.Line>, line: Int): Long? =
 
 internal fun backLight(end: Long, at: Long): Long = ONE - Curves.sine.fx(fxProgress(at - end, BACK_OUT_MS))
 
+internal fun outTo(end: Long): Long = end + BACK_OUT_MS
+
+internal fun LyricLight.rowAt(at: Long): Long = if (out == null) alpha else fxMul(alpha, backLight(out, at))
+
+internal fun LyricLight.levelAt(row: Long, word: Int, at: Long): Int = lyricAlpha(fxMul(row, low + fxMul(ONE - low, wordRise(words, word, at - ms))))
+
+internal fun LyricLight.riseFrom(word: Int): Long = ms + riseAt(words[word])
+
+internal fun LyricLight.riseTo(word: Int): Long = riseFrom(word) + riseMs(words, word)
+
 internal class WordSpan(val from: Long, val to: Long)
 
 internal fun wordSpans(ms: Long, words: List<Lrc.Word>, drawn: IntArray): List<WordSpan> = drawn.map { i ->
@@ -56,7 +67,7 @@ internal fun wordSpans(ms: Long, words: List<Lrc.Word>, drawn: IntArray): List<W
     WordSpan(from, from + riseMs(words, i))
 }
 
-internal fun backSpan(end: Long): WordSpan = WordSpan(end, end + BACK_OUT_MS)
+internal fun backSpan(end: Long): WordSpan = WordSpan(end, outTo(end))
 
 internal fun wordStand(spans: List<WordSpan>, ms: Long, at: Long): Long {
     var stand = ms - RISE_LEAD_MS

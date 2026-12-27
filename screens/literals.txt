@@ -44,6 +44,11 @@ net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt PEN 64f fos player/u
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt A256 256f fos player/core/fx.h:43 a row draws at its alpha256 over 256 (ui/nowplaying.cpp draw_row :706-766)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt ROLE_ROWS 2 fos player/ui/nowplaying.cpp:1358 a second voice, a reading and a translation take two rows at most (kRoleRows, wrapped)
 net/seilent/funekit/screens/music/nowplaying/LyricsPaint.kt WRAP_NS 5000000L FB FB-lyrics-wrap a lyric is wrapped 5 ms in each frame
+net/seilent/funekit/screens/music/nowplaying/LyricRise.kt RISES 8 fx at most 8 stretches of a line brighten without a new drawing of the page, about the words of one line; the next one begins with a new drawing, the kit's own number
+net/seilent/funekit/screens/music/nowplaying/LyricRise.kt SLACK_MS 2L fx two reads of one refresh give places up to 1 ms apart, one clock in ns and one in whole ms, so a drawing also holds for the 2 ms before it
+net/seilent/funekit/screens/music/nowplaying/LyricRise.kt A256 256f fos player/core/fx.h:43 a word draws at its alpha256 over 256, as its row does (LyricsPaint.kt A256)
+net/seilent/funekit/screens/music/nowplaying/LyricRise.kt FULL 255f platform Color.toArgb an alpha becomes a byte of 255, as in the text draw it stands for
+net/seilent/funekit/screens/music/nowplaying/LyricRise.kt HALF 0.5f platform Color.toArgb an alpha is rounded to its byte by half a step, as in the text draw it stands for
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt HALF 2 fos player/ui/hud.cpp:1985 a control's hit box is half the overlay ring each side, one column sits at the screen centre, two columns step by two hits, labels and numbers centre on their column (AdjustHud::hit, col_x :1977, step :2069, :2083)
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt PEN 64 fos player/ui/hud.cpp:2085 overlay text pens in 1/64 px as funeOS x64 (AdjustHud::step, ascent_box :88-92)
 net/seilent/funekit/screens/music/nowplaying/AdjustHud.kt COLS 2 fos player/ui/hud.cpp:1986 the overlay shows at most two columns (AdjustHud::hit, number_at :2023, step)

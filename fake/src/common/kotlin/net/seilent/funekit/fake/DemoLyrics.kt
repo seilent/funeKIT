@@ -218,6 +218,18 @@ internal object DemoLyrics {
         "Good night",
     )
 
+    private val MIXED_WORDS = listOf(
+        "ปั้น|ฝันDJ|คืนนี้",
+        "My radio على الموجة",
+        "أغنية مع DJ",
+    )
+
+    private val MIXED_VOICES = listOf(
+        "[bg:]<00:01.30>by <00:01.60>the <00:01.90>gate<00:02.60>",
+        "[bg:]<00:05.00>all <00:05.30>night <00:05.60>long<00:06.40>",
+        "[bg:]<00:09.30>in <00:09.60>the <00:09.90>dark<00:10.70>",
+    )
+
     private fun voiced(song: String, voices: List<String>): String = song.lines().zip(voices) { l, v -> "$l\n$v" }.joinToString("\n")
 
     private fun plainCopies(lines: List<String>) = List(COPIES) { lines.joinToString("\n") }.joinToString("\n\n")
@@ -251,5 +263,6 @@ internal object DemoLyrics {
         "cutword" to sung(CUT_WORD),
         "arwords" to sung(ARABIC_WORDS),
         "voices" to VOICES.joinToString("\n"),
+        "mixwords" to voiced(sung(MIXED_WORDS), MIXED_VOICES),
     )
 }

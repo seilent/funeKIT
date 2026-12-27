@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,8 +41,6 @@ import net.seilent.funekit.core.Lrc
 import net.seilent.funekit.core.charCount
 import net.seilent.funekit.core.codeAt
 import net.seilent.funekit.fx
-import net.seilent.funekit.fxInt
-import net.seilent.funekit.fxMul
 import net.seilent.funekit.fxOfPx
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Covers
@@ -57,6 +56,7 @@ import net.seilent.funekit.kit.penPx
 import net.seilent.funekit.kit.pxAt
 import net.seilent.funekit.kit.pxSize
 import net.seilent.funekit.kit.readyHan
+import net.seilent.funekit.kit.rememberLights
 import net.seilent.funekit.kit.roleStyle
 import net.seilent.funekit.kit.textWidth
 import net.seilent.funekit.kit.thumb
@@ -84,7 +84,6 @@ private const val A256 = 256f
 private const val WRAP_NS = 5000000L
 private const val ROW_TURNS = 1
 private const val ROLE_ROWS = 2
-private val ONE = fxInt(1)
 
 private fun lyricWords(s: String): String {
     var t = s
@@ -435,27 +434,39 @@ fun lyricPlainBar(g: NpLayout, p: LyricPlain, m: LyricsModel): ThumbRect? {
 private fun DrawScope.lyricPart(r: LyricRowDraw, x0: Int, x1: Int, alpha: Float) =
     clipRect(x0.toFloat(), r.y0.toFloat(), x1.toFloat(), r.y1.toFloat()) { word(r.word, r.x64 / PEN, r.base.toFloat(), Ink.white, alpha) }
 
-private fun DrawScope.sungRow(r: LyricRowDraw, l: LyricLight, at: Long, alpha: Float) {
-    val row = if (l.out == null) l.alpha else fxMul(l.alpha, backLight(l.out, at))
+internal fun LyricRowDraw.cut(s: WordSeg): Int = min(x1, penPx(x64 + s.x64).roundToInt())
+
+private fun DrawScope.sungPart(r: LyricRowDraw, x0: Int, x1: Int, level: Int, alpha: Float, rise: Rise?, node: Int) =
+    if (rise == null || node < 0) lyricPart(r, x0, x1, level / A256 * alpha) else rise.put(this, node, r, level)
+
+private fun DrawScope.sungRow(r: LyricRowDraw, l: LyricLight, at: Long, alpha: Float, rise: Rise?) {
+    val row = l.rowAt(at)
     var x = r.x0
     var a = -1
+    var node = -1
     for (s in l.segs) {
-        val k = lyricAlpha(fxMul(row, l.low + fxMul(ONE - l.low, wordRise(l.words, s.word, at - l.ms))))
-        val to = min(r.x1, penPx(r.x64 + s.x64).roundToInt())
-        if (a >= 0 && k != a && to > x) {
-            lyricPart(r, x, to, a / A256 * alpha)
+        val k = l.levelAt(row, s.word, at)
+        val n = rise?.nodeOf(l, s) ?: -1
+        val to = r.cut(s)
+        if (a >= 0 && (k != a || n != node) && to > x) {
+            sungPart(r, x, to, a, alpha, rise, node)
             x = to
         }
         a = k
+        node = n
     }
-    if (a >= 0 && r.x1 > x) lyricPart(r, x, r.x1, a / A256 * alpha)
+    if (a >= 0 && r.x1 > x) sungPart(r, x, r.x1, a, alpha, rise, node)
 }
 
 fun DrawScope.lyricRows(rows: List<LyricRowDraw>, alpha: Float, at: Long = LYRIC_WHOLE) {
+    lyricRows(rows, alpha, at, null)
+}
+
+internal fun DrawScope.lyricRows(rows: List<LyricRowDraw>, alpha: Float, at: Long, rise: Rise?) {
     for (r in rows) {
         if (r.y1 <= r.y0 || r.x1 <= r.x0) continue
         val l = r.light
-        if (l == null || at == LYRIC_WHOLE) lyricPart(r, r.x0, r.x1, r.alpha * alpha) else sungRow(r, l, at, alpha)
+        if (l == null || at == LYRIC_WHOLE) lyricPart(r, r.x0, r.x1, r.alpha * alpha) else sungRow(r, l, at, alpha, rise)
     }
 }
 
@@ -496,17 +507,20 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val touch = plainTouch(m, g, plain.spec)
     SideEffect { m.plainStand(plain, ink) }
     AimRunner(m, m.plainAims, m.plainAimed, m.plainAim, touch) { if (it > m.plainAimed) m.plainAimed = it }
-    var frame by remember { mutableLongStateOf(now()) }
-    var view by remember { mutableStateOf<LyricView>(LyricView.Blank) }
+    var plainFrame by remember { mutableLongStateOf(now()) }
+    var view by remember { mutableStateOf<LyricView>(LyricView.Blank, neverEqualPolicy()) }
+    val last = remember { LyricLast() }
     val plainUp by remember { derivedStateOf { view == LyricView.Plain } }
     var up by remember { mutableStateOf<List<String>?>(null, referentialEqualityPolicy()) }
     val made = remember(m) { MadeFor() }
     val inkNow by rememberUpdatedState(ink)
     val visibleNow by rememberUpdatedState(visible)
+    val stillNow by rememberUpdatedState(still)
     val nowNow by rememberUpdatedState(now)
     DisposableEffect(m) { onDispose { m.unseen() } }
     LaunchedEffect(m, np, touch, plain) {
         var waited = false
+        var frame = nowNow()
         fun waits(line: Int): Boolean {
             if (line == LYRIC_NONE || made.track == m.track) return false
             val k = inkNow
@@ -518,6 +532,22 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
             return false
         }
         fun seen() = listOf(m.revision, np.revision, inkNow, visibleNow(), touch.going)
+        fun stands(v: LyricView.Column, at: Long): Boolean =
+            v.from == v.to && v.at != LYRIC_WHOLE && last.seen && stillNow() == NpStill.Live && !m.moving(at) && !np.variantFading(at)
+        fun show(v: LyricView, at: Long) {
+            val rise = last.rise
+            val column = (v as? LyricView.Column)?.takeIf { rise != null }
+            last.lit = v
+            last.seen = visibleNow()
+            last.stands = column != null && stands(column, at)
+            if (rise == null || column == null || !last.stands) {
+                if (v != view || column != null && rise?.holds(inkNow, column) == true) view = v
+            } else if (rise.holds(inkNow, column)) {
+                rise.light(column.at)
+            } else if (v != view || !rise.drew(inkNow, column)) {
+                view = v
+            }
+        }
         while (true) {
             val was = withFrameMillis { at ->
                 waited = false
@@ -536,15 +566,16 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                     m.plainFade.track(mine && k.plainWhole && lyricPlainBar(g, plain, m) != null, touch.going, at)
                 }
                 if (v is LyricView.Column) v = v.lit(np, inkNow, at, visibleNow())
-                view = v
+                show(v, at)
                 m.blank = v == LyricView.Blank || v == LyricView.Plain && m.plain.isEmpty()
+                if (v == LyricView.Plain) plainFrame = at
                 frame = at
                 seen()
             }
             if (waited || m.moving(frame) || touch.going) continue
             val at = lyricAt(np, frame)
             val due = m.rest(at, frame)
-            val tick = if (visibleNow()) wordDue(np, inkNow, view, at, frame) else -1L
+            val tick = if (visibleNow()) wordDue(np, inkNow, last.lit, at, frame) else -1L
             if (wordNear(tick, frame)) continue
             val wait = suspend { snapshotFlow { seen() }.first { it != was } }
             val line = if (due < 0) due else max(1L, due - frame)
@@ -559,18 +590,29 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
     val h = half.y + half.clip
     Box(Modifier.pxSize(w, h)) {
         key(np.variant) {
+            val lights = rememberLights(RISES)
+            val rise = remember(lights) { lights?.let(::Rise) }
             Canvas(Modifier.pxSize(w, h).graphicsLayer()) {
                 val st = still()
+                val live = st == NpStill.Live
+                last.rise = rise
                 val page: DrawScope.() -> Unit = {
                     npHalf(half) {
-                        when (val v = view) {
+                        val v = view
+                        if (v !is LyricView.Column) rise?.none()
+                        when (v) {
                             LyricView.Blank -> {}
-                            LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, frame, alpha())
-                            is LyricView.Column -> lyricRows(ink.drawn(v), alpha(), v.at)
+                            LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, plainFrame, alpha())
+                            is LyricView.Column -> {
+                                val lit = last.lit as? LyricView.Column ?: v
+                                val rows = ink.drawn(lit)
+                                val stands = live && last.stands && alpha() == 1f
+                                lyricRows(rows, alpha(), lit.at, rise?.takeIf { it.record(this, ink, lit, rows, stands) })
+                            }
                         }
                     }
                 }
-                if (st == NpStill.Live) {
+                if (live) {
                     page()
                 } else {
                     if (st != hold.drawn || hold.layer.size != IntSize(w, h)) hold.layer.record(IntSize(w, h), page)
