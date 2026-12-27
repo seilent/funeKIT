@@ -17,6 +17,7 @@ internal interface WordMetrics {
     fun key(f: WordFace): Any
     fun ink(f: WordFace, s: String, start: Int, end: Int): Rect
     fun markInk(f: WordFace, s: String, rtl: Boolean, mark: String): Rect
+    fun picture(f: WordFace, s: String, letters: Rect, rtl: Boolean? = null, mark: String = ""): Rect = Rect.Zero
     fun advance(f: WordFace, s: String, start: Int, end: Int, ctxStart: Int, ctxEnd: Int, rtl: Boolean, offset: Int): Float
     fun measure(f: WordFace, s: String): Float
 }

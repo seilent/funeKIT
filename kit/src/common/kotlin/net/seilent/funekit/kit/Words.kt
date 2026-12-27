@@ -57,6 +57,7 @@ class Word(
     val inkTop: Float,
     val inkBottom: Float,
     val joined: List<Stretch> = emptyList(),
+    val colored: Boolean = false,
 ) {
     val inked: Boolean get() = inkRight > inkLeft && inkBottom > inkTop
 
@@ -361,7 +362,7 @@ private data class HanLook(val style: TextStyle, val face: Any, val density: Den
     override fun hashCode(): Int = hash
 }
 
-private class Drawn(val layout: TextLayoutResult, val dx: Float, val ink: Rect?)
+private class Drawn(val layout: TextLayoutResult, val dx: Float, val ink: Rect?, val colored: Boolean)
 
 private class Han(val adv: Float, val tracks: Int, val lastTracks: Int) {
     var drawn: Drawn? = null
@@ -468,10 +469,13 @@ fun textWidth(role: Role, style: TextStyle, fonts: FontFamily.Resolver, density:
 private fun TextMeasurer.drawn(m: WordMetrics, p: WordFace, fp: WordFace, part: String, st: TextStyle, adv: Float, track: Float, rtl: Boolean, own: Boolean, base: Int, fonts: FontFamily.Resolver, density: Density): Drawn {
     val room = floor(adv + abs(track)).toInt() + 1
     val layout = measure(part, st, softWrap = false, maxLines = 1, constraints = Constraints.fitPrioritizingWidth(minWidth = room, maxWidth = Constraints.Infinity, minHeight = 0, maxHeight = Constraints.Infinity), density = density, fontFamilyResolver = fonts)
-    val lead = leftInked(m, p, part, if (own) base else if (rtl) BidiBase.RTL else BidiBase.LTR) ?: return Drawn(layout, 0f, null)
+    val marks = if (own) null else rtl
+    val lead = leftInked(m, p, part, if (own) base else if (rtl) BidiBase.RTL else BidiBase.LTR)
+        ?: return m.picture(p, part, Rect.Zero, marks).let { Drawn(layout, 0f, if (it.isEmpty) null else it, !it.isEmpty) }
     val b = if (own) inkOf(m, p, part) else m.markInk(p, part, rtl, lead.c)
     val dx = if (spacedAtEnds(m, p)) (if (own) inkOf(m, fp, part) else m.markInk(fp, part, rtl, lead.c)).left - b.left + lead.before * track else 0f
-    return Drawn(layout, dx, b)
+    val picture = m.picture(p, part, b, marks, lead.c)
+    return Drawn(layout, dx, union(b, picture), !picture.isEmpty)
 }
 
 private fun TextMeasurer.han(h: Han, ps: Paints, c: String, track: Float, fonts: FontFamily.Resolver, density: Density): Drawn =
@@ -525,6 +529,7 @@ fun TextMeasurer.word(
     val out = ArrayList<WordRun>(pieces.size)
     var pen = 0f
     var ink: Rect? = null
+    var colored = false
     for ((i, r) in pieces.withIndex()) {
         if (r.blank) {
             pen += blankAdvance(t, r, m.size(paint), track)
@@ -554,13 +559,14 @@ fun TextMeasurer.word(
             val at = Rect(pen + b.left + d.dx, b.top + dy, pen + b.right + d.dx, b.bottom + dy)
             ink = ink?.let { union(it, at) } ?: at
         }
+        if (d.colored) colored = true
         out += WordRun(d.layout, pen, d.dx - d.layout.getLineLeft(0), dy, r.start)
         if (i < pieces.lastIndex) pen += (if (r.han) adv.roundToInt().toFloat() else adv) + (h?.tracks ?: reportedTracks(m, p, fp, track, part, r.rtl)) * track
     }
     val width = widthOf(if (lacked == null) levels else pieces, t, ps, track, run || !bidiPlain(t, base))
     val joined = joinedIn(t, out)
     val b = ink ?: return Word(t, out, width, 0f, width, 0f, 0f, joined)
-    return Word(t, out, width, b.left, b.right, b.top, b.bottom, joined)
+    return Word(t, out, width, b.left, b.right, b.top, b.bottom, joined, colored)
 }
 
 private inline fun eachSign(runs: List<WordRun>, to: (r: WordRun, start: Int, end: Int, left: Float, right: Float) -> Unit) {
@@ -673,9 +679,10 @@ fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Reso
             val at = b[k]
             val next = b[k + 1]
             val c = part.substring(at, next)
-            val g = inkOf(m, p, c)
+            val picture = m.picture(ps.flatFor(r), c, Rect.Zero)
+            val g = if (picture.isEmpty) inkOf(m, p, c) else picture
             if (!g.isEmpty) {
-                val x = pen - shiftOf(m, p, c) + if (r.rtl) full - m.advance(p, part, 0, n, 0, n, true, next) else m.advance(p, part, 0, n, 0, n, false, at)
+                val x = pen - (if (picture.isEmpty) shiftOf(m, p, c) else 0f) + if (r.rtl) full - m.advance(p, part, 0, n, 0, n, true, next) else m.advance(p, part, 0, n, 0, n, false, at)
                 out += Rect(x + g.left, g.top + dy, x + g.right, g.bottom + dy)
             }
         }
