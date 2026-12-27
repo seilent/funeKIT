@@ -9,7 +9,8 @@ import kotlin.math.abs
 
 class Art(val jpeg: ByteArray, val w: Int, val h: Int, val name: String, val mbid: String?, val source: String, val credit: Credit?, val wrongArtist: Boolean = false, val key: String? = null)
 
-class Resting : IOException("resting")
+class Resting internal constructor(internal val server: String? = null, internal val stop: Boolean = false) :
+    IOException("resting")
 
 class ArtistArt(
     private val http: Http,
@@ -31,7 +32,10 @@ class ArtistArt(
     private val songs: Songs? = null,
 ) : SynchronizedObject() {
     private val hosts = Hosts(time, extensions.flatMap { it.limits })
-    private val api = Api(http, agent.artUserAgent, hosts)
+    private val api = Api(http, agent.artUserAgent, hosts).also {
+        it.before = ::before
+        it.after = ::after
+    }
 
     private val mb = MusicBrainz(api, log = log)
     private val wikimedia = Wikimedia(api)
@@ -47,7 +51,11 @@ class ArtistArt(
 
     private class Aged(val e: ArtCache.Entry, val by: String, val at: Long)
 
-    private class Rest(val server: String, val step: Int, val until: Long)
+    private class Rest(val server: String, val all: Boolean, val step: Int?, val until: Long, val spell: Spell? = null)
+
+    private class At(val mono: Long, val wall: Long)
+
+    private data class Spell(val count: Int, val first: At, val last: At, val ms: Long)
 
     @Volatile private var missDue = Long.MAX_VALUE
     @Volatile private var pending = false
@@ -55,6 +63,7 @@ class ArtistArt(
     private val missingLogged = HashSet<String>()
     private val missingLock = SynchronizedObject()
     private val rests = HashMap<String, Rest>()
+    private val spells = HashMap<String, Spell>()
     private val restLock = SynchronizedObject()
     private var woken = 0
     val browseWorkers = BROWSE_WORKERS + extensions.sumOf { it.sections.size }
@@ -120,15 +129,15 @@ class ArtistArt(
         val keyHash = keyHash(on)
         val k = "${tag ?: Names.fold(name)} ${on.sorted()} $keyHash"
         val woke = synchronized(restLock) { woken }
-        fun <T> noted(ask: () -> T): T = try {
+        fun <T> noted(asked: Boolean, ask: () -> T): T = try {
             ask()
         } catch (e: IOException) {
-            if (run?.cancelled != true && asks?.unread != true) rest(k, e, woke)
+            if (run?.cancelled != true && asks?.unread != true && (asked || e !is Resting)) rest(k, e, woke)
             throw e
         }
         var fail: IOException? = null
         val id = tag ?: try {
-            noted { identify(name, now, asks, run, k) }
+            noted(false) { identify(name, now, asks, run, k) }
         } catch (e: IOException) {
             if (!stands(name, on) || e is StoreException || run?.cancelled == true) throw e
             fail = e
@@ -163,7 +172,7 @@ class ArtistArt(
         if (!online()) throw IOException("offline")
         rested(k)
         val pass = Pass(if (search) steps else emptyList(), HashMap(m?.kept.orEmpty()), OpHost(run), asks)
-        val found = noted { find(name, tag, id, key, w, h, on, now, pass) }
+        val found = noted(true) { find(name, tag, id, key, w, h, on, now, pass) }
         synchronized(restLock) { rests.remove(k) }
         if (found == null) {
             due(now)
@@ -213,38 +222,83 @@ class ArtistArt(
         if (extensions.any { !it.identify(name) }) null else resolve(name, now, asks, run, k)
 
     private fun server(e: IOException): String? = when (e) {
-        is HttpBusy -> e.server
+        is HttpBusy -> e.key ?: e.server
+        is Resting -> e.server
         is HttpDenied -> e.server
         is HttpTimeout -> e.server
         else -> null
     }
 
+    private fun busy(e: IOException): Boolean = e is Resting || (e is HttpBusy && e.key != null)
+
     private fun rest(k: String, e: IOException, woke: Int) {
         val s = server(e) ?: return
+        val all = busy(e)
         val now = time.now()
         val until = synchronized(restLock) {
             if (woke != woken) return
             rests.values.removeAll { it.until + STEPS.last() < now }
-            val old = rests[k]?.takeIf { it.server == s }
-            val step = if (old == null) 0 else if (old.until > now) old.step else minOf(old.step + 1, STEPS.lastIndex)
-            val ms = maxOf(STEPS[step], minOf((e as? HttpBusy)?.ms ?: 0L, DAY_MS))
-            maxOf(now + ms, old?.until ?: now).also { rests[k] = Rest(s, step, it) }
+            val old = rests[k]?.takeIf { it.server == s && it.all == all }
+            val was = old?.step
+            val end = maxOf(now, old?.until ?: now)
+            if (e is Resting) {
+                rests[k] = Rest(s, all, was, end, spells[s])
+                return
+            }
+            val last = if (all) 1 else STEPS.lastIndex
+            val step = if (was == null) 0 else if (end > now) was else minOf(was + 1, last)
+            val ms = maxOf(STEPS[step], minOf((e as? HttpBusy)?.ms ?: 0L, if (all) HOUR_MS else DAY_MS))
+            maxOf(now + ms, end).also { rests[k] = Rest(s, all, step, it) }
         }
         log("art rest $s ${(until - now) / 60_000} min")
     }
 
     private fun rested(k: String) {
-        if (synchronized(restLock) { rests[k]?.let { it.until > time.now() } } == true) throw Resting()
+        val held = synchronized(restLock) {
+            rests[k]?.let { r -> r.until > time.now() || r.spell?.let { runs(it) } == true } == true
+        }
+        if (held) throw Resting()
     }
 
-    private fun busy(server: String): Boolean = synchronized(restLock) {
-        val now = time.now()
-        rests.values.any { it.server == server && it.until > now }
+    private fun passed(at: At, ms: Long): Boolean = time.now() - at.mono >= ms || clock() - at.wall >= ms
+
+    private fun runs(s: Spell): Boolean = s.count > 1 && !passed(s.last, s.ms)
+
+    private fun before(key: String, hand: Boolean): Int {
+        synchronized(restLock) {
+            val s = spells[key]
+            if (!hand && s != null && runs(s)) throw Resting(key, !passed(s.first, STOP_MS))
+            return woken
+        }
+    }
+
+    private fun after(key: String, woke: Int, ms: Long?) {
+        val end = synchronized(restLock) {
+            if (woke != woken) return
+            val s = spells[key]
+            if (ms == null) {
+                spells.remove(key)
+                rests.values.removeAll { it.all && it.server == key }
+                if (s == null || s.count < 2) return
+                "over"
+            } else {
+                if (s != null && runs(s)) return
+                val at = At(time.now(), clock())
+                val old = s?.takeIf { !passed(it.last, it.ms + HOUR_MS) }
+                val count = (old?.count ?: 0) + 1
+                val rest = if (count < 2) 0L else maxOf(ALL[minOf(count - 2, ALL.lastIndex)], minOf(ms, HOUR_MS))
+                spells[key] = Spell(count, old?.first ?: at, at, rest)
+                if (count < 2) return
+                "${rest / 60_000} min"
+            }
+        }
+        log("art rest all $key $end")
     }
 
     private fun wake() {
         synchronized(restLock) {
             rests.clear()
+            for (e in spells.entries) if (runs(e.value)) e.setValue(e.value.copy(count = e.value.count - 1, ms = 0))
             woken++
         }
     }
@@ -327,6 +381,7 @@ class ArtistArt(
             if (clock() - m.at < TTL_MS && m.sources.containsAll(on) && m.keyHash == keyHash(on) && m.cleaned && m.answers(Backdrop.floor(w, h))) return null
         }
         if (!online()) throw IOException("offline")
+        run?.hand = true
         return lookup(name, name, mbid, w, h, on, mbid, Pass(emptyList(), HashMap(), OpHost(run), null))?.src
     }
 
@@ -363,6 +418,7 @@ class ArtistArt(
     }
 
     fun offer(text: String, run: HttpRun?): Offered = try {
+        run?.hand = true
         when (val l = PickLink.parse(text, extensions)) {
             PickLink.Unsupported -> Offered.Refused(PickLink.UNSUPPORTED)
             is PickLink.MusicBrainz -> if (active().isEmpty()) Offered.Ok(Offer(ArtPicks.ARTIST, Sources.MUSICBRAINZ, "https://musicbrainz.org/artist/${l.mbid}", l.mbid, null, l.mbid, l.mbid, null)) else mb.artist(l.mbid, run)?.let { a -> Offered.Ok(Offer(ArtPicks.ARTIST, Sources.MUSICBRAINZ, "https://musicbrainz.org/artist/${a.id}", a.id, null, a.id, a.name, null)) }
@@ -376,6 +432,7 @@ class ArtistArt(
     }
 
     fun take(t: Tile, run: HttpRun?): Offered = try {
+        run?.hand = true
         if (t.source == Wikimedia.SOURCE) commons(t.id.removePrefix("File:"), run) else image(t.source, t.full, t.id, t.credit, t.caption, run)
     } catch (e: IOException) {
         Offered.Refused(PickLink.UNREACHABLE)
@@ -399,6 +456,7 @@ class ArtistArt(
         val order = s.order.filter { it in on }.flatMap { extension(it)?.sections ?: listOf(it) }
         out.sections(order)
         if (on.isEmpty()) return
+        run?.hand = true
         val host = OpHost(run)
         val feed = Feed(time.condition())
         val lock = SynchronizedObject()
@@ -695,10 +753,7 @@ class ArtistArt(
             if (l.mbid == null && aged(name, now) != null) return null
         }
         if (!online()) throw IOException("offline")
-        if (k != null) {
-            rested(k)
-            if (busy(mb.server) && stands(name, active())) throw Resting()
-        }
+        if (k != null) rested(k)
         val n = mb.named(name, skip, run)
         val same = n?.same.orEmpty()
         val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles(name) else emptyList()
@@ -737,6 +792,7 @@ class ArtistArt(
     fun again(name: String, w: Int, h: Int, run: HttpRun?): Again? {
         val now = clock()
         val o = aged(name, now)?.takeIf { online() } ?: return null
+        if (synchronized(restLock) { spells.values.any { runs(it) } }) return null
         val asks = Asks(name, songs ?: return null)
         if (!asks.load()) {
             log("art again unread")
@@ -745,6 +801,11 @@ class ArtistArt(
         val id = o.e.mbid
         val on = active()
         val dz = o.e.source == Sources.DEEZER
+        var heard = false
+        fun chosen(): List<String> {
+            heard = true
+            return asks.titles(o.by)
+        }
         fun back() {
             if (cache.mbid(o.by)?.at == -now) cache.putMbid(o.by, id, o.at)
         }
@@ -758,7 +819,8 @@ class ArtistArt(
             cache.putMbid(o.by, id, -now)
             val pass = Pass(emptyList(), HashMap(), OpHost(run), asks)
             val same = if (dz) emptyList() else (mb.named(o.by, emptySet(), run) ?: throw IOException("no answer")).same
-            val titles = if (same.size < 2) emptyList() else asks.titles(o.by)
+            heard = !dz
+            val titles = if (same.size < 2) emptyList() else chosen()
             val one = if (titles.size < 2) id else mb.sole(o.by, same, titles, emptySet(), run, both = true)
             val moved = one.takeIf { it != id }
             val key = if (moved != null && o.by == name) moved else o.e.key
@@ -766,7 +828,7 @@ class ArtistArt(
             val seek = moved != null && !there
             val byId = if (seek) lookup(o.by, name, moved, w, h, on - Sources.DEEZER, key, pass) else null
             val ask = dz || (seek && byId == null && Sources.DEEZER in on)
-            val page = if (ask) deezer.other(o.by, imageId(o.e).takeIf { dz }, { asks.titles(o.by) }, run) else null
+            val page = if (ask) deezer.other(o.by, imageId(o.e).takeIf { dz }, ::chosen, run) else null
             val hit = byId ?: if (page?.picture != true) null else
                 lookup(o.by, name, null, w, h, setOf(Sources.DEEZER), key, pass)
             if (run?.cancelled == true) throw IOException("cancelled")
@@ -786,7 +848,7 @@ class ArtistArt(
             if (run?.cancelled == true) backAfter(e)
             throw e
         } catch (e: IOException) {
-            val stopped = run?.cancelled == true || asks.unread
+            val stopped = run?.cancelled == true || asks.unread || (e is Resting && !heard)
             if (stopped) back()
             log("art again ${if (stopped) "stopped" else "unanswered"}")
             return null
@@ -843,14 +905,16 @@ class ArtistArt(
         fun <T> attempt(block: () -> T): T? = try {
             block()
         } catch (e: IOException) {
+            if (e is Resting && e.stop) throw e
             val was = error
-            val busier = was !is StoreException && was?.let { server(it) } == null && server(e) != null
+            val busier = was != null && was !is StoreException &&
+                if (busy(e)) !busy(was) else server(e) != null && server(was) == null
             if (was == null || (busier && pass.asks?.unread != true)) error = e
             null
         }
         val t = targets()
-        val a = id?.let { attempt { mb.artist(it, host.run) } }
-        val steps = steps(name, id, a, w, h, on, t, host, pass.asks)
+        val a by lazy { id?.let { attempt { mb.artist(it, host.run) } } }
+        val steps = steps(name, id, { a }, w, h, on, t, host, pass.asks)
         for ((source, step) in sources().order.mapNotNull { o -> steps[o]?.let { o to it } }) {
             val candidates = attempt { ranked(source, step().filterNot { stopped(key, it.source, it.id, name = display, moved = pass.asks != null) }.take(MAX_TRIES), t).iterator() } ?: continue
             while (attempt { candidates.hasNext() } == true) {
@@ -884,13 +948,23 @@ class ArtistArt(
         return null
     }
 
-    private fun steps(name: String, id: String?, a: MbArtist?, w: Int, h: Int, on: Set<String>, t: Targets, host: ArtExtension.Host, asks: Asks?) = mapOf<String, (() -> Sequence<Candidate>)?>(
-        Wikimedia.SOURCE to a?.takeIf { Wikimedia.SOURCE in on }?.let { m -> { Backdrop.floor(w, h).let { f -> wikimedia.candidates(m, f.w, f.h, targets = t, run = host.run) }.asSequence() } },
+    private fun steps(
+        name: String, id: String?, a: () -> MbArtist?, w: Int, h: Int, on: Set<String>, t: Targets,
+        host: ArtExtension.Host, asks: Asks?,
+    ) = mapOf<String, (() -> Sequence<Candidate>)?>(
+        Wikimedia.SOURCE to id?.takeIf { Wikimedia.SOURCE in on }?.let {
+            {
+                val f = Backdrop.floor(w, h)
+                a()?.let { wikimedia.candidates(it, f.w, f.h, targets = t, run = host.run) }.orEmpty().asSequence()
+            }
+        },
         Sources.THE_AUDIO_DB to id?.takeIf { Sources.THE_AUDIO_DB in on }?.let { { audioDb.candidates(it, host.run).asSequence() } },
         Sources.FANART_TV to id?.takeIf { Sources.FANART_TV in on }?.let { { fanartTv.candidates(it, host.run).asSequence() } },
-        Sources.DISCOGS to a?.takeIf { Sources.DISCOGS in on }?.let { { discogs.candidates(it, host.run).asSequence() } },
+        Sources.DISCOGS to id?.takeIf { Sources.DISCOGS in on }?.let {
+            { a()?.let { discogs.candidates(it, host.run) }.orEmpty().asSequence() }
+        },
         Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, asks?.let { q -> { q.titles(name) } }, host.run).asSequence() }) else null,
-    ) + extensions.associate { x -> x.source to if (x.source in on) ({ x.candidates(id, a, host) }) else null }
+    ) + extensions.associate { x -> x.source to if (x.source in on) ({ x.candidates(id, a(), host) }) else null }
 
     fun upgradable(e: ArtCache.Entry): Boolean {
         val t = targets()
@@ -926,7 +1000,7 @@ class ArtistArt(
         same(e, t, host)?.let { (c, url, src) -> offer(c, url, src) }
         if (top < 1.0 && e.source in SIZED) {
             val a = e.mbid?.let { mb.artist(it, run) }
-            val step = steps(e.name, e.mbid, a, w, h, setOf(e.source), t, host, null)[e.source]
+            val step = steps(e.name, e.mbid, { a }, w, h, setOf(e.source), t, host, null)[e.source]
             val others = step?.invoke()?.filter { it.id != e.id && !stopped(e.key, it.source, it.id, name = e.name, moved = byName(e)) }?.take(MAX_TRIES)
             var tries = 0
             for (c in ranked(e.source, others ?: emptySequence(), t)) {
@@ -1047,13 +1121,16 @@ class ArtistArt(
     private inline fun <T> optional(run: HttpRun?, get: () -> T): T? = try {
         get()
     } catch (e: IOException) {
-        if (run?.cancelled == true) throw e
+        if (run?.cancelled == true || e is Resting) throw e
         null
     }
 
     companion object {
         const val TTL_MS = 7L * 24 * 3600 * 1000
         private const val DAY_MS = 24L * 3600 * 1000
+        private const val HOUR_MS = 3600L * 1000
+        private const val STOP_MS = 45L * 60 * 1000
+        private val ALL = listOf(60L * 1000, 5L * 60 * 1000, 15L * 60 * 1000)
         private val STEPS = listOf(5L * 60 * 1000, 15L * 60 * 1000, 60L * 60 * 1000)
         const val MAX_TRIES = 4
         const val PICK_W = 360

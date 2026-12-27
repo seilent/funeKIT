@@ -9,6 +9,8 @@ import kotlin.concurrent.Volatile
 
 internal fun serverOf(url: String): String = url.substringAfter("://").takeWhile { it !in "/?#" }.substringAfterLast('@')
 
+internal fun serviceOf(url: String): String = serverOf(url) + if ("?query=" in url) " search" else ""
+
 class HttpDenied(val code: Int, url: String) : IOException("http $code: ${serverOf(url)}") {
     internal val server = serverOf(url)
 }
@@ -21,7 +23,12 @@ class HttpTimeout : IOException("read timed out") {
     internal var server: String? = null
 }
 
-internal class HttpBusy(message: String, val server: String, val ms: Long = 0) : IOException(message)
+internal class HttpBusy(message: String, val server: String, val ms: Long = 0, val all: Boolean = true) :
+    IOException(message) {
+    var key: String? = null
+}
+
+internal class Cut : IOException("cancelled")
 
 class Response(val code: Int, val body: ByteArray, val headers: Map<String, String> = emptyMap()) {
     val text: String get() = body.decodeToString()
@@ -51,6 +58,7 @@ fun interface Http {
 class HttpRun(private val onCall: (String) -> Unit = {}) : SynchronizedObject() {
     @Volatile var cancelled = false
         private set
+    @Volatile internal var hand = false
     private val holds = LinkedHashSet<Hold>()
     private val hooks = ArrayList<() -> Unit>()
     private val waits = HashMap<Cond, Int>()
@@ -106,6 +114,9 @@ class Api(
     private val jitter: () -> Double = { 0.0 },
     private val unread: Boolean = false,
 ) {
+    internal var before: ((String, Boolean) -> Int)? = null
+    internal var after: ((String, Int, Long?) -> Unit)? = null
+
     constructor(
         http: Http,
         userAgent: String,
@@ -138,19 +149,23 @@ class Api(
     private fun send(url: String, run: HttpRun?, call: (String) -> Response): Response? {
         val u = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
         val limiter = gate.limiter(u)
+        var refused = false
         repeat(tries) { attempt ->
-            val wait = limiter.reserve()
-            if (wait > 0) gate.pause(wait, run)
-            run?.call(u)
             val r = try {
+                val wait = limiter.reserve()
+                if (wait > 0) gate.pause(wait, run)
+                run?.call(u)
                 gate.call(u, run) { call(u) }
             } catch (e: HttpTimeout) {
                 e.server = serverOf(u)
                 throw e
+            } catch (e: IOException) {
+                throw if (refused && after != null && run?.cancelled == true) Cut() else e
             }
             when {
                 r.code in 200..299 -> return r
                 r.code == 503 || r.code == 429 -> {
+                    refused = true
                     val after = r.headers["retry-after"]?.trim()?.toLongOrNull()?.times(1000)
                     if (after != null && after > maxRetryAfterMs) {
                         throw HttpBusy("retry after ${after / 1000} s: ${serverOf(u)}", serverOf(u), after)
@@ -160,18 +175,40 @@ class Api(
                 r.code == 401 || r.code == 403 -> throw HttpDenied(r.code, u)
                 unread && r.code in 400..499 -> throw HttpUnread(r.code, u)
                 r.code in 100..499 -> return null
-                else -> throw HttpBusy("http ${r.code}: ${serverOf(u)}", serverOf(u))
+                else -> {
+                    val all = r.code == 502 || r.code == 504
+                    throw HttpBusy("http ${r.code}: ${serverOf(u)}", serverOf(u), all = all)
+                }
             }
         }
         throw HttpBusy("busy after $tries tries: ${serverOf(u)}", serverOf(u))
     }
 
-    fun json(url: String, run: HttpRun?): J? = get(url, run)?.let {
-        try {
-            J.parse(it.text)
-        } catch (e: IllegalArgumentException) {
-            throw IOException("${e.message}: ${serverOf(url)}")
+    fun json(url: String, run: HttpRun?): J? = json(url, run) {}
+
+    internal fun json(url: String, run: HttpRun?, check: (J) -> Unit): J? {
+        val key = serviceOf(url)
+        val woke = before?.invoke(key, run?.hand == true) ?: 0
+        val j = try {
+            get(url, run)?.let { parse(it, url) }?.also(check)
+        } catch (e: HttpBusy) {
+            if (e.all) {
+                e.key = key
+                after?.invoke(key, woke, e.ms)
+            }
+            throw e
+        } catch (e: Cut) {
+            after?.invoke(key, woke, 0)
+            throw e
         }
+        after?.invoke(key, woke, null)
+        return j
+    }
+
+    private fun parse(r: Response, url: String): J = try {
+        J.parse(r.text)
+    } catch (e: IllegalArgumentException) {
+        throw IOException("${e.message}: ${serverOf(url)}")
     }
 
     companion object {

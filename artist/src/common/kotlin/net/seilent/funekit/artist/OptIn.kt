@@ -117,10 +117,10 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
 
     fun placeholder(src: ByteArray): Boolean = ArtCache.sha256(src) in placeholders
 
-    fun search(name: String, run: HttpRun?): List<J> = api.json(artists(name), run)?.get("data")?.list ?: emptyList()
+    fun search(name: String, run: HttpRun?): List<J> = list(artists(name), run)
 
     fun candidates(name: String, titles: (() -> List<String>)?, run: HttpRun?): List<Candidate> {
-        val same = same(name, if (titles == null) search(name, run) else list(artists(name), run))
+        val same = same(name, search(name, run))
         val one = titles?.let { sole(name, same, it, run) }
         return (one?.let { listOf(it) } ?: same).mapNotNull { picture(it, "picture_xl") }.map { Candidate(it, Sources.DEEZER) }
     }
@@ -148,11 +148,9 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
 
     private fun list(url: String, run: HttpRun?): List<J> = data(url, run).orEmpty()
 
-    private fun data(url: String, run: HttpRun?): List<J>? {
-        val r = api.json(url, run) ?: return null
+    private fun data(url: String, run: HttpRun?): List<J>? = api.json(url, run) { r ->
         r["error"]["code"].long?.let { if (it in BUSY) throw HttpBusy("deezer error $it", serverOf(url)) }
-        return r["data"].takeIf { it.exists }?.list
-    }
+    }?.get("data")?.takeIf { it.exists }?.list
 
     private fun sole(name: String, same: List<J>, titles: () -> List<String>, run: HttpRun?): J? {
         if (same.mapNotNull { it["id"].long }.distinct().size < 2) return null
