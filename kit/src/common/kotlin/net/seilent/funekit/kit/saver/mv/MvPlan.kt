@@ -8,6 +8,7 @@ import net.seilent.funekit.fxMul
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.saver.BITS
 import net.seilent.funekit.kit.saver.HALF
+import net.seilent.funekit.kit.saver.LATIN_END
 import net.seilent.funekit.kit.saver.SUB
 import net.seilent.funekit.kit.saver.SaverBreaks
 import net.seilent.funekit.kit.saver.SaverWords
@@ -15,10 +16,16 @@ import net.seilent.funekit.kit.saver.Utf8Next
 import net.seilent.funekit.kit.saver.blankCp
 import net.seilent.funekit.kit.saver.cjkCp
 import net.seilent.funekit.kit.saver.cjkStop
+import net.seilent.funekit.kit.saver.latinCp
+import net.seilent.funekit.kit.saver.letterCp
 import net.seilent.funekit.kit.saver.markCp
 import net.seilent.funekit.kit.saver.ms
+import net.seilent.funekit.kit.saver.openCp
+import net.seilent.funekit.kit.saver.pauseCp
 import net.seilent.funekit.kit.saver.phraseCp
+import net.seilent.funekit.kit.saver.quoteCp
 import net.seilent.funekit.kit.saver.rnd
+import net.seilent.funekit.kit.saver.rtl
 import net.seilent.funekit.kit.saver.stopCp
 import net.seilent.funekit.kit.saver.stripped
 import net.seilent.funekit.kit.saver.utf8
@@ -35,6 +42,15 @@ private const val KATAKANA_EXT = 0x31F0
 private const val KATAKANA_EXT_END = 0x31FF
 private const val HALF_KANA = 0xFF66
 private const val HALF_KANA_END = 0xFF9F
+private const val GREEK = 0x370
+private const val CYRILLIC_END = 0x52F
+private const val LATIN_EXT = 0x1E00
+private const val GREEK_EXT_END = 0x1FFF
+private const val SIGNS = 0x2000
+private const val HYPHEN = 0x2010
+private const val APOSTROPHE = 0x2019
+private const val EN_DASH = 0x2013
+private const val EM_DASH = 0x2014
 private const val RUN_MIN = 2
 private const val SPLIT_MIN = 4
 private const val TWO = 2
@@ -125,7 +141,54 @@ internal fun mvNorm(v: String): String {
     return o.toString()
 }
 
-internal fun mvCut(s: String, br: SaverBreaks): Int {
+private fun greekCp(c: Int): Boolean = c in GREEK..CYRILLIC_END || c in LATIN_EXT..GREEK_EXT_END
+
+private fun wordCp(c: Int): Boolean = latinCp(c) || greekCp(c)
+
+private fun otherCp(c: Int): Boolean = c > LATIN_END && !greekCp(c) && !cjkCp(c) && letterCp(c)
+
+private fun signCp(c: Int): Boolean = c in ARROWS..ARROWS_END || c in PICTS..PICTS_END
+
+private fun dashCp(c: Int): Boolean = c == '-'.code || c == HYPHEN || c == EN_DASH || c == EM_DASH || c == '/'.code
+
+internal fun mvWhole(s: String): Boolean {
+    val bidi = rtl(s)
+    var i = 0
+    while (i < s.length) {
+        val c = s.codeAt(i)
+        i += charCount(c)
+        if (cjkCp(c) || (!bidi && otherCp(c) && c !in SIGNS..ARROWS_END && c !in PICTS..PICTS_END)) return false
+    }
+    return true
+}
+
+internal fun mvBreak(back: Int, prev: Int, c: Int, bidi: Boolean): Boolean {
+    if (blankCp(prev) || cjkStop(prev) || cjkCp(prev) != cjkCp(c)) return true
+    if (stopCp(prev) && (openCp(c) || signCp(c))) return true
+    if ((pauseCp(prev) || (prev == '.'.code && back == '.'.code)) && (wordCp(c) || (bidi && otherCp(c)))) return true
+    return dashCp(prev) && wordCp(back) && wordCp(c)
+}
+
+internal fun mvBack(back: Int, prev: Int, c: Int): Int = if (dashCp(prev) && dashCp(c)) back else prev
+
+private fun inkCp(c: Int, bidi: Boolean): Boolean = wordCp(c) || digitCp(c) || (bidi && otherCp(c))
+
+private fun digitCp(c: Int): Boolean = c in '0'.code..'9'.code
+
+private fun apostropheCp(c: Int): Boolean = c == '\''.code || c == APOSTROPHE
+
+internal fun mvSplit(back: Int, prev: Int, c: Int, next: Int, bidi: Boolean): Boolean {
+    if (inkCp(c, bidi)) {
+        val number = (prev == ','.code || prev == '.'.code || prev == ':'.code) && digitCp(back) && digitCp(c)
+        val opener = quoteCp(prev) && (back == 0 || blankCp(back) || openCp(back))
+        val initials = prev == '.'.code && next == '.'.code && wordCp(back) && wordCp(c)
+        return inkCp(prev, bidi) || (apostropheCp(prev) && inkCp(back, bidi)) || number || opener || initials
+    }
+    if (blankCp(prev) || openCp(c) || signCp(c)) return false
+    return !quoteCp(c) || !inkCp(next, bidi) || (apostropheCp(c) && inkCp(prev, bidi))
+}
+
+internal fun mvCut(s: String, br: SaverBreaks, whole: Boolean, bidi: Boolean): Pair<Int, Boolean> {
     val b = utf8(s)
     var best = 0
     var word = 0
@@ -133,6 +196,7 @@ internal fun mvCut(s: String, br: SaverBreaks): Int {
     var cost = Long.MAX_VALUE
     var close = Long.MAX_VALUE
     var near = Long.MAX_VALUE
+    var back = 0
     var prev = 0
     var prevCjk = false
     val o = Utf8Next(0, 0)
@@ -153,16 +217,19 @@ internal fun mvCut(s: String, br: SaverBreaks): Int {
                 close = d
                 word = at
             }
-            val edge = blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk
+            val edge = if (whole) mvBreak(back, prev, c, bidi)
+            else blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk
             if (edge && d < cost) {
                 cost = d
                 best = at
             }
         }
+        if (whole && markCp(c)) continue
+        back = mvBack(back, prev, c)
         prev = c
         prevCjk = cjk
     }
-    return if (best != 0) best else if (word != 0) word else mid
+    return (if (best != 0) best else if (word != 0) word else mid) to (best != 0)
 }
 
 internal fun mvBytes(t: String): IntArray {

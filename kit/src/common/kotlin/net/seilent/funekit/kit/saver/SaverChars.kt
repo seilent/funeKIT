@@ -45,6 +45,8 @@ private const val BRACKET = 0x5B
 private const val GRAVE = 0x60
 private const val BRACE = 0x7B
 private const val TILDE = 0x7E
+private const val LATIN = 0xC0
+internal const val LATIN_END = 0x24F
 private const val TIMES = 0xD7
 private const val DIVIDE = 0xF7
 private const val PUNCT = 0x2000
@@ -143,6 +145,9 @@ internal fun letterCp(c: Int): Boolean {
         c != KATAKANA_DOT && c !in VERT..VERT_END && c !in COMPAT..COMPAT_END && c !in FULL_EXCL..FULL_SLASH &&
         c !in FULL_COLON..FULL_AT && c !in FULL_BRACKET..FULL_GRAVE && c !in FULL_BRACE..HALF_DOT
 }
+
+internal fun latinCp(c: Int): Boolean =
+    c in 'A'.code..'Z'.code || c in 'a'.code..'z'.code || (c in LATIN..LATIN_END && c != TIMES && c != DIVIDE)
 
 internal fun cjkCp(c: Int): Boolean =
     c in CJK_JAMO..CJK_JAMO_END || c in CJK_RADICAL..CJK_UNIFIED_END || c in CJK_HANGUL..CJK_HANGUL_END ||
@@ -264,8 +269,17 @@ internal fun leadCp(c: Int): Boolean =
         c in QUOTE..QUOTE_END || c in ANGLE..LENTICULAR_END || c == FULL_PAREN || c == FULL_PAREN_END || c == NOTE
 
 internal fun stopCp(c: Int): Boolean =
-    c == ','.code || c == '.'.code || c == ';'.code || c == ':'.code || c == '?'.code || c == '!'.code || c == '"'.code ||
-        c == '\''.code || c == GUILLEMET_OPEN || c == GUILLEMET_CLOSE || c in QUOTE..QUOTE_END || c == ELLIPSIS
+    c == ','.code || c == '.'.code || c == ';'.code || c == ':'.code || c == '?'.code || c == '!'.code || quoteCp(c) ||
+        c == ELLIPSIS
+
+internal fun quoteCp(c: Int): Boolean =
+    c == '"'.code || c == '\''.code || c == GUILLEMET_OPEN || c == GUILLEMET_CLOSE || c in QUOTE..QUOTE_END
+
+internal fun pauseCp(c: Int): Boolean =
+    c == ','.code || c == ';'.code || c == ':'.code || c == '?'.code || c == '!'.code || c == ELLIPSIS
+
+internal fun openCp(c: Int): Boolean =
+    c == '('.code || c == '['.code || c == '{'.code || c == INV_EXCL || c == INV_QUEST
 
 internal fun cjkStop(c: Int): Boolean =
     c == IDEO_COMMA || c == IDEO_STOP || c in CORNER..CORNER_END || c == FULL_EXCL || c == FULL_COMMA || c == FULL_STOP ||

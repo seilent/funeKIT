@@ -69,10 +69,10 @@ private const val VIEW_TINY = 1e-6
 private const val HALF_TURN = 180.0
 private const val TWO = 2
 private const val DOTS = "…"
-private const val ARROWS = 0x2190
-private const val ARROWS_END = 0x2BFF
-private const val PICTS = 0x1F000
-private const val PICTS_END = 0x1FAFF
+internal const val ARROWS = 0x2190
+internal const val ARROWS_END = 0x2BFF
+internal const val PICTS = 0x1F000
+internal const val PICTS_END = 0x1FAFF
 private const val FULL_DIGIT = 0xFF10
 private const val FULL_LATIN_END = 0xFF5A
 private const val SUB_RUN = 8
@@ -278,7 +278,15 @@ private inline fun partition(n: Int, holds: (Int) -> Boolean): Int {
     return lo
 }
 
-internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy<SaverBreaks>, width: Int, out: ArrayList<MvRow>): Boolean {
+internal fun mvRows(
+    glyphs: SaverGlyphs,
+    st: SaverStyle,
+    s: String,
+    breaks: Lazy<SaverBreaks>,
+    width: Int,
+    whole: Boolean,
+    out: ArrayList<MvRow>,
+): Boolean {
     out.clear()
     val b = utf8(s)
     val wide = width.toLong() * SUB
@@ -293,10 +301,10 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
             out += MvRow(0, all)
             return true
         }
-        val cut = mvCut(s, breaks.value)
+        val (cut, edged) = mvCut(s, breaks.value, whole, whole && rtl(s))
         var fit = row(0, cut)
         fit = row(cut, b.size) && fit
-        if (fit) return fit
+        if (fit) return edged || !whole
         out.clear()
     }
     val br = breaks.value
@@ -326,6 +334,7 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
             any.clear()
             word.clear()
             edge.clear()
+            var back = 0
             var prev = 0
             var next = 0
             var prevCjk = false
@@ -344,27 +353,56 @@ internal fun mvRows(glyphs: SaverGlyphs, st: SaverStyle, s: String, breaks: Lazy
                 if (q > b0 && !blankCp(c) && !markCp(c) && br.letter[q]) {
                     any += q
                     if (br.word[q]) word += q
-                    if (blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk) edge += q
+                    if (whole) {
+                        if (mvBreak(back, prev, c, bidi)) edge += q
+                    } else if (blankCp(prev) || phraseCp(prev) || cjkStop(prev) || stopCp(prev) || cjk != prevCjk) edge += q
                 }
                 if (q == b0) next = p
+                if (whole && markCp(c)) continue
+                back = mvBack(back, prev, c)
                 prev = c
                 prevCjk = cjk
             }
             val start = b0
             val inAt = partition(any.size) { holds(start, any[it]) }
             var b1 = max(next, b0 + 1)
+            var edged = false
             if (inAt > 0) {
                 b1 = any[inAt - 1]
                 val e = partition(edge.size) { edge[it] <= any[inAt - 1] }
                 val w = partition(word.size) { word[it] <= any[inAt - 1] }
                 if (e > 0) b1 = edge[e - 1] else if (w > 0) b1 = word[w - 1]
+                edged = e > 0
             }
-            fit = row(b0, b1) && fit
+            fit = row(b0, b1) && (edged || !whole) && fit
             b0 = b1
             while (b0 < pe && (b[b0].toInt() and BYTE) <= SPACE) b0++
         }
     }
     return fit
+}
+
+private fun mvTorn(s: String, rows: List<MvRow>, bidi: Boolean): Boolean {
+    val b = utf8(s)
+    val o = Utf8Next(0, 0)
+    var k = 1
+    var back = 0
+    var prev = 0
+    while (k < rows.size && o.at < b.size) {
+        val at = o.at
+        utf8Next(b, at, o)
+        val c = o.cp
+        if (at == rows[k].b) {
+            val n = Utf8Next(0, o.at)
+            while (n.at < b.size && (n.cp == 0 || markCp(n.cp))) utf8Next(b, n.at, n)
+            if (mvSplit(back, prev, c, n.cp, bidi)) return true
+            k++
+        }
+        if (markCp(c)) continue
+        back = mvBack(back, prev, c)
+        prev = c
+    }
+    return false
 }
 
 internal fun mvDots(glyphs: SaverGlyphs, st: SaverStyle, t: String, width: Int): GlyphRun {
@@ -720,15 +758,16 @@ internal fun mvLay(
     val kindY = rnd(fxMul(if (kind == MvKind.Big) bigY else smallY, f.h.toLong() shl BITS))
     val below = if (sub.isEmpty()) 0 else sp
     fun split(r: List<MvRow>): Boolean = r.size > 1 && r.any { breaks.value.split.getOrElse(it.b) { false } }
-    fun layRows(wide: Int) {
+    fun layRows(wide: Int, words: Boolean): Boolean {
+        val end = if (words) cols else sizes.size
         var held = vert
         cut = false
         var k = 0
         var chose = 0
-        while (!held && k < sizes.size) {
+        while (!held && k < end) {
             chose = k
             st = style(f.textPx(sizes[k]), ja)
-            val tall = if (mvRows(glyphs, st, main, breaks, wide, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
+            val tall = if (mvRows(glyphs, st, main, breaks, wide, words, rows)) rows.size * pitchOf(st.px) else Int.MAX_VALUE
             held = if (k < big) rows.size <= bigRows && tall <= band else tall <= room
             k++
         }
@@ -737,7 +776,7 @@ internal fun mvLay(
             while (q <= big && q < sizes.size) {
                 val at = style(f.textPx(sizes[q]), ja)
                 val next = ArrayList<MvRow>()
-                val tall = if (mvRows(glyphs, at, main, breaks, wide, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
+                val tall = if (mvRows(glyphs, at, main, breaks, wide, words, next)) next.size * pitchOf(at.px) else Int.MAX_VALUE
                 if ((if (q < big) next.size <= bigRows && tall <= band else tall <= room) && ok(next, tall)) {
                     chose = q
                     st = at
@@ -760,13 +799,16 @@ internal fun mvLay(
             rows += MvRow(last.b, mvDots(glyphs, st, bytesOf(utf8(main), last.b, utf8(main).size), wide))
             cut = true
         }
+        return held
     }
-    layRows(across)
     var narrow = true
-    if (!vert && kind == MvKind.Small && rows.size > SMALL_ROWS && across < width) {
-        layRows(width)
-        narrow = false
+    fun tryRows(words: Boolean): Boolean {
+        val held = layRows(across, words)
+        narrow = vert || kind != MvKind.Small || rows.size <= SMALL_ROWS || across >= width
+        return if (narrow) held else layRows(width, words)
     }
+    tryRows(false)
+    if (!vert && mvWhole(main) && mvTorn(main, rows, rtl(main)) && !tryRows(true)) tryRows(false)
     val pitch = pitchOf(st.px)
     val g = s.g
     g.clear()

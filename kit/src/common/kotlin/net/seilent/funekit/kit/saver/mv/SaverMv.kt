@@ -89,7 +89,7 @@ private class MvPlanJob(val w: SaverWords?, val walk: MvWalk, val landed: Long) 
                 if (gone) return
                 val w64 = glyphs.run(st, w.lines[k]).width64
                 wide64[k] = w64
-                rows[k] = if (w64 <= width * SUB) 1 else if (mvRows(glyphs, st, w.lines[k], lazyOf(saverBreaks(w.lines[k])), width, laid)) laid.size else -1
+                rows[k] = if (w64 <= width * SUB) 1 else if (mvRows(glyphs, st, w.lines[k], lazyOf(saverBreaks(w.lines[k])), width, whole = false, laid)) laid.size else -1
             }
             if (gone) return
             val ladder = mvSizes(f, true)
