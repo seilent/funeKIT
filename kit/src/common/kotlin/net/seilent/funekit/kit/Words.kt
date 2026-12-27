@@ -42,7 +42,11 @@ class WordRun(val layout: TextLayoutResult, val x: Float, val dx: Float, val dy:
 
 class WordSeg(val word: Int, val x64: Int)
 
-class Stretch internal constructor(val from: Float, val to: Float)
+class Stretch internal constructor(private val from: Float, private val to: Float) {
+    fun left(x: Float, box: Rect): Float = box.edge(x + from)
+
+    fun right(x: Float, box: Rect): Float = box.edge(x + to)
+}
 
 class Word(
     val text: String,
@@ -684,7 +688,7 @@ fun glyphInks(text: String, role: Role, style: TextStyle, fonts: FontFamily.Reso
     return out
 }
 
-internal fun Word.box(x: Float, baseline: Float): Rect {
+fun Word.box(x: Float, baseline: Float): Rect {
     var left = if (inked) x + inkLeft else Float.POSITIVE_INFINITY
     var top = if (inked) baseline + inkTop else Float.POSITIVE_INFINITY
     var right = if (inked) x + inkRight else Float.NEGATIVE_INFINITY
@@ -722,8 +726,8 @@ fun DrawScope.word(w: Word, x: Float, baseline: Float, color: Color, alpha: Floa
     val box = w.box(x, baseline)
     var at = box.left
     for (s in w.joined) {
-        val from = box.edge(x + s.from)
-        val to = box.edge(x + s.to)
+        val from = s.left(x, box)
+        val to = s.right(x, box)
         between(at, from, box) { letters(w, x, baseline, color, alpha) }
         between(from, to, box) { once(w, x, baseline, color.copy(alpha = 1f), a, box) }
         at = to

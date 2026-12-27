@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -11,15 +12,19 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import net.seilent.funekit.core.Host
 import net.seilent.funekit.core.JvmSys
+import net.seilent.funekit.kit.AndroidLights
 import net.seilent.funekit.kit.AndroidWords
+import net.seilent.funekit.kit.Lights
 import net.seilent.funekit.kit.WordMetrics
 import net.seilent.funekit.kit.art.AndroidRaster
 import net.seilent.funekit.kit.art.Art
@@ -122,4 +127,10 @@ private class AndroidParts : KitParts {
     override fun saverRandom(seed: Int): SaverRandom = AndroidSaverRandom(seed)
 
     override fun tilt(values: FloatArray): Tilt = AndroidTilt(values)
+
+    @Composable
+    override fun lights(n: Int): Lights? {
+        val view = LocalView.current
+        return remember(view, n) { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) AndroidLights(view, n) else null }
+    }
 }

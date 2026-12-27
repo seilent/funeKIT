@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.text.font.FontFamily
 import kotlinx.coroutines.flow.Flow
+import net.seilent.funekit.kit.Lights
 import net.seilent.funekit.kit.WordMetrics
 import net.seilent.funekit.kit.art.Art
 import net.seilent.funekit.kit.art.Raster
@@ -54,6 +55,9 @@ internal interface KitParts {
     fun saverPainter(): SaverPainter
     fun saverRandom(seed: Int): SaverRandom
     fun tilt(values: FloatArray): Tilt
+
+    @Composable
+    fun lights(n: Int): Lights? = null
 }
 
 object Kit {

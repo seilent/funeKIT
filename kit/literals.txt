@@ -195,6 +195,8 @@ net/seilent/funekit/kit/JumpGrid.kt SPLIT 2f fx a grid wider than its board's ca
 net/seilent/funekit/AndroidKit.kt MB 1048576 platform ActivityManager.getMemoryClass bytes per MB: ActivityManager.getMemoryClass is in MB and the art cache is sized in bytes
 net/seilent/funekit/AndroidKit.kt SHARE 16 FB FB-lit-7 icons and software covers share one sixteenth of the memory class, the launcher icon budget
 net/seilent/funekit/AndroidKit.kt LOW_RAM_SHARE 32 FB FB-lit-8 a low RAM device gives icons and software covers one 32nd of the memory class
+net/seilent/funekit/kit/AndroidLights.kt FULL 255 platform RenderNode.setAlpha a light is a byte, and 255 is the whole light, which draws with no filter
+net/seilent/funekit/kit/AndroidLights.kt HALF 0.5f platform RenderNode.setAlpha the alpha is cut to a byte and not rounded, so half a step more gives the byte that was asked for
 net/seilent/funekit/kit/art/AndroidRaster.kt PIX_BYTES 4 platform Bitmap.getPixels the cover key hashes four bytes for each ARGB_8888 pixel int getPixels answers
 net/seilent/funekit/kit/art/AndroidRaster.kt CRC_SHIFT 32 fos player/ui/app.cpp:32809 the cover key holds the pixel crc in its high 32 bits (funeOS cover_pic_ = c << 32 | w << 16 | h)
 net/seilent/funekit/kit/art/AndroidRaster.kt SIDE_SHIFT 16 fos player/ui/app.cpp:32809 the cover key holds the tile width above its height (funeOS cover_pic_ = c << 32 | w << 16 | h)
