@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -604,7 +605,9 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                             LyricView.Blank -> {}
                             LyricView.Plain -> if (ink.plainOf(up)) npLyricPlain(g, m, ink, plainFrame, alpha())
                             is LyricView.Column -> {
-                                val lit = last.lit as? LyricView.Column ?: v
+                                val was = last.lit as? LyricView.Column ?: v
+                                val back = live && was.at != LYRIC_WHOLE && !last.seen && visible()
+                                val lit = if (back) Snapshot.withoutReadObservation { was.lit(np, ink, now()) } else was
                                 val rows = ink.drawn(lit)
                                 val stands = live && last.stands && alpha() == 1f
                                 lyricRows(rows, alpha(), lit.at, rise?.takeIf { it.record(this, ink, lit, rows, stands) })
