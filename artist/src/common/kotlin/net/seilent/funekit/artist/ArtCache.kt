@@ -30,7 +30,7 @@ class ArtCache(private val dir: String) : SynchronizedObject() {
     class Miss(val at: Long, val sources: Set<String>, val keyHash: String = "", val cleaned: Boolean = false, val floor: Size? = null, val kept: Map<String, String> = emptyMap()) {
         fun answers(f: Size) = floor == null || (floor.w <= f.w && floor.h <= f.h)
     }
-    class Looked(val mbid: String?, val at: Long)
+    class Looked(val mbid: String?, val at: Long, val rule: Int = 0)
     class Usage(val photos: Int, val bytes: Long)
     class Full(val crc: Long, val w: Int, val h: Int, val encode: String, val focus: Pair<Int, Int>?, val copy: Boolean)
     private class Listing(val entries: List<Entry>, val folds: List<String>, val byMbid: Map<String, List<Int>>)
@@ -45,18 +45,18 @@ class ArtCache(private val dir: String) : SynchronizedObject() {
         synchronized(this) {
             val k = Names.fold(name)
             if (k == KANA || k == SONGS) return null
-            val v = nameMap()[k] ?: return null
-            val at = v.substringBefore(' ').toLongOrNull() ?: return null
-            return Looked(Names.mbid(v.substringAfter(' ', "")), at)
+            val v = nameMap()[k]?.split(' ') ?: return null
+            val at = v[0].toLongOrNull() ?: return null
+            return Looked(Names.mbid(v.getOrNull(1)), at, v.getOrNull(2)?.toIntOrNull() ?: 0)
         }
     }
 
-    fun putMbid(name: String, mbid: String?, at: Long) {
+    fun putMbid(name: String, mbid: String?, at: Long, rule: Int = this.mbid(name)?.rule ?: 0) {
         synchronized(this) {
             val k = Names.fold(name)
             if (k == KANA || k == SONGS) return
             val p = nameMap()
-            p[k] = "$at ${mbid ?: ""}".trim()
+            p[k] = if (rule == 0) "$at ${mbid ?: ""}".trim() else "$at ${mbid ?: "-"} $rule"
             save(names, p)
         }
     }

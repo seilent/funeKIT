@@ -119,17 +119,24 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
 
     fun search(name: String, run: HttpRun?): List<J> = list(artists(name), run)
 
-    fun candidates(name: String, titles: (() -> List<String>)?, run: HttpRun?): List<Candidate> {
+    fun candidates(
+        name: String, titles: (() -> List<String>)?, run: HttpRun?, shared: Boolean = false, moved: Boolean = false,
+    ): List<Candidate> {
         val same = same(name, search(name, run))
-        val one = titles?.let { sole(name, same, it, run) }
-        return (one?.let { listOf(it) } ?: same).mapNotNull { picture(it, "picture_xl") }.map { Candidate(it, Sources.DEEZER) }
+        val one = titles?.let { sole(name, same, it, shared, run) }
+        return (one?.let { listOf(it) } ?: same.takeIf { !moved }.orEmpty())
+            .mapNotNull { picture(it, "picture_xl") }.map { Candidate(it, Sources.DEEZER) }
     }
 
-    internal fun other(name: String, image: String?, titles: () -> List<String>, run: HttpRun?): Other? {
+    internal fun other(
+        name: String, image: String?, titles: () -> List<String>, shared: Boolean, run: HttpRun?,
+    ): Other? {
         val same = same(name, data(artists(name), run) ?: throw IOException("no answer"))
-        val one = sole(name, same, titles, run) ?: return null
+        val one = sole(name, same, titles, shared, run) ?: return null
         val id = one["id"].long
-        val shown = same.filter { a -> picture(a, "picture_xl")?.let { ImageIds.of(Sources.DEEZER, it) } == image }
+        fun kept(a: J) = image != null && picture(a, "picture_xl")?.let { ImageIds.of(Sources.DEEZER, it) } == image
+        if (kept(one)) return null
+        val shown = same.filter(::kept)
         if (image != null && shown.ifEmpty { same.take(1) }.any { it["id"].long == id }) return null
         val bare = image != null && shown.isNotEmpty() &&
             one["picture_xl"].str?.let { "/artist//" in it || standIn(it) } == true
@@ -152,8 +159,8 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
         r["error"]["code"].long?.let { if (it in BUSY) throw HttpBusy("deezer error $it", serverOf(url)) }
     }?.get("data")?.takeIf { it.exists }?.list
 
-    private fun sole(name: String, same: List<J>, titles: () -> List<String>, run: HttpRun?): J? {
-        if (same.mapNotNull { it["id"].long }.distinct().size < 2) return null
+    private fun sole(name: String, same: List<J>, titles: () -> List<String>, shared: Boolean, run: HttpRun?): J? {
+        if (!shared && same.mapNotNull { it["id"].long }.distinct().size < 2) return null
         titles().forEachIndexed { i, t -> proven(name, same, t, i + 1, run)?.let { return it } }
         return null
     }
@@ -162,11 +169,12 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
         val want = Namesake.name(name)
         val url = "$base/search?q=${Api.enc("${name.trim()} $title")}"
         val key = Namesake.key(title)
+        val ids = same.mapNotNull { it["id"].long }
+        fun named(s: String?) = Namesake.name(s) == want || Namesake.name(s?.replace(LAND, "")) == want
         val a = proofs.of(url, n) {
-            list(url, run).filter { Namesake.name(it["artist"]["name"].str) == want }
+            list(url, run).filter { it["artist"]["id"].long in ids || named(it["artist"]["name"].str) }
                 .filter { Namesake.key(it["title"].str) == key || Namesake.key(it["title_short"].str) == key }
-                .map { it["artist"] }.distinctBy { it["id"].long }
-                .let { l -> same(name, l).singleOrNull() ?: l.singleOrNull() }
+                .map { it["artist"] }.distinctBy { it["id"].long }.singleOrNull()
                 ?.takeIf { it["id"].exists }
         } ?: return null
         return same.firstOrNull { it["id"].long == a["id"].long } ?: a
@@ -183,6 +191,7 @@ class Deezer(private val api: Api, val placeholders: Set<String> = PLACEHOLDERS,
         const val REAL = 1500
         private val BUSY = setOf(4L, 700L)
         private val SIDE = Regex("/\\d+x\\d+-")
+        private val LAND = Regex("\\s*[(\\uFF08][A-Z]{2,3}[)\\uFF09]\\s*$")
 
         fun resizable(url: String): Boolean = SIDE.containsMatchIn(url)
 

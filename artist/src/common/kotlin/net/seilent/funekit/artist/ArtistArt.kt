@@ -759,9 +759,13 @@ class ArtistArt(
         val titles = if (asks == null || same.size < 2) null else if (active().any { it != Sources.DEEZER }) asks.titles(name) else emptyList()
         val one = if (titles.isNullOrEmpty()) null else mb.sole(name, same, titles, skip, run)
         val id = one ?: n?.id
-        cache.putMbid(name, id, if (titles != null && titles.size < 2 && one == null) 0 else now)
+        val rule = if (one != null && one != n?.id) 2 else cache.mbid(name)?.takeIf { it.mbid == id }?.rule ?: 0
+        cache.putMbid(name, id, if (titles != null && titles.size < 2 && one == null) 0 else now, rule)
         return id
     }
+
+    private fun asked(name: String): Boolean =
+        blocks.went("name:${Names.fold(name)}", Namesake.name(name)).isNotEmpty()
 
     private fun aged(name: String, now: Long): Aged? {
         if (songs == null) return null
@@ -828,7 +832,8 @@ class ArtistArt(
             val seek = moved != null && !there
             val byId = if (seek) lookup(o.by, name, moved, w, h, on - Sources.DEEZER, key, pass) else null
             val ask = dz || (seek && byId == null && Sources.DEEZER in on)
-            val page = if (ask) deezer.other(o.by, imageId(o.e).takeIf { dz }, ::chosen, run) else null
+            val image = imageId(o.e).takeIf { dz }
+            val page = if (ask) deezer.other(o.by, image, ::chosen, asked(o.by), run) else null
             val hit = byId ?: if (page?.picture != true) null else
                 lookup(o.by, name, null, w, h, setOf(Sources.DEEZER), key, pass)
             if (run?.cancelled == true) throw IOException("cancelled")
@@ -963,7 +968,12 @@ class ArtistArt(
         Sources.DISCOGS to id?.takeIf { Sources.DISCOGS in on }?.let {
             { a()?.let { discogs.candidates(it, host.run) }.orEmpty().asSequence() }
         },
-        Sources.DEEZER to if (Sources.DEEZER in on) ({ deezer.candidates(name, asks?.let { q -> { q.titles(name) } }, host.run).asSequence() }) else null,
+        Sources.DEEZER to if (Sources.DEEZER in on) ({
+            deezer.candidates(
+                name, asks?.let { q -> { q.titles(name) } }, host.run,
+                shared = asks != null && asked(name), moved = asks != null && cache.mbid(name)?.rule == 2,
+            ).asSequence()
+        }) else null,
     ) + extensions.associate { x -> x.source to if (x.source in on) ({ x.candidates(id, a(), host) }) else null }
 
     fun upgradable(e: ArtCache.Entry): Boolean {
