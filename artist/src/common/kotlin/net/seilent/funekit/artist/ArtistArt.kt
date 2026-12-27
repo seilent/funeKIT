@@ -49,7 +49,7 @@ class ArtistArt(
 
     class Again(val gone: ArtCache.Entry? = null, val crcs: Set<Long> = emptySet())
 
-    private class Aged(val e: ArtCache.Entry, val by: String, val at: Long)
+    private class Aged(val e: ArtCache.Entry, val by: String, val at: Long, val old: Boolean)
 
     private class Rest(val server: String, val all: Boolean, val step: Int?, val until: Long, val spell: Spell? = null)
 
@@ -785,8 +785,10 @@ class ArtistArt(
         val l = cache.mbid(by)
         if (l?.mbid != e.mbid) return null
         val at = l?.at ?: 1L
-        val once = e.source == Sources.DEEZER && l?.rule == 0 && asked(by)
-        return Aged(e, by, at).takeIf { if (at < 0) now + at >= TTL_MS else once || at in 1L until since }
+        val old = at in 1L until since || e.at < since
+        val once = e.source == Sources.DEEZER && l?.rule == 0 &&
+            (asked(by) || (old && l.at == 0L && l.mbid != null))
+        return Aged(e, by, at, old).takeIf { if (at < 0) now + at >= TTL_MS else once || at in 1L until since }
     }
 
     fun old(name: String): Boolean = try {
@@ -827,16 +829,20 @@ class ArtistArt(
             if (run?.cancelled == true) throw IOException("cancelled")
             cache.putMbid(o.by, id, -now)
             val pass = Pass(emptyList(), HashMap(), OpHost(run), asks)
-            val same = if (dz) emptyList() else (mb.named(o.by, emptySet(), run) ?: throw IOException("no answer")).same
-            heard = !dz
+            val byMb = !dz || (id != null && o.old)
+            val same = if (!byMb) emptyList() else
+                (mb.named(o.by, emptySet(), run) ?: throw IOException("no answer")).same
+            heard = byMb
             val titles = if (same.size < 2) emptyList() else chosen()
-            val one = if (titles.size < 2) id else mb.sole(o.by, same, titles, emptySet(), run, both = true)
+            val unasked = titles.size < 2 || on.all { it == Sources.DEEZER }
+            val one = if (unasked) id else
+                mb.sole(o.by, same, titles, emptySet(), run, both = true)
             val moved = one.takeIf { it != id }
             val key = if (moved != null && o.by == name) moved else o.e.key
             val there = key != o.e.key && cache.hit(key)?.let { it.source in on && !blocked(it) } == true
             val seek = moved != null && !there
             val byId = if (seek) lookup(o.by, name, moved, w, h, on - Sources.DEEZER, key, pass) else null
-            val ask = dz || (seek && byId == null && Sources.DEEZER in on)
+            val ask = !there && byId == null && (dz || seek) && Sources.DEEZER in on
             val image = imageId(o.e).takeIf { dz }
             val page = if (ask) deezer.other(o.by, image, ::chosen, asked(o.by), run) else null
             val hit = byId ?: if (page?.picture != true) null else
@@ -847,11 +853,12 @@ class ArtistArt(
             val made = hit?.let { Found(it.c, it.url, it.src, it.size, it.jpeg, new, by, it.base) }
             if (made != null) keep(name, null, key, made, w, h, now)
             val changed = there || made != null
-            val gone = !changed && goes(dz, page?.none == true)
+            val gone = !changed && !byMb && goes(dz, page?.none == true)
             val crcs = if (gone) cache.crcs(o.e.key) else emptySet()
             if (gone) cache.drop(o.e.key, o.e.at)
-            val unproven = if (dz) id != null else same.size > 1 && titles.size < 2
-            val rule = if (dz && asked(o.by)) 1 else cache.mbid(o.by)?.rule ?: 0
+            val unproven = if (byMb) same.size > 1 && unasked else id != null
+            val rule = if (dz && moved != null) (if (changed) 2 else 3)
+                else if (dz && (same.size > 1 || asked(o.by))) 1 else cache.mbid(o.by)?.rule ?: 0
             cache.putMbid(o.by, if (changed) new else id, if (unproven) 0 else now, rule)
             log("art again ${if (changed) "changed" else if (gone) "gone" else "kept"}")
             return if (changed) Again() else if (gone) Again(o.e, crcs) else null
