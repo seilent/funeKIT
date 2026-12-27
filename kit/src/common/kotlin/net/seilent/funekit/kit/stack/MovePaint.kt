@@ -22,6 +22,7 @@ import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.Word
 import net.seilent.funekit.kit.cased
 import net.seilent.funekit.kit.chrome
+import net.seilent.funekit.kit.foot
 import net.seilent.funekit.kit.motion.ContentForm
 import net.seilent.funekit.kit.motion.MorphKind
 import net.seilent.funekit.kit.motion.MoveEnds
@@ -543,7 +544,7 @@ private fun homeBands(s: Scale, pk: Edges?): List<Edges> {
 private fun underBands(to: PageSide, p: Float): List<Pair<Edges, Part>> {
     val s = to.scale
     val h = s.heightPx
-    val hy = min(px(s.board.pivotTop, p), h)
+    val hy = min(max(px(s.board.pivotTop, p), to.paint.chrome?.headerFoot ?: 0), h)
     val pp = to.paint
     val y = if (pp.kind == PageKind.Grid) null else pp.bandsOrRest().y
     val n = (y?.size ?: 1) - 1
@@ -1041,8 +1042,9 @@ class MovePaint(private val move: PageMove) {
     }
 
     private fun DrawScope.spriteAt(rec: DrawRecord?, name: String, wd: Word, sc: Float, x: Float, y: Float, a: Float, bottom: Int) {
-        sprite(wd, sc, x, y, a, bottom)
-        if (rec != null) rec.clip(0f, 0f, size.width, bottom.coerceIn(0, size.height.toInt()).toFloat()) { rec.move(x, y) { rec.zoom(sc, 0f, 0f) { rec.word(name, wd, 0f, 0f, a) } } }
+        val cut = wd.foot()?.let { max(bottom, ceil(y + it * sc).toInt()) } ?: bottom
+        sprite(wd, sc, x, y, a, cut)
+        if (rec != null) rec.clip(0f, 0f, size.width, cut.coerceIn(0, size.height.toInt()).toFloat()) { rec.move(x, y) { rec.zoom(sc, 0f, 0f) { rec.word(name, wd, 0f, 0f, a) } } }
     }
 
     private fun DrawScope.chromeOf(side: PageSide, leave: Boolean, m: MoveCtx, now: Long, morphing: Boolean, drawn: Boolean, rec: DrawRecord?, pivrow: Boolean = false) {

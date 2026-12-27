@@ -22,12 +22,14 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.seilent.funekit.Case
+import net.seilent.funekit.Kit
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -41,6 +43,7 @@ import net.seilent.funekit.kit.touch.Tap
 import net.seilent.funekit.kit.touch.idWord
 import net.seilent.funekit.kit.touch.tapTarget
 import net.seilent.funekit.px
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -70,6 +73,7 @@ class Chrome(val scale: Scale, val header: Word, val pivots: List<PivotInk>, val
     var headerRight: Int? by mutableStateOf(null)
     var headerPart by mutableStateOf(ChromePart())
     val pivotParts = mutableStateListOf<ChromePart>().also { l -> repeat(pivots.size) { l.add(ChromePart()) } }
+    internal val headerFoot: Int = max(px(scale.board.pivotTop, scale.stdPpu), header.foot()?.let { px(Tok.page_headerBaseline, scale.stdPpu) + ceil(it).toInt() } ?: 0)
 
     val count: Int get() = pivots.size
 
@@ -217,7 +221,7 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, left: Float, reach: Float) {
     val hp = c.headerPart
     if (!hp.hidden) {
         val hy = hp.dy.toFloat()
-        val clip = Rect(0f, hy - s.headerDrop, size.width, hy + px(s.board.pivotTop, s.stdPpu))
+        val clip = Rect(0f, hy - s.headerDrop, size.width, hy + c.headerFoot)
         clipRect(clip.left, clip.top, clip.right, clip.bottom) {
             val ha = (if (c.lit(Chrome.HEADER, now)) Tok.alpha_full else c.headerAlpha) * hp.alpha
             val x = c.headerDrawX(now) + hp.dx
@@ -251,8 +255,15 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, left: Float, reach: Float) {
     }
 }
 
+private fun fitted(t: String): Boolean = cased(t, Case.Upper) == t && cased(t, Case.Lower) == t && (caselessIn(t) || t.none(Char::isLetterOrDigit))
+
+internal fun Word.foot(): Float? = if (colored && fitted(text)) inkBottom else null
+
+private fun pictured(text: String, style: TextStyle, fonts: FontFamily.Resolver, density: Density): Boolean =
+    Kit.parts.words().run { !picture(flat(face(style, fonts, density)), text, Rect.Zero).isEmpty }
+
 fun headerShare(text: String, role: Role, s: Scale, fonts: FontFamily.Resolver, density: Density, covers: Covers?): Float {
-    if (cased(text, Case.Upper) != text || cased(text, Case.Lower) != text || !caselessIn(text)) return 1f
+    if (!fitted(text) || (!caselessIn(text) && !pictured(text, roleStyle(role, s, density, Ink.header, ppu = s.stdPpu), fonts, density))) return 1f
     val full = rolePx(role, s, s.stdPpu)
     val room = px(Tok.page_headerBaseline, s.stdPpu)
     fun high(q: Int): Float {
