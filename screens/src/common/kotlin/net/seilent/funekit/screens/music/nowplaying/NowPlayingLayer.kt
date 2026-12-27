@@ -214,7 +214,6 @@ fun NowPlayingLayer(
             halves.map { npTimes(it.g, m, t, n) }
         }
     }
-    val time = remember(times, measures) { measures.zip(times) { me, t -> me.time(t) } }
     val act by rememberUpdatedState(onAct)
     val seek by rememberUpdatedState(onSeek)
     val artHold by rememberUpdatedState(onArtHold)
@@ -336,6 +335,7 @@ fun NowPlayingLayer(
                             }
                         }
                     }
+                    val time = remember(times, measures) { measures.zip(times) { me, t -> me.time(t) } }
                     Canvas(full) {
                         placed.forEachIndexed { i, h ->
                             val t = text.value[i]
