@@ -65,6 +65,8 @@ internal fun joinedLetter(c: Char): Boolean = c >= '\u0591' && (
         c in '\uFB1D'..'\uFDFF' || c in '\uFE70'..'\uFEFC' || c in '\uD802'..'\uD807' || c == '\uD83A' || c == '\uD83B'
     )
 
+fun hasCrossingLetters(text: String): Boolean = text.any(::joinedLetter)
+
 private fun repeats(c: Char): Boolean = repeatCp(c.code) || c == '\u0EAF'
 
 private fun wordEnds(s: String, from: Int, to: Int, stop: IntArray): IntArray {

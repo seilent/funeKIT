@@ -608,7 +608,7 @@ private fun plainIn(t: String): Boolean {
 }
 
 private fun kindOf(t: String): SignKind = when {
-    t.any(::joinedLetter) -> SignKind.Joined
+    hasCrossingLetters(t) -> SignKind.Joined
     plainIn(t) -> SignKind.Plain
     t.isBlank() -> SignKind.Space
     else -> SignKind.Other
@@ -624,7 +624,7 @@ private fun cutBetween(signs: List<Sign>, a: Int, b: Int): Float {
 }
 
 private fun joinedIn(t: String, runs: List<WordRun>): List<Stretch> {
-    if (runs.isEmpty() || t.none(::joinedLetter)) return emptyList()
+    if (runs.isEmpty() || !hasCrossingLetters(t)) return emptyList()
     if (!plainIn(t)) return WHOLE
     val signs = ArrayList<Sign>()
     eachSign(runs) { r, start, end, left, right ->
