@@ -60,6 +60,11 @@ internal object Demo {
     private val GENRES = listOf("Pop", "Rock", "Jazz", "Electronic", "Classical", "Ambient", "Folk", "J-Pop")
     private const val LAST_FOLDER = "\uF9C4"
     private const val TALL_FOLDER = "$LAST_FOLDER/$LAST_FOLDER"
+    private const val MOON_FOLDER = "$TALL_FOLDER/$LAST_FOLDER"
+    private const val MOON_ALBUM = "🌙 Boats at Rest"
+    private const val MOON_LIST_ID = 4L
+    private const val MOON_LIST_FROM = 24
+    private val MOON_LISTS = listOf("slow tide 🌙", "🌙", "رصيف", "رصيف 🌙")
     private const val LONG_REPEATS = 13
 
     private fun mix(seed: Int, j: Int, n: Int): Int = (seed + j * MIX_STRIDE) * MIX_PRIME % MIX_MOD % n
@@ -149,8 +154,8 @@ internal object Demo {
         ),
     )
 
-    private fun tall(artist: String, album: String, art: Art, vararg titles: String): AlbumSpec =
-        scripted(album, artist, art, *titles.map { it to artist }.toTypedArray(), folder = TALL_FOLDER)
+    private fun tall(artist: String, album: String, art: Art, vararg titles: String, folder: String = TALL_FOLDER): AlbumSpec =
+        scripted(album, artist, art, *titles.map { it to artist }.toTypedArray(), folder = folder)
 
     private fun talls(): List<AlbumSpec> = listOf(
         tall("Våt Ångbåt", "Vapor on the Rail", Art.None, "Under a Wet Flag", "Upper Deck at Noon"),
@@ -160,7 +165,13 @@ internal object Demo {
         tall("Velvet 🌙 Ferry", "Timetable for the Moon", Art.Cover, "Slow Crossing"),
     )
 
-    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props) + scripts() + talls(), { MTIME }, { TRACK_MS }, null) { albums, artists ->
+    private fun moons(): List<AlbumSpec> = listOf(
+        tall("Harbour Lamp 🌙", MOON_ALBUM, Art.Cover, "Ropes Left to Dry", "Tide Table on the Wall", folder = MOON_FOLDER),
+        tall("نور الميناء 🌙", "🌙 ليل هادئ", Art.Cover, "مصباح على الرصيف", "قارب بلا مجداف", folder = MOON_FOLDER),
+        tall("Jar of June", "🌙 Yard", Art.Cover, "Rust on the Gate", folder = MOON_FOLDER),
+    )
+
+    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props) + scripts() + talls() + moons(), { MTIME }, { TRACK_MS }, null) { albums, artists ->
         val tracks = albums.flatMap { it.tracks }
         val byPath = tracks.sortedBy { "${it.dir}/${it.file}" }
         val flac = byPath.filter { it.codec == Codec.Flac }.map { it.id }
@@ -184,12 +195,15 @@ internal object Demo {
                 PlaylistDoc(1, "Night Drive", flac.take(ROAD), true, 0, "$LISTS/Night Drive.m3u8"),
                 PlaylistDoc(2, LONG_PLAYLIST, mp3.take(SHORT_LISTS) + Fixture.MISSING, false, 0, "$LISTS/$LONG_PLAYLIST.m3u"),
                 PlaylistDoc(3, "雨の歌", mp3.drop(SHORT_LISTS).take(SHORT_LISTS), true, 0, "$LISTS/雨の歌.m3u8"),
-            ),
+            ) + MOON_LISTS.mapIndexed { i, n ->
+                PlaylistDoc(MOON_LIST_ID + i, n, flac.drop(MOON_LIST_FROM + i * SHORT_LISTS).take(SHORT_LISTS), true, 0, "$LISTS/$n.m3u8")
+            },
             history = history,
             pins = pins,
             favorites = flac.drop(FAVORITE_FROM).take(FAVORITES),
             lyrics = shapes.entries.associate { (shape, id) -> id to DemoLyrics.SHAPES.getValue(shape) } +
-                (albums[LYRIC_ALBUM].tracks.first().id to DemoLyrics.DEMO),
+                (albums[LYRIC_ALBUM].tracks.first().id to DemoLyrics.DEMO) +
+                (albums.first { it.title == MOON_ALBUM }.tracks.first().id to DemoLyrics.MOON),
             shapes = shapes,
         )
     }

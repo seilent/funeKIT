@@ -230,11 +230,19 @@ internal object DemoLyrics {
         "[bg:]<00:09.30>in <00:09.60>the <00:09.90>dark<00:10.70>",
     )
 
+    private val MOON_WORDS = listOf(
+        "The 🌙 hangs over the quay",
+        "🌙 Every boat lies still",
+        "Set a lamp by the door 🌙",
+    )
+
     private fun voiced(song: String, voices: List<String>): String = song.lines().zip(voices) { l, v -> "$l\n$v" }.joinToString("\n")
 
     private fun plainCopies(lines: List<String>) = List(COPIES) { lines.joinToString("\n") }.joinToString("\n\n")
 
     val DEMO = "[ti:demo]\n" + timed(listOf("Rain on the window", "Every street goes quiet", "A lyric line that runs on past the right edge of the row"), seconds(0, 5, 10))
+
+    val MOON = sung(MOON_WORDS)
 
     val SHAPES: Map<String, String> = linkedMapOf(
         "short" to "[ti:demo]\n" + timed(SHORT) { EARLY[it] * SECOND },
