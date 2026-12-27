@@ -222,8 +222,8 @@ internal fun DrawScope.chrome(c: Chrome, now: Long, left: Float, reach: Float) {
             val ha = (if (c.lit(Chrome.HEADER, now)) Tok.alpha_full else c.headerAlpha) * hp.alpha
             val x = c.headerDrawX(now) + hp.dx
             val base = px(Tok.page_headerBaseline, s.stdPpu) + hp.dy
-            if (c.moving(now) || hp.dx != floor(hp.dx)) {
-                word(c.header, x, base.toFloat(), Ink.header, ha)
+            if (c.header.colored || c.moving(now) || hp.dx != floor(hp.dx)) {
+                title(c.header, x, base.toFloat(), Ink.header, ha)
             } else {
                 wordImage(c.headerImage, c.header, x, base, Ink.header, ha, clip)
             }

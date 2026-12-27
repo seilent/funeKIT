@@ -94,7 +94,7 @@ fun DrawScope.sprite(w: Word, scale: Float, x: Float, y: Float, alpha: Float, bo
         withTransform({
             translate(x, y)
             scale(k, k, Offset.Zero)
-        }) { word(w, 0f, 0f, Ink.white, alpha) }
+        }) { title(w, 0f, 0f, Ink.white, alpha) }
     }
 }
 

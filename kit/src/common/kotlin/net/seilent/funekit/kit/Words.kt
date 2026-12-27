@@ -742,6 +742,13 @@ fun DrawScope.word(w: Word, x: Float, baseline: Float, color: Color, alpha: Floa
     between(at, box.right, box) { letters(w, x, baseline, color, alpha) }
 }
 
+internal fun DrawScope.title(w: Word, x: Float, baseline: Float, color: Color, alpha: Float) {
+    if (!w.colored) return word(w, x, baseline, color, alpha)
+    val a = color.alpha * alpha
+    if (a <= 0f || a >= 1f) return letters(w, x, baseline, color, alpha)
+    once(w, x, baseline, color.copy(alpha = 1f), a, w.box(x, baseline))
+}
+
 private fun DrawScope.letters(w: Word, x: Float, baseline: Float, color: Color, alpha: Float) {
     for (r in w.runs) drawText(r.layout, color, Offset(x + r.x + r.dx, baseline - r.layout.firstBaseline + r.dy), alpha)
 }
