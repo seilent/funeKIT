@@ -59,6 +59,7 @@ internal object Demo {
     private const val HANGUL = "강물길눈산들"
     private val GENRES = listOf("Pop", "Rock", "Jazz", "Electronic", "Classical", "Ambient", "Folk", "J-Pop")
     private const val LAST_FOLDER = "\uF9C4"
+    private const val TALL_FOLDER = "$LAST_FOLDER/$LAST_FOLDER"
     private const val LONG_REPEATS = 13
 
     private fun mix(seed: Int, j: Int, n: Int): Int = (seed + j * MIX_STRIDE) * MIX_PRIME % MIX_MOD % n
@@ -123,9 +124,9 @@ internal object Demo {
         one("unnamed", "", "", null, Art.None, MONO, "broken", "unnamed", null, "unnamed.flac", Codec.Flac),
     ) + if (props) listOf(one("Bitplane", "Solace", "", 2018, Art.Embedded, DSD64, "dsd", "短いDSD", 2, "tagged.dsf", Codec.Dsf)) else emptyList()
 
-    private fun scripted(album: String, artist: String, art: Art, vararg songs: Pair<String, String>): AlbumSpec {
+    private fun scripted(album: String, artist: String, art: Art, vararg songs: Pair<String, String>, folder: String = LAST_FOLDER): AlbumSpec {
         val tracks = songs.mapIndexed { i, (title, credit) -> TrackSpec(title, i + 1, "0${i + 1}.flac", ms = TRACK_MS, artist = credit) }
-        return AlbumSpec(album, artist, "", 0, art, CD, null, "$LAST_FOLDER/$artist", tracks, artist)
+        return AlbumSpec(album, artist, "", 0, art, CD, null, "$folder/$artist", tracks, artist)
     }
 
     private fun scripts(): List<AlbumSpec> = listOf(
@@ -148,7 +149,18 @@ internal object Demo {
         ),
     )
 
-    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props) + scripts(), { MTIME }, { TRACK_MS }, null) { albums, artists ->
+    private fun tall(artist: String, album: String, art: Art, vararg titles: String): AlbumSpec =
+        scripted(album, artist, art, *titles.map { it to artist }.toTypedArray(), folder = TALL_FOLDER)
+
+    private fun talls(): List<AlbumSpec> = listOf(
+        tall("Våt Ångbåt", "Vapor on the Rail", Art.None, "Under a Wet Flag", "Upper Deck at Noon"),
+        tall("Zinc Étagère", "Vases in a Row", Art.Cover, "Three Shelves Down"),
+        tall("Vykort Från Ångbåtens Vita Façade", "Stamps from the Pier", Art.Cover, "Two Stamps Short", "The White Front"),
+        tall("เรือลำนี้ที่ยังไม่ถึงฝั่งคืนนั้นรอผู้คุ้นเคยอยู่ในฤดูฝน", "ท่าน้ำวันฝนพรำ", Art.None, "แสงไฟปลายสะพาน", "ร่มสีน้ำเงินใบเก่า"),
+        tall("Velvet 🌙 Ferry", "Timetable for the Moon", Art.Cover, "Slow Crossing"),
+    )
+
+    fun shelf(roots: List<String>, props: Boolean, playlists: Boolean): Shelf = Shelf.build(roots, generated() + library(props) + scripts() + talls(), { MTIME }, { TRACK_MS }, null) { albums, artists ->
         val tracks = albums.flatMap { it.tracks }
         val byPath = tracks.sortedBy { "${it.dir}/${it.file}" }
         val flac = byPath.filter { it.codec == Codec.Flac }.map { it.id }
