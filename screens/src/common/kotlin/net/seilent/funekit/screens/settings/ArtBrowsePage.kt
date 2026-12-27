@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Density
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.StateFlow
@@ -512,6 +513,6 @@ fun ArtBrowseLayer(
         Canvas(Modifier.pxSize(s.widthPx, s.heightPx)) { browseField(draw, m.shownQuery(), m.query.open) }
         Box(Modifier.pxAt(draw.field).tapTarget(a, fieldTap, layer, rank = Chrome.WINS, name = { "art.browse/field" }))
         PageChrome(draw.chrome, a, now, onPivot = {}, onHeader = if (live) onBack else null, leavesLit = leavesLit, pivotName = { pagePivotId(m, it) })
-        SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) }, max = LINK_BYTES)
+        SearchField(m.query, ime, done = { m.done()?.also(onSearch) != null }, close = { m.blur() }, typed = { m.typed(it) }, max = LINK_BYTES, action = ImeAction.Search)
     }
 }

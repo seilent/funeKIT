@@ -68,7 +68,7 @@ class SearchCap(private val max: Int) : InputTransformation {
 }
 
 @Composable
-fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -> Unit, typed: (String) -> Unit, max: Int = MAX_BYTES) {
+fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -> Unit, typed: (String) -> Unit, max: Int = MAX_BYTES, action: ImeAction = ImeAction.Done) {
     val state = remember { TextFieldState(q.text) }
     val cap = remember(max) { SearchCap(max) }
     val focus = remember { FocusRequester() }
@@ -117,7 +117,7 @@ fun SearchField(q: SearchQuery, ime: ImeInsets, done: () -> Boolean, close: () -
         state,
         Modifier.pxSize(1, 1).graphicsLayer { alpha = 0f }.semantics { hideFromAccessibility() }.focusProperties { canFocus = q.open }.focusRequester(focus),
         inputTransformation = cap,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = action),
         onKeyboardAction = KeyboardActionHandler { doneNow.value() },
         lineLimits = TextFieldLineLimits.SingleLine,
     )
