@@ -534,7 +534,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
         }
         fun seen() = listOf(m.revision, np.revision, inkNow, visibleNow(), touch.going)
         fun stands(v: LyricView.Column, at: Long): Boolean =
-            v.from == v.to && v.at != LYRIC_WHOLE && last.seen && stillNow() == NpStill.Live && !m.moving(at) && !np.variantFading(at)
+            v.from == v.to && v.at != LYRIC_WHOLE && last.seen && stillNow() != NpStill.Show && !m.moving(at) && !np.variantFading(at)
         fun show(v: LyricView, at: Long) {
             val rise = last.rise
             val column = (v as? LyricView.Column)?.takeIf { rise != null }
@@ -609,7 +609,7 @@ fun NpLyrics(m: LyricsModel, np: NowPlayingModel, g: NpLayout, ink: LyricsInk, a
                                 val back = live && was.at != LYRIC_WHOLE && !last.seen && visible()
                                 val lit = if (back) Snapshot.withoutReadObservation { was.lit(np, ink, now()) } else was
                                 val rows = ink.drawn(lit)
-                                val stands = live && last.stands && alpha() == 1f
+                                val stands = st != NpStill.Show && last.stands && alpha() == 1f
                                 lyricRows(rows, alpha(), lit.at, rise?.takeIf { it.record(this, ink, lit, rows, stands) })
                             }
                         }
