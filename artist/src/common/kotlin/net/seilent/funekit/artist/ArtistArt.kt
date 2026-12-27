@@ -598,6 +598,10 @@ class ArtistArt(
         val e = ArtCache.Entry(key, name.trim(), f.mbid, f.c.source, f.c.credit, f.url, now, f.c.id, ArtCache.sha256(f.src), f.by, f.size.w, f.size.h, f.base, bare = f.bare, channel = f.tag)
         cache.putHit(e, f.src)
         cache.putRendered(key, w, h, f.jpeg)
+        val by = f.by.ifEmpty { name }
+        if (f.c.source == Sources.DEEZER && tag == null && asked(by)) {
+            cache.mbid(by)?.takeIf { it.rule == 0 }?.let { cache.putMbid(by, it.mbid, it.at, 1) }
+        }
         return Art(f.jpeg, w, h, name.trim(), f.mbid, f.c.source, f.c.credit, tag == null && wrongArtistOffered(e, name), key)
     }
 
@@ -771,7 +775,7 @@ class ArtistArt(
         if (songs == null) return null
         val since = cache.since(now)
         val own = cache.mbid(name)
-        if (own != null && own.at >= since) return null
+        if (own != null && own.at >= since && (own.rule > 0 || (Names.variants(name) + name).none(::asked))) return null
         if (picks.of(null, name) != null || extensions.any { !it.identify(name) }) return null
         val e = cachedEntry(name, null) ?: return null
         if (!byName(e) || picked(e) || e.bare || e.channel.isNotEmpty() || e.source !in active()) return null
@@ -781,7 +785,8 @@ class ArtistArt(
         val l = cache.mbid(by)
         if (l?.mbid != e.mbid) return null
         val at = l?.at ?: 1L
-        return Aged(e, by, at).takeIf { if (at < 0) now + at >= TTL_MS else at in 1L until since }
+        val once = e.source == Sources.DEEZER && l?.rule == 0 && asked(by)
+        return Aged(e, by, at).takeIf { if (at < 0) now + at >= TTL_MS else once || at in 1L until since }
     }
 
     fun old(name: String): Boolean = try {
@@ -846,7 +851,8 @@ class ArtistArt(
             val crcs = if (gone) cache.crcs(o.e.key) else emptySet()
             if (gone) cache.drop(o.e.key, o.e.at)
             val unproven = if (dz) id != null else same.size > 1 && titles.size < 2
-            cache.putMbid(o.by, if (changed) new else id, if (unproven) 0 else now)
+            val rule = if (dz && asked(o.by)) 1 else cache.mbid(o.by)?.rule ?: 0
+            cache.putMbid(o.by, if (changed) new else id, if (unproven) 0 else now, rule)
             log("art again ${if (changed) "changed" else if (gone) "gone" else "kept"}")
             return if (changed) Again() else if (gone) Again(o.e, crcs) else null
         } catch (e: StoreException) {
