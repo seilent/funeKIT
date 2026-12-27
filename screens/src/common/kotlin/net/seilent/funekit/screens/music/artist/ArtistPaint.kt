@@ -14,6 +14,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import net.seilent.funekit.Role
 import net.seilent.funekit.Roles
 import net.seilent.funekit.Scale
@@ -23,12 +24,14 @@ import net.seilent.funekit.gen.Glyph
 import net.seilent.funekit.gen.Glyphs
 import net.seilent.funekit.gen.Tok
 import net.seilent.funekit.kit.Accent
+import net.seilent.funekit.kit.BAND
 import net.seilent.funekit.kit.BoxInk
 import net.seilent.funekit.kit.Chrome
 import net.seilent.funekit.kit.Covers
 import net.seilent.funekit.kit.Edges
 import net.seilent.funekit.kit.GlowText
 import net.seilent.funekit.kit.Ink
+import net.seilent.funekit.kit.InkLine
 import net.seilent.funekit.kit.Metrics
 import net.seilent.funekit.kit.RowGlow
 import net.seilent.funekit.kit.RowInk
@@ -41,6 +44,7 @@ import net.seilent.funekit.kit.clearOf
 import net.seilent.funekit.kit.chromeOf
 import net.seilent.funekit.kit.glyph
 import net.seilent.funekit.kit.groundBands
+import net.seilent.funekit.kit.inkRows
 import net.seilent.funekit.kit.listRow
 import net.seilent.funekit.kit.motion.NpLeave
 import net.seilent.funekit.kit.motion.Part
@@ -92,6 +96,8 @@ class AlbumInk(val title: List<Word>, val year: Word, val box: BoxInk?) {
     val clear: List<Int> = title.zipWithNext(::clearOf)
 }
 
+class NameLine(val word: Word, val base: Int, val top: Int?, val right: Int)
+
 fun DrawScope.detailRing(g: Glyph, i: Int, cx: Int, cy: Int, d: Int, l: RingLook, s: Scale, rec: DrawRecord?, n: String, a: Float = 1f) {
     val stroke = px(if (l.focused) Tok.ringStrokeFocused else Tok.ringStrokeIdle, s.stdPpu)
     val al = (if (l.focused) Tok.alpha_full else Tok.alpha_mid) * a
@@ -137,7 +143,7 @@ fun rememberArtistChrome(s: Scale): Chrome {
 class ArtistDraw(
     val m: ArtistModel,
     val geo: ArtistGeo,
-    private val nameOf: (String) -> Word,
+    private val nameOf: (String) -> NameLine,
     val label: Word,
     private val albumOf: (Row, Boolean) -> AlbumInk,
     private val songOf: (RowModel) -> RowInk,
@@ -147,11 +153,11 @@ class ArtistDraw(
     val accentOff: Boolean,
 ) {
     val s: Scale get() = geo.s
-    private var name: Pair<String, Word>? = null
+    private var name: Pair<String, NameLine>? = null
     private val albums = HashMap<Pair<Row, Boolean>, AlbumInk>()
     private val songs = HashMap<RowModel, RowInk>()
 
-    fun nameWord(): Word {
+    fun nameLine(): NameLine {
         val n = m.name.orEmpty()
         name?.let { if (it.first == n) return it.second }
         return nameOf(n).also { name = n to it }
@@ -167,10 +173,10 @@ class ArtistDraw(
     }
 
     fun DrawScope.name(rec: DrawRecord?, n: String) {
-        val w = nameWord()
-        clipped(rec, geo.nameX.toFloat(), 0f, s.widthPx.toFloat(), size.height) {
-            word(w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Ink.white, Roles.detailName.alpha)
-            rec?.word("$n.name", w, geo.nameX.toFloat(), geo.nameBase.toFloat(), Roles.detailName.alpha)
+        val l = nameLine()
+        clipped(rec, geo.nameX.toFloat(), 0f, l.right.toFloat(), size.height) {
+            word(l.word, geo.nameX.toFloat(), l.base.toFloat(), Ink.white, Roles.detailName.alpha)
+            rec?.word("$n.name", l.word, geo.nameX.toFloat(), l.base.toFloat(), Roles.detailName.alpha)
         }
     }
 
@@ -315,7 +321,8 @@ class ArtistDraw(
         val h = s.heightPx
         val bottom = min(geo.bottom, h)
         val head = geo.pivotTop
-        val nameTop = px64(fx(s.board.detailNameBaseline) - fxMul(fx(Tok.capHeight), fx(Tok.type_detailName_size)), fx(s.ppu))
+        val line = nameLine()
+        val nameTop = line.top ?: px64(fx(s.board.detailNameBaseline) - fxMul(fx(Tok.capHeight), fx(Tok.type_detailName_size)), fx(s.ppu))
         val d = geo.ring
         val halo = ringHalo(d) + 1
         val top = geo.ringTop
@@ -335,13 +342,19 @@ class ArtistDraw(
         band(Edges(0, head, w, nameTop), Part.NpLPivot)
         if (geo.landscape) {
             val c = geo.blockRight
-            val nb = geo.nameBase + Metrics.descent(rolePx(Roles.detailName, s)) + 1
+            val nb = line.base + Metrics.descent(rolePx(Roles.detailName, s)) + 1
+            val lt = if (line.base == geo.nameBase) nb else min(nb, labelTop(geo) - 1)
             val cs = listOf(0) + cx.zipWithNext { a, b -> (a + b) shr 1 } + c
-            band(Edges(0, nameTop, w, nb), Part.NpLName)
-            band(Edges(0, nb, c, r0), Part.NpLName)
+            if (line.top == null) {
+                band(Edges(0, nameTop, w, nb), Part.NpLName)
+                band(Edges(0, nb, c, r0), Part.NpLName)
+            } else {
+                band(Edges(0, nameTop, c, r0), Part.NpLName)
+                band(Edges(c, nameTop, w, lt), Part.NpLName)
+            }
             for (i in 0 until RINGS) band(Edges(cs[i], r0, cs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
             band(Edges(0, r1, c, bottom), Part.NpLLabel)
-            band(Edges(c, nb, w, bottom), Part.NpLLabel)
+            band(Edges(c, lt, w, bottom), Part.NpLLabel)
         } else {
             band(Edges(0, nameTop, w, r0), Part.NpLName)
             for (i in 0 until RINGS) band(Edges(xs[i], r0, xs[i + 1], r1), if (i == pressRing) Part.NpLPress else parts[i])
@@ -357,10 +370,24 @@ class ArtistDraw(
     }
 }
 
+private fun labelTop(geo: ArtistGeo): Int = Metrics.capTop(geo.labelBase, rolePx(detailLabel(), geo.s, geo.s.stdPpu))
+
 fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFamily.Resolver, density: Density, covers: Covers?, chrome: Chrome, accent: Color, accentOff: Boolean): ArtistDraw {
     val geo = ArtistGeo(s)
     val sp = s.stdPpu
     val ns = roleStyle(Roles.detailName, s, density, Ink.white)
+    val band = inkRows(measurer.word(BAND, Roles.detailName, ns, fonts, density, covers, s.board.fontHanMinPx)).top
+    val foot = px(s.board.page_pivotBaseline, s.ppu) + chrome.pivots.maxOf { max(inkRows(it.rest).bottom, inkRows(it.active).bottom) }
+    fun line(n: String): NameLine {
+        val w = measurer.word(n, Roles.detailName, ns, fonts, density, covers, s.board.fontHanMinPx)
+        fun rows(left: Int) = inkRows(InkLine(w, ns, geo.nameX.toFloat(), geo.nameBase), left, s.widthPx, Roles.detailName, fonts, density, covers, s.board.fontHanMinPx)
+        val ink = rows(geo.nameX).top
+        val drop = if (ink < band) max(0, Tok.markClearPx.roundToInt() - (geo.nameBase + ink - foot)) else 0
+        if (drop == 0) return NameLine(w, geo.nameBase, null, s.widthPx)
+        val base = geo.nameBase + drop
+        val edge = geo.labelX - px(Tok.gutter, sp)
+        return NameLine(w, base, base + ink, if (geo.landscape && base + rows(edge).bottom > labelTop(geo)) edge else s.widthPx)
+    }
     val lr = detailLabel()
     val title = Roles.detailTitle
     val ts = roleStyle(title, s, density, Ink.white, ppu = sp)
@@ -386,7 +413,7 @@ fun artistDraw(m: ArtistModel, s: Scale, measurer: TextMeasurer, fonts: FontFami
     return ArtistDraw(
         m,
         geo,
-        { n -> measurer.word(n, Roles.detailName, ns, fonts, density, covers, s.board.fontHanMinPx) },
+        ::line,
         measurer.word(IN_COLLECTION, lr, roleStyle(lr, s, density, Ink.white, ppu = sp), fonts, density, covers, s.board.fontHanMinPx),
         ::album,
         { r -> rowInk(measurer, fonts, r, geo.rowScale, density, accentOff, covers) },
@@ -435,7 +462,7 @@ class ArtistPaint(
 
     override fun pivotRow(): Edges = Edges(0, geo.pivotTop, geo.s.widthPx, geo.contentTop)
 
-    override fun lineBand(): Edges = Edges(0, geo.pivotTop, geo.s.widthPx, geo.nameBase + max(1, Metrics.descent(rolePx(Roles.detailName, geo.s))))
+    override fun lineBand(): Edges = Edges(0, geo.pivotTop, geo.s.widthPx, d.nameLine().base + max(1, Metrics.descent(rolePx(Roles.detailName, geo.s))))
 
     override fun DrawScope.pivotRowInk(rec: DrawRecord?) {
         with(d) { name(rec, "pivrow") }
